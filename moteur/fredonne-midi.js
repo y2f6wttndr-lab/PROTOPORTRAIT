@@ -3,7 +3,7 @@
  * Script classique (pas d'import, pas de bundler). Expose window.TB_FREDONNE,
  * ou module.exports sous Node pour les tests.
  *
- * Pipeline : piste audio mono → hauteurs (YIN) → segments de notes
+ * Pipeline : piste audio mono → hauteurs (YIN) → segments de notes (attaques + hauteur lissée)
  *            → tonalité (Krumhansl-Schmuckler) → aimantation sur la gamme
  *            → grille rythmique → fichier .mid (format 0, 480 ticks/noire).
  * transcribe() fait tout le chemin pour une voix et marque les notes douteuses ;
@@ -117,7 +117,9 @@ function track(data, sr, lo, hi) {
       const p = yin(y, i, W, srd, lo, hi);
       if (p) m = f2m(p[0]);
     }
-    out.push({ t: i / srd, m: m });
+    /* l'analyse regarde W échantillons devant : la trame vaut pour le MILIEU de sa fenêtre, sinon chaque
+       note est datée ~17 ms trop tôt et tombe du mauvais côté de la grille */
+    out.push({ t: (i + W / 2) / srd, m: m });
   }
   /* médiane glissante sur 5 trames centrée (lissage) */
   const sm = out.map((o, i) => {
@@ -130,29 +132,95 @@ function track(data, sr, lo, hi) {
   return out;
 }
 
-/* Trames → notes (segments stables). minD en secondes. */
-function segment(frames, minD) {
-  const res = [];
+/* Trames → notes (segments stables). minD en secondes.
+   marks : instants d'attaque (secondes). Une attaque coupe la note même quand la hauteur ne bouge pas
+   (note répétée) ou bouge à peine (un demi-ton) : sans elles, une mélodie chantée reste collée en une
+   note par croche, alors que le beatbox, qui part déjà des attaques, suit les doubles croches.
+   Une note tient tant que la hauteur reste proche de celle des 150 dernières ms : un glissando ne fait
+   donc plus dériver la référence, et deux notes voisines d'un demi-ton sont séparées. */
+function segment(frames, minD, marks) {
   const hop = frames.length > 1 ? frames[1].t - frames[0].t : 0.01;
+  const parts = [], out = [];               // parts : segments de hauteur, avant découpe et filtre
   let cur = null, gap = 0;
-  const close = () => {
-    if (cur) {
-      if (cur.e - cur.s >= minD) res.push({ t: cur.s, d: cur.e - cur.s, raw: median(cur.v) });
-      cur = null;
-    }
+  const flush = (end) => {
+    if (!cur) return;
+    const e = end == null ? cur.e : Math.max(cur.s + hop, end);
+    parts.push({ t: cur.s, d: e - cur.s, tt: cur.tt, v: cur.v });
+    cur = null;
   };
   frames.forEach(f => {
-    if (f.m == null) { if (cur && ++gap > 2) close(); return; }
+    if (f.m == null) { if (cur && ++gap > 2) flush(); return; }
     gap = 0;
-    if (cur) {
-      if (Math.abs(f.m - median(cur.v.slice(-6))) < 0.75) {
-        cur.v.push(f.m); cur.e = f.t + hop; return;
-      }
-      close();
+    if (!cur) { cur = { s: f.t, e: f.t + hop, v: [f.m], tt: [f.t], bad: null }; return; }
+    /* deux garde-fous : la hauteur des 60 dernières ms (notes voisines, saut net) et celle des 150
+       dernières ms (glissando, note d'un demi-ton). La fenêtre longue est centrée sur le vibrato :
+       elle ne fait donc pas découper une note tenue. */
+    const dC = Math.abs(f.m - median(cur.v.slice(-6))), dA = Math.abs(f.m - median(cur.v.slice(-15)));
+    if (dC < 0.75 && dA < 0.9) {
+      cur.v.push(f.m); cur.tt.push(f.t); cur.e = f.t + hop; cur.bad = null; return;
     }
-    cur = { s: f.t, e: f.t + hop, v: [f.m] };
+    if (!cur.bad) cur.bad = [[f.t, f.m]]; else cur.bad.push([f.t, f.m]);
+    if (cur.bad.length < (dC >= 0.75 ? 2 : 4)) { cur.e = f.t + hop; return; }   // 20 à 40 ms de confirmation
+    const st = cur.bad[0][0], tt = cur.bad.map(x => x[0]), vv = cur.bad.map(x => x[1]);
+    flush(st);
+    cur = { s: st, e: f.t + hop, v: vv, tt: tt, bad: null };
   });
-  close();
+  flush();
+  /* une portion détachée par une attaque peut être plus courte qu'une note tenue (double/triple croche) */
+  const mini = Math.min(minD, 0.04);
+  for (const p of parts) {
+    const e = p.t + p.d;
+    if (!marks || !marks.length) {
+      if (p.d >= minD) out.push({ t: p.t, d: p.d, raw: median(p.v) });
+      continue;
+    }
+    const cuts = [p.t];
+    for (const o of marks) if (o > p.t + mini && o < e - mini) cuts.push(o);
+    cuts.push(e);
+    for (let k = 0; k + 1 < cuts.length; k++) {
+      const a = cuts[k], b = cuts[k + 1], sep = k > 0 || marks.some(m => Math.abs(m - a) < 0.03);
+      if (b - a < (sep ? mini : minD)) continue;
+      const v = [];
+      for (let j = 0; j < p.tt.length; j++) if (p.tt[j] >= a && p.tt[j] < b) v.push(p.v[j]);
+      if (!v.length) continue;
+      const n = { t: a, d: b - a, raw: median(v) };
+      if (sep) n.sep = 1;                   // ne pas recoller deux notes de même hauteur (voir quantize)
+      out.push(n);
+    }
+  }
+  return out;
+}
+
+/* Attaques d'une voix : une note commence sur une montée d'énergie — attaque franche (consonne, coup de
+   glotte) ou simple creux entre deux notes liées. Le creux compte autant que l'attaque : c'est lui qui
+   sépare une mélodie fredonnée en doubles croches. Rend les instants en secondes. */
+function attacks(x, sr, o) {
+  o = o || {};
+  const hop = Math.max(1, Math.round(sr * 0.005)), W = hop * 2, e = [], cand = [];
+  for (let i = 0; i + W <= x.length; i += hop) {
+    let s = 0;
+    for (let j = 0; j < W; j++) s += x[i + j] * x[i + j];
+    e.push(Math.sqrt(s / W));
+  }
+  if (!e.length) return [];
+  const so = e.slice().sort((a, b) => a - b);
+  const thr = Math.max(0.003, (so[Math.floor(so.length * 0.95)] || 0) * 0.06);
+  /* creux : la trame est plus basse que ses voisines et nettement sous la crête des 60 ms précédentes.
+     Le seuil est bas (moins de la moitié de la crête) pour ne pas prendre le vibrato — qui module le
+     volume de ±20 % — pour une nouvelle note. */
+  for (let k = 2; k < e.length - 3; k++) {
+    if (e[k] < thr) continue;
+    let dip = true, peak = 0;
+    for (let j = k - 2; j <= k + 2; j++) if (j !== k && e[j] < e[k]) { dip = false; break; }
+    if (!dip) continue;
+    for (let j = Math.max(0, k - 12); j <= k - 2; j++) if (e[j] > peak) peak = e[j];
+    if (peak > thr * 3 && e[k] < 0.55 * peak) cand.push(k * hop / sr);
+  }
+  /* attaques franches : le détecteur du beatbox */
+  for (const t of onsets(x, sr, { minGap: o.minGap || 0.05 })) cand.push(t);
+  cand.sort((a, b) => a - b);
+  const gap = o.minGap || 0.05, res = [];
+  for (const t of cand) if (!res.length || t - res[res.length - 1] >= gap) res.push(t);
   return res;
 }
 
@@ -217,7 +285,9 @@ function quantize(raw, opts) {
       const s = Math.round(t / g) * g, e = Math.round((t + d) / g) * g;
       t = s; d = Math.max(g, e - s);
     }
-    return { t: t, d: d, p: snap(n.raw + oc, opts.key, sc) };
+    const o = { t: t, d: d, p: snap(n.raw + oc, opts.key, sc) };
+    if (n.sep) o.sep = 1;                   // note détachée par une attaque : elle ne fusionne pas avec la précédente
+    return o;
   });
   const m = [];
   out.forEach(n => {
@@ -225,7 +295,7 @@ function quantize(raw, opts) {
     if (l) {
       if (n.t <= l.t + 1e-6) return;
       if (n.t < l.t + l.d) l.d = n.t - l.t;
-      if (l.p === n.p && n.t - (l.t + l.d) < 0.04) { l.d = n.t + n.d - l.t; return; }
+      if (l.p === n.p && !n.sep && n.t - (l.t + l.d) < 0.04) { l.d = n.t + n.d - l.t; return; }
     }
     m.push(n);
   });
@@ -270,7 +340,10 @@ function encodeMidi(notes, bpm) {
    note a été déplacée pour entrer dans la gamme. Ces notes sont à vérifier (repli : la tonique). */
 function transcribe(mono, sr, o) {
   o = o || {};
-  const raw = segment(track(mono, sr, o.lo || 70, o.hi || 1100), o.minD || 0.08);
+  // les attaques séparent les notes des rôles MÉLODIE et BASSE comme elles séparent les coups en batterie :
+  // notes répétées et intervalles serrés ne dépendent plus d'un saut de hauteur (voir segment()).
+  const marks = attacks(mono, sr, { minGap: 0.05 });
+  const raw = segment(track(mono, sr, o.lo || 70, o.hi || 1100), o.minD || 0.08, marks);
   const keys = raw.length ? detectKeys(raw) : [];
   let key = o.key, scale = o.scale;
   if (key == null) key = keys[0] ? keys[0].key : 0;
@@ -284,9 +357,11 @@ function transcribe(mono, sr, o) {
     if (l) {
       if (q.t <= l.t + 1e-6) return;
       if (q.t < l.t + l.d) l.d = q.t - l.t;
-      if (l.p === q.p && q.t - (l.t + l.d) < 0.04) { l.d = q.t + q.d - l.t; l.doute = l.doute || doute; return; }
+      if (l.p === q.p && !q.sep && q.t - (l.t + l.d) < 0.04) { l.d = q.t + q.d - l.t; l.doute = l.doute || doute; return; }
     }
-    out.push({ t: q.t, d: q.d, p: q.p, raw: r, doute: doute });
+    const z = { t: q.t, d: q.d, p: q.p, raw: r, doute: doute };
+    if (q.sep) z.sep = 1;
+    out.push(z);
   });
   return { notes: out, key: key, scale: scale, keys: keys };
 }
@@ -303,10 +378,14 @@ function onsets(x, sr, o) {
   }
   const so = e.slice().sort((a, b) => a - b);
   const thr = Math.max(0.01, (so[Math.floor(so.length * 0.95)] || 0) * 0.15);
+  const plancher = so[Math.floor(so.length * 0.1)] || 0;      // niveau du souffle (10 % les plus bas)
   const gap = Math.round((o.minGap || 0.08) / 0.005), res = [];
   let last = -1e9;
-  // k = 0 compte aussi : on attaque souvent pile sur le premier temps, juste après le décompte
+  // k = 0 compte aussi : on attaque souvent pile sur le premier temps, juste après le décompte. Mais les
+  // premières trames n'ont pas de « fond » avant elles : sans ce garde-fou, le souffle du micro passait pour
+  // un coup (un coup fantôme à 0 s en tête de chaque prise).
   for (let k = 0; k < e.length; k++) {
+    if (k < 5 && !(e[k] > Math.max(thr, 2 * plancher))) continue;
     let b = 0, nb = 0;
     for (let j = Math.max(0, k - 8); j <= k - 3; j++) { b += e[j]; nb++; }
     b = nb ? b / nb : 0;
@@ -350,16 +429,23 @@ function hitClass(x, sr, t, etalon) {
 }
 
 /* Étalonnage : une prise ne contenant qu'un seul son (que des grosses caisses, par exemple) apprend ce son pour la classe cls.
-   Rend un nouvel étalon { c: [moyenne par classe ou null], n: [nombre de coups appris] } ; l'ancien est complété, pas remplacé. */
+   Rend un nouvel étalon { c: [moyenne par classe ou null], n: [nombre de coups appris] } ; l'ancien est complété, pas remplacé.
+   Un coup qui ne ressemble pas aux autres est écarté (une prise d'étalonnage ne doit contenir qu'un son : le coup de
+   trop, joué par erreur, ne doit pas polluer la moyenne). « ecartes » les compte. */
 function etalonner(x, sr, cls, etalon) {
   const e = etalon && etalon.c ? { c: etalon.c.slice(), n: (etalon.n || [0, 0, 0]).slice() } : { c: [null, null, null], n: [0, 0, 0] };
   const vs = onsets(x, sr).map(t => vecteur(hitFeatures(x, sr, t)));
-  if (!vs.length) return { etalon: e, coups: 0 };
-  const m = [0, 1, 2].map(j => vs.reduce((s, v) => s + v[j], 0) / vs.length);
-  const n0 = e.n[cls] || 0, n1 = n0 + vs.length;
-  e.c[cls] = e.c[cls] ? e.c[cls].map((v, j) => (v * n0 + m[j] * vs.length) / n1) : m;
+  if (!vs.length) return { etalon: e, coups: 0, ecartes: 0 };
+  const med = [0, 1, 2].map(j => median(vs.map(v => v[j])));
+  const dd = vs.map(v => Math.hypot(v[0] - med[0], v[1] - med[1], v[2] - med[2]));
+  const seuil = Math.max(0.4, median(dd) * 3);
+  const garde = vs.filter((v, i) => dd[i] <= seuil);
+  if (!garde.length) return { etalon: e, coups: 0, ecartes: vs.length };
+  const m = [0, 1, 2].map(j => garde.reduce((s, v) => s + v[j], 0) / garde.length);
+  const n0 = e.n[cls] || 0, n1 = n0 + garde.length;
+  e.c[cls] = e.c[cls] ? e.c[cls].map((v, j) => (v * n0 + m[j] * garde.length) / n1) : m;
   e.n[cls] = n1;
-  return { etalon: e, coups: vs.length };
+  return { etalon: e, coups: garde.length, ecartes: vs.length - garde.length };
 }
 
 /* Niveau d'une prise : crête, part des échantillons saturés (|x| ≥ 0,98). */
@@ -394,7 +480,7 @@ const FM = {
   nn, m2f, f2m, pc, median,
   toMono, decimate, yin, track, segment, snap,
   detectKeys, quantize, encodeMidi,
-  transcribe, onsets, hitFeatures, hitClass, drums, etalonner, niveau, normaliser
+  transcribe, onsets, attacks, hitFeatures, hitClass, drums, etalonner, niveau, normaliser
 };
 
 root.TB_FREDONNE = FM;

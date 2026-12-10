@@ -7,8 +7,9 @@
  *           La note choisie a une VÉLOCITÉ (0,1 à 1) ; TOUT la transposition de l'ensemble ; BOUCLE rejoue la prise ;
  *           FICHIER ▸ exporte en .mid ou enregistre/ouvre un .json (notes et brief, sans l'audio).
  *   MICRO   entrée (AUTO = le micro externe s'il y en a un : USB, Bluetooth par un adaptateur), gain, vumètre et TESTER ;
- *           en batterie, l'étalonnage : une prise de grosses caisses, une de caisses claires, une de charlestons,
- *           et FREDONNE apprend vos sons
+ *           en batterie, CALIBRER enchaîne le test micro, une prise par son (grosse caisse BD, caisse claire SN,
+ *           charleston HH) puis une prise de validation qui dit si les trois sons sont reconnus ; l'étalonnage à
+ *           la main reste possible (une prise avec un seul son, puis « PRISE = GC »)
  * Prise : décompte d'une mesure, puis le micro enregistre (courbe en direct). Une prise faible est remise à niveau avant
  * l'analyse ; une prise saturée est signalée (éloignez-vous ou baissez le gain). Pendant la prise au micro externe, iOS envoie
  * le son vers la sortie casque de cet appareil (il ne sait pas « micro externe + haut-parleur »).
@@ -53,6 +54,9 @@ const FREDONNE = (() => {
   // ---------- résultat en cours (pas gardé entre deux lancements) ----------
   // tr : transposition globale appliquée depuis l'analyse (0 = hauteurs d'origine), pour pouvoir revenir en arrière
   const R = { audio: null, sr: 48000, notes: [], key: 0, scale: 'maj', sel: -1, rec: null, ecoute: null, courbe: [], niveau: 0, crete: 0, msg: '', alerte: '', tr: 0 };
+  // calibrage guidé de la batterie (BD / SN / HH) : on 1 pendant la séance, k = son en cours (0 GC, 1 CC, 2 CH),
+  // val 1 pendant la prise de validation qui suit les trois apprentissages
+  const CAL = { on: 0, k: 0, val: 0 };
 
   // ---------- ↶ ↷ : prises, analyses et corrections ----------
   const H = { pile: [], refaire: [] };
@@ -162,7 +166,7 @@ const FREDONNE = (() => {
     const debut = c.currentTime + 0.15, t0 = debut + 4 * spb(), sec = Math.min(30, duree());
     for (let k = 0; k < 4; k++) clic(c, debut + k * spb(), k === 0);
     R.rec = { nd, z, t0, sec, avant: photo() }; R.courbe = []; R.crete = 0; R.msg = 'DÉCOMPTE…'; R.alerte = '';   // ↶ revient à l'état d'avant la prise
-    B().onglet = 'notes';
+    if (!CAL.on) B().onglet = 'notes';           // pendant le calibrage on reste sur MICRO (vumètre et consignes)
     nd.port.onmessage = (e) => { if (e.data && e.data.y === 'done') fin(e.data.L, c.sampleRate); };
     nd.port.postMessage({ y: 'go', t0, n: Math.round(sec * c.sampleRate) });
   }
@@ -171,10 +175,16 @@ const FREDONNE = (() => {
     const r = R.rec; R.rec = null;
     if (r) { try { if (M.gain) M.gain.disconnect(r.nd); r.nd.disconnect(); r.z.disconnect(); } catch (e) { /* déjà débranché */ } }
     if (!M.test) fermerMicro();
-    if (!L || L.length < sr * 0.2) { R.msg = 'PRISE TROP COURTE'; return; }
-    const nv = FM().niveau(L);
+    if (!L || L.length < sr * 0.2) {
+      R.msg = 'PRISE TROP COURTE';
+      if (CAL.on) calibrageFini('CALIBRAGE ARRÊTÉ : PRISE TROP COURTE');
+      return;
+    }
+    const nv = FM().niveau(L), audio = FM().normaliser(L);
+    // calibrage : la prise sert à apprendre un son (ou à valider), elle n'est pas gardée comme prise de jeu
+    if (CAL.on) { if (CAL.val) { memo(r && r.avant); valider(audio, sr); } else apprendre(audio, sr); return; }
     memo(r && r.avant);
-    R.audio = FM().normaliser(L); R.sr = sr;
+    R.audio = audio; R.sr = sr;
     R.alerte = nv.sature > 0.002 ? 'SATURE : ÉLOIGNEZ-VOUS DU MICRO OU BAISSEZ LE GAIN (ONGLET MICRO)' : nv.crete < 0.05 ? 'PRISE FAIBLE (REMISE À NIVEAU) : MONTEZ LE GAIN OU RAPPROCHEZ-VOUS' : '';
     analyser();
   }
@@ -216,6 +226,58 @@ const FREDONNE = (() => {
     if (batterie()) reanalyser();
   }
   function oublierEtalon() { const b = B(); if (!b.etalon) { UI.toast('AUCUN SON APPRIS'); return; } delete b.etalon; CTRL.saveSoon(); UI.toast('SONS APPRIS OUBLIÉS'); if (batterie()) reanalyser(); }
+
+  // ---------- calibrage guidé de la batterie : test micro, trois prises (BD, SN, HH), puis validation ----------
+  // « CALIBRER » enchaîne tout : on ouvre le micro (test du niveau), une prise par son, l'apprentissage, puis une
+  // dernière prise libre qui sert de validation : elle dit si les trois sons sont reconnus. Une prise de calibrage
+  // n'est pas gardée comme prise de jeu (le ↶ précédent reste valable).
+  function calibrageFini(m) { CAL.on = 0; CAL.val = 0; if (R.rec) arreter(); R.msg = m || 'CALIBRAGE ARRÊTÉ'; UI.toast(R.msg); }
+  async function calibrer() {
+    if (CAL.on) { calibrageFini('CALIBRAGE ARRÊTÉ'); return; }
+    if (!batterie()) { UI.toast('CALIBRAGE : CHOISISSEZ D’ABORD LE RÔLE BATTERIE'); return; }
+    if (!FM()) { UI.toast('MOTEUR FREDONNE ABSENT'); return; }
+    // une prise en cours : on la laisse finir (elle reste une prise normale) avant de commencer
+    if (R.rec) { arreter(); for (let i = 0; i < 40 && R.rec; i++) await new Promise((r) => setTimeout(r, 25)); }
+    CAL.on = 1; CAL.k = 0; CAL.val = 0;
+    R.msg = 'CALIBRAGE · TEST MICRO (2 S)';
+    if (!(await ouvrirMicro())) { CAL.on = 0; R.msg = 'MICRO REFUSÉ OU ABSENT'; return; }
+    UI.toast('TEST MICRO : LE VUMÈTRE DOIT PASSER DANS LE VERT');
+    setTimeout(() => { if (CAL.on) priseCal(); }, 2200);
+  }
+  async function priseCal() {
+    const f = FRAPPES[CAL.k];
+    R.msg = 'CALIBRAGE ' + (CAL.k + 1) + '/3 · JOUE DES ' + f.l + ' (' + f.n + ') APRÈS LE DÉCOMPTE';
+    UI.toast('CALIBRAGE ' + (CAL.k + 1) + '/3 · ' + f.l);
+    await enregistrer();
+  }
+  function apprendre(audio, sr) {
+    const f = FRAPPES[CAL.k], res = FM().etalonner(audio, sr, CAL.k, B().etalon);
+    if (!res.coups) { calibrageFini('CALIBRAGE ARRÊTÉ · AUCUN ' + f.n + ' ENTENDU'); return; }
+    B().etalon = res.etalon; CTRL.saveSoon();
+    UI.toast(f.n + ' : ' + res.coups + ' COUPS APPRIS' + (res.ecartes ? ' · ' + res.ecartes + ' ÉCARTÉ(S)' : '') + ' (' + res.etalon.n[CAL.k] + ' EN TOUT)');
+    CAL.k++;
+    if (CAL.k < FRAPPES.length) {
+      R.msg = 'CALIBRAGE · ' + (CAL.k + 1) + '/3 · ' + FRAPPES[CAL.k].l + ' DANS UN INSTANT';
+      setTimeout(() => { if (CAL.on) priseCal(); }, 1400);
+      return;
+    }
+    CAL.val = 1;
+    R.msg = 'VALIDATION · JOUE QUELQUES COUPS DES TROIS SONS APRÈS LE DÉCOMPTE';
+    UI.toast('VALIDATION : JOUE DES ' + FRAPPES.map((x) => x.n).join(', '));
+    setTimeout(() => { if (CAL.on) enregistrer(); }, 1400);
+  }
+  function valider(audio, sr) {
+    CAL.on = 0; CAL.val = 0;
+    R.audio = audio; R.sr = sr; R.alerte = '';
+    analyser();
+    const n = [0, 0, 0]; for (const h of R.notes) n[h.cls]++;
+    const doutes = R.notes.filter((h) => h.doute).length;
+    const manque = FRAPPES.filter((f, k) => !n[k]).map((f) => f.n);
+    const bilan = n[0] + ' ' + FRAPPES[0].n + ' · ' + n[1] + ' ' + FRAPPES[1].n + ' · ' + n[2] + ' ' + FRAPPES[2].n;
+    R.msg = 'VALIDATION · ' + bilan + (manque.length ? ' · ' + manque.join(' / ') + ' NON RECONNU' : ' · LES TROIS SONS SONT RECONNUS') + (doutes ? ' · ' + doutes + ' À VÉRIFIER' : '');
+    UI.toast(R.msg);
+    B().onglet = 'notes';
+  }
 
   // ---------- correction, brique par brique ----------
   // vélocité d'une note : 0,85 par défaut (1 en batterie) ; elle part dans la pré-écoute, le motif et le fichier .mid
@@ -400,7 +462,7 @@ const FREDONNE = (() => {
     fire(r, on) {
       if (on === false) return;
       const n = r.arg, a = r.arg2, b = B();
-      if (n === 'rec') enregistrer();
+      if (n === 'rec') { if (CAL.on) { UI.toast('CALIBRAGE EN COURS · TOUCHEZ « CALIBRER » POUR ARRÊTER'); return; } enregistrer(); }
       else if (n === 'ecoute') ecouter();
       else if (n === 'annuler') annuler();
       else if (n === 'retablir') retablir();
@@ -417,6 +479,7 @@ const FREDONNE = (() => {
       else if (n === 'gain') { const g = +a; if (GAINS.includes(g)) { b.gain = g; if (M.gain) M.gain.gain.value = g; } }
       else if (n === 'entree') entreeSuivante();
       else if (n === 'tester') tester();
+      else if (n === 'calibrer') calibrer();
       else if (n === 'etalon') { if (a === 'oubli') oublierEtalon(); else etalonner(Math.max(0, Math.min(2, +a | 0))); }
       else if (n === 'sel') choisir(a);
       else if (n === 'note') corriger(a);
@@ -428,7 +491,7 @@ const FREDONNE = (() => {
     },
     label(r) {
       const n = r.arg, a = r.arg2;
-      const L = { rec: 'ENREGISTRER / ARRÊTER', ecoute: 'ÉCOUTER', annuler: 'ANNULER', retablir: 'RÉTABLIR', motif: 'VERS LE MOTIF', mid: 'FICHIER .MID', son: 'SON SUIVANT DE LA PISTE', entree: 'ENTRÉE SUIVANTE', tester: 'TESTER LE MICRO' };
+      const L = { rec: 'ENREGISTRER / ARRÊTER', ecoute: 'ÉCOUTER', annuler: 'ANNULER', retablir: 'RÉTABLIR', motif: 'VERS LE MOTIF', mid: 'FICHIER .MID', son: 'SON SUIVANT DE LA PISTE', entree: 'ENTRÉE SUIVANTE', tester: 'TESTER LE MICRO', calibrer: 'CALIBRER LES SONS (BD, SN, HH)' };
       if (L[n]) return 'FREDONNE · ' + L[n];
       if (n === 'onglet') return 'FREDONNE · ' + ((ONGLETS.find((x) => x[0] === a) || [0, a])[1]);
       if (n === 'role') return 'FREDONNE · RÔLE ' + ((ROLES.find((x) => x[0] === a) || [0, a])[1]);
@@ -554,10 +617,12 @@ const FREDONNE = (() => {
     const entree = KIT.boutons([{ n: 'ENTRÉE ▸', id: 'fre:entree', tap: () => CTRL.fire('fre:entree') }, { n: 'TESTER', id: 'fre:tester', tap: () => CTRL.fire('fre:tester'), on: () => M.test }]);
     const gains = KIT.puces(GAINS.map((g) => ({ n: '×' + g, v: g, id: 'fre:gain:' + g })), () => B().gain, (v) => CTRL.fire('fre:gain:' + v));
     const etalT = h('span', { class: 'fre-val fre-large' });
+    // [CALIBRAGE] une seule touche : test micro, une prise par son, puis une prise de validation
+    const calB = KIT.boutons([{ n: '◉ CALIBRER', aria: 'CALIBRER LES TROIS SONS : GROSSE CAISSE, CAISSE CLAIRE, CHARLESTON', id: 'fre:calibrer', tap: () => CTRL.fire('fre:calibrer'), on: () => !!CAL.on }]);
     const etal = KIT.boutons([...FRAPPES.map((f, k) => ({ n: 'PRISE = ' + f.n, aria: 'LA DERNIÈRE PRISE NE CONTIENT QUE DES ' + f.l + 'S', id: 'fre:etalon:' + k, tap: () => CTRL.fire('fre:etalon:' + k) })),
       { n: 'OUBLIER', aria: 'OUBLIER LES SONS APPRIS', id: 'fre:etalon:oubli', tap: () => CTRL.fire('fre:etalon:oubli') }]);
-    const lEtal = [ligne(lab('VOS SONS'), etalT), ligne(etal.el),
-      h('div', { class: 'fre-aide' }, 'ÉTALONNAGE : FAITES UNE PRISE AVEC SEULEMENT DES GROSSES CAISSES, PUIS « PRISE = GC » ; PAREIL POUR LES CAISSES CLAIRES (CC) ET LES CHARLESTONS (CH). LES PRISES SUIVANTES SONT CLASSÉES D’APRÈS VOS SONS.')];
+    const lEtal = [ligne(lab('VOS SONS'), etalT), ligne(calB.el), ligne(etal.el),
+      h('div', { class: 'fre-aide' }, 'CALIBRER ENCHAÎNE LE TEST MICRO, UNE PRISE PAR SON — GROSSE CAISSE (BD), CAISSE CLAIRE (SN), CHARLESTON (HH) — PUIS UNE PRISE DE VALIDATION QUI DIT SI LES TROIS SONS SONT RECONNUS. À LA MAIN : UNE PRISE AVEC UN SEUL SON, PUIS « PRISE = GC ».')];
     const pMicro = h('div', { class: 'fre-p' }, ligne(lab('ENTRÉE'), entT), ligne(entree.el), ligne(lab('GAIN'), gains.el),
       h('div', { class: 'fre-aide' }, 'AUTO PREND LE MICRO EXTERNE (USB, BLUETOOTH PAR UN ADAPTATEUR) S’IL Y EN A UN. PENDANT LA PRISE AU MICRO EXTERNE, IOS ENVOIE LE SON VERS LA SORTIE CASQUE DE CET APPAREIL. LE VUMÈTRE DOIT RESTER DANS LE VERT : ROUGE = SATURATION.'),
       ...lEtal);
@@ -570,7 +635,7 @@ const FREDONNE = (() => {
       R.sel = best; jouerUne(R.notes[best]);
     }, id: 'fre:sel:+1' });
     let C = null, sig = '';
-    const all = [actions, onglets, roles, pistes, son, racine, gammes, oct, mesures, corr, frappes, kb, entree, gains, etal, velB, boucleB, transpB];
+    const all = [actions, onglets, roles, pistes, son, racine, gammes, oct, mesures, corr, frappes, kb, entree, gains, calB, etal, velB, boucleB, transpB];
     entrees();
     return {
       el,
@@ -601,7 +666,7 @@ const FREDONNE = (() => {
         for (const x of all) x.sync();
         if (o === 'notes') dessiner(cv, C);
       },
-      exit() { if (R.rec) arreter(); else if (M.test) { M.test = false; fermerMicro(); } stopEcoute(); kb.stopAll(); }   // la prise s'arrête et s'analyse quand même
+      exit() { CAL.on = 0; CAL.val = 0; if (R.rec) arreter(); else if (M.test) { M.test = false; fermerMicro(); } stopEcoute(); kb.stopAll(); }   // la prise s'arrête et s'analyse quand même
     };
   }
 
