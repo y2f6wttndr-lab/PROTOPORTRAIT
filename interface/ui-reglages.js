@@ -1,10 +1,10 @@
-/* TAMBOUR·5 — interface : écran RÉGLAGES (audio, MIDI, pages du SMC, mes affectations, mémoire, aide) — page ■8
+/* TAMBOUR·5 — interface : écran RÉGLAGES (rôle, apparence, synchro, audio, MIDI, affectations, pages SMC, mémoire, manettes, développeur, aide) — page ■8
  * Licence : GPL-3.0 (voir CREDITS.md).
  */
 const REG = (() => {
   'use strict';
   const { h, key, press, drag, menu, pop, pbtn, seg, toast, clamp } = UI;
-  const SECTIONS = [['role', 'RÔLE'], ['skin', 'SKIN'], ['sync', 'SYNCHRO'], ['audio', 'AUDIO'], ['midi', 'MIDI'], ['pages', 'PAGES DU SMC'], ['learn', 'MES AFFECTATIONS'], ['memoire', 'MÉMOIRE'], ['manettes', 'ESSAI MANETTES'], ['dev', 'DÉVELOPPEUR'], ['aide', 'AIDE']];
+  const SECTIONS = [['role', 'RÔLE'], ['skin', 'APPARENCE'], ['sync', 'SYNCHRO'], ['audio', 'AUDIO'], ['midi', 'MIDI'], ['learn', 'AFFECTATIONS'], ['pages', 'PAGES SMC'], ['memoire', 'MÉMOIRE'], ['manettes', 'MANETTES'], ['dev', 'DÉVELOPPEUR'], ['aide', 'AIDE']];
   let body = null, live = [], cur = null, rev = -1, adv = false;
   const keys = {};
 
@@ -98,7 +98,7 @@ const REG = (() => {
         const eco = seg(['NON', 'OUI'], R0.eco ? 1 : 0, (v) => ROLE.edit(R0.id, { eco: v }));
         const sk = seg([{ n: '—', v: '' }].concat(SKIN.list().map((s) => ({ n: s.n, v: s.id }))), R0.skin || '', (v) => ROLE.edit(R0.id, { skin: v }));
         const ui = seg([{ n: '—', v: '' }].concat(PERSO.layouts.map((x) => ({ n: x.n, v: x.id }))), R0.ui || '', (v) => ROLE.edit(R0.id, { ui: v }));
-        out.push(line('PAGES', pg), line('BOUTONS', ks), line('DÉPART', st), line('MODE ÉCO', eco), line('SKIN', sk), line('INTERFACE', ui),
+        out.push(line('PAGES', pg), line('BOUTONS', ks), line('DÉPART', st), line('ÉCO AU DÉMARRAGE', eco, h('span', { class: 'rnote' }, 'allège l’interface et le moteur quand ce rôle démarre')), line('SKIN', sk), line('INTERFACE', ui),
           line('SUPPRIMER', btn('SUPPRIMER CE RÔLE', () => { ROLE.del(R0.id); open('role'); })));
       } else out.push(h('p', { class: 'rpara' }, 'Les rôles fournis ne se modifient pas : copiez-en un pour le régler à votre goût.'));
       return out;
@@ -119,28 +119,57 @@ const REG = (() => {
           btn('SANS IMAGE', () => SKIN.edit(S0.id, { img: '' }))));
         out.push(line('SUPPRIMER', btn('SUPPRIMER CE SKIN', () => { SKIN.del(S0.id); open('skin'); }, 'warn')));
       } else out.push(h('p', { class: 'rpara' }, 'Les skins fournis ne se modifient pas : copiez-en un pour changer ses couleurs et poser votre image.'));
+      // [ÉCRAN] apparence de la dalle et disposition (auparavant mélangées à AUDIO et à PAGES SMC)
+      out.push(
+        h('p', { class: 'rpara' }, 'ÉCRAN ET DISPOSITION'),
+        line('MODE 4 PISTES', seg(['AUTO · SUIT L’iPAD', 'TOUJOURS', 'JAMAIS'], { oui: 1, non: 2 }[ST.p4mode] || 0, (v) => {
+          ST.p4mode = ['auto', 'oui', 'non'][v];
+          // [PORTRAIT] AUTO ou JAMAIS alors que le skin FACEPLATE PORTRAIT est posé : on quitte la façade,
+          // sinon le portrait ne se lèverait pas (et la façade n'a de sens qu'en portrait)
+          if (ST.p4mode !== 'oui' && typeof SKIN !== 'undefined' && SKIN.cur() === 'faceplate') { SKIN.apply('photo'); toast('SKIN FACEPLATE PORTRAIT RETIRÉ · RETOUR AU PAYSAGE'); }
+          CTRL.saveSoon(); if (typeof QUATRE !== 'undefined') QUATRE.check();
+        }),
+          seg(['PAGE A · T1–T4', 'PAGE B · T5–T8'], ST.p4b | 0, (v) => QUATRE.banque(v)),
+          h('span', { class: 'rnote' }, 'AUTO (défaut) : l’app suit l’iPAD — debout, portrait (10 grosses touches, écran carré, 4 pistes) ; tourné, la façade paysage complète. TOUJOURS garde le portrait même à plat ; JAMAIS reste en paysage. La façade du skin FACEPLATE PORTRAIT reste en portrait.')),
+        line('PISTES AFFICHÉES', ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
+          const off = !!(ST.hideT && ST.hideT[i]);
+          return btn('T' + (i + 1) + ' ' + TB.NAMES[i], () => {
+            const H = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => !!(ST.hideT && ST.hideT[k]));
+            if (!H[i] && H.filter((x) => !x).length <= 1) { toast('AU MOINS UNE PISTE RESTE AFFICHÉE'); return; }
+            H[i] = !H[i]; ST.hideT = H; CTRL.saveSoon(); open('skin');
+          }, off ? '' : 'on');
+        }), btn('TOUTES', () => { ST.hideT = []; CTRL.saveSoon(); open('skin'); })),
+        h('div', { class: 'rl' }, h('span', { class: 'rk' }, 'COULEUR DE L’ÉCRAN'), h('div', { class: 'rv' }, ...Object.keys(CTRL.ECRANS).map((n) => btn(n, () => { CTRL.applyEcran(n); CTRL.saveSoon(); UI.kitRev++; open('skin'); }, ST.ecran === n || (!ST.ecran && n === 'AMBRE') ? 'on' : '')))),
+        line('STYLE DE L’ÉCRAN', seg(['CRT 80', 'CLASSIQUE'], ST.ecranStyle === 'classique' ? 1 : 0, (v) => { ST.ecranStyle = v ? 'classique' : 'crt80'; CRT.apply(); CTRL.saveSoon(); }),
+          h('span', { class: 'rnote' }, 'CRT 80 : vieux tube sous le verre bombé de l’écran 3D, lignes de balayage, franges de couleur')),
+        line('MATRICE 8×8', seg(['PETITE', 'GRANDE'], ST.grille === 'grande' ? 1 : 0, (v) => { ST.grille = v ? 'grande' : 'petite'; CTRL.saveSoon(); }),
+          h('span', { class: 'rnote' }, 'la grille des 64 pas, à droite de l’écran d’édition')),
+        line('FORME D’ONDE', seg(['AFFICHÉE', 'CACHÉE'], ST.onde === 'non' ? 1 : 0, (v) => { ST.onde = v ? 'non' : 'oui'; CTRL.saveSoon(); }),
+          h('span', { class: 'rnote' }, 'cacher la forme d’onde et l’enveloppe libère leur place (utile sur les iPad qui ralentissent)')),
+        line('COMMANDES', seg(['EN HAUT', 'EN BAS'], ST.barBas !== false ? 1 : 0, (v) => { ST.barBas = !!v; document.body.classList.toggle('barre-bas', ST.barBas); CTRL.saveSoon(); }),
+          h('span', { class: 'rnote' }, 'pages, transport et tempo en bas de l’écran, comme sur le SMC-Mixer')),
+        line('MODE LÉGER', seg(['NON', 'OUI'], ST.light ? 1 : 0, (v) => { ST.light = !!v; document.body.classList.toggle('leger', ST.light); CTRL.saveSoon(); }),
+          h('span', { class: 'rnote' }, 'moins de lueurs et d’animations, pour les tablettes plus anciennes')),
+        line('ÉCRAN ALLUMÉ', seg(['NON', 'OUI'], ST.veille === false ? 0 : 1, (v) => { ST.veille = v === 1; veille(ST.veille); CTRL.saveSoon && CTRL.saveSoon(); }), h('span', { class: 'rtxt' }, 'L’IPAD NE SE MET PAS EN VEILLE TANT QUE TAMBOUR EST OUVERT')),
+        h('p', { class: 'rpara' }, 'Une piste masquée disparaît de l’écran (sa tranche, ses faders et ses boutons). Elle reste jouable et son MIDI marche toujours : seul l’affichage change. Un bouton allumé = piste affichée.')
+      );
       if (typeof COLORS !== 'undefined') out.push(...COLORS.panel({ line }));
       return out;
     },
-    // [LINK] Ableton Link (app iPad), MIDI réseau, dossier TAMBOUR
+    // [LINK] Ableton Link (app iPad), MIDI réseau
     sync() {
       const st = h('span', { class: 'rtxt' });
       live.push(() => { const s = LINK.state; st.textContent = !LINK.available ? 'INDISPONIBLE ICI (APP iPAD SEULEMENT)' : !LINK.on ? 'ÉTEINT' : !s ? 'DÉMARRAGE…' : !s.enabled ? 'À ACTIVER DANS LES RÉGLAGES LINK' :
         (s.peers | 0) + ' APPAREIL(S) · ' + (s.tempo ? s.tempo.toFixed(2) : '—') + ' BPM · TEMPS ' + (s.phase != null ? (s.phase + 1).toFixed(1) : '—') + ' / ' + LINK.quantum + (s.startStop ? ' · LECTURE PARTAGÉE' : ''); });
-      const net = h('span', { class: 'rtxt' }, '');
-      LINK.midiNet().then((r) => { net.textContent = r ? (r.enabled ? 'OUVERT · « ' + r.name + ' » · ' + r.connections + ' CONNEXION(S)' : 'FERMÉ') : 'APP iPAD SEULEMENT (SUR PC : RÉSEAU MIDI DU SYSTÈME)'; });
       const off = h('input', { type: 'range', min: -200, max: 200, step: 1, value: LINK.offset, class: 'pd-rg', 'aria-label': 'Décalage Link' }), offV = h('span', { class: 'rtxt' }, LINK.offset + ' ms');
       off.addEventListener('input', () => { LINK.setOffset(+off.value); offV.textContent = LINK.offset + ' ms'; });
-      const fold = h('span', { class: 'rtxt' }, typeof STORE !== 'undefined' && STORE.available ? 'Documents › TAMBOUR (app Fichiers, Finder / iTunes)' : 'APP iPAD SEULEMENT (SUR PC : MÉMOIRE › SONGS › EXPORTER)');
       return [
         line('ABLETON LINK', seg(['ÉTEINT', 'ALLUMÉ'], LINK.on ? 1 : 0, async (v) => { if (!(await LINK.enable(!!v))) toast(LINK.err.toUpperCase() || 'LINK INDISPONIBLE'); else if (v) LINK.settings(); open('sync'); }), st),
         line('RÉGLAGES LINK', btn('OUVRIR (ACTIVER, LECTURE PARTAGÉE)', () => { LINK.settings().then((ok) => { if (!ok) toast('APP iPAD SEULEMENT'); }); })),
         line('MESURE (QUANTUM)', seg([4, 8, 16].map((n) => ({ n: n + ' TEMPS', v: n })), LINK.quantum, (v) => LINK.setQuantum(v))),
         line('DÉCALAGE', off, offV, h('span', { class: 'rnote' }, 'si cet iPad sonne en retard sur les autres, avancez-le (valeur négative)')),
-        h('p', { class: 'rpara' }, 'Link (Wi-Fi local) partage le tempo, les temps et la mesure entre les iPad, Ableton Live, djay… Le séquenceur, l’arpège, les effets calés sur le tempo et les platines en SYNC suivent. La lecture / l’arrêt partagés s’activent dans les réglages Link.'),
-        line('MIDI RÉSEAU', net, h('span', { class: 'rnote' }, 'les autres iPad s’y connectent (Réglages audio-MIDI sur Mac, ou leur app MIDI) ; il apparaît alors dans MIDI')),
-        line('DOSSIER TAMBOUR', fold, typeof STORE !== 'undefined' && STORE.available ? btn('TOUT RANGER DANS LE DOSSIER', async () => { const n = await STORE.exportAll(); toast(n + ' FICHIERS RANGÉS DANS TAMBOUR'); }) : null,
-          typeof STORE !== 'undefined' && STORE.available ? btn('REPRENDRE CE QUI A ÉTÉ DÉPOSÉ', async () => { const n = await STORE.importAll(); toast(n + ' ÉLÉMENTS REPRIS DU DOSSIER'); }) : null)
+        line('TEMPO', slider('bpm')),
+        h('p', { class: 'rpara' }, 'Link (Wi-Fi local) partage le tempo, les temps et la mesure entre les iPad, Ableton Live, djay… Le séquenceur, l’arpège, les effets calés sur le tempo et les platines en SYNC suivent. La lecture / l’arrêt partagés s’activent dans les réglages Link.')
       ];
     },
     audio() {
@@ -171,7 +200,6 @@ const REG = (() => {
       });
       return [
         line('MOTEUR AUDIO', st),
-        line('ÉCRAN ALLUMÉ', seg(['NON', 'OUI'], ST.veille === false ? 0 : 1, (v) => { ST.veille = v === 1; veille(ST.veille); CTRL.saveSoon && CTRL.saveSoon(); }), h('span', { class: 'rtxt' }, 'L’IPAD NE SE MET PAS EN VEILLE TANT QUE TAMBOUR EST OUVERT')),
         line('LATENCE', latSeg, lat),
         // [TAMPON] ce que l'iPad a vraiment accordé (le moteur web d'iOS 15 impose sinon 2,9 ms)
         ...(window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif ? [(() => {
@@ -201,11 +229,6 @@ const REG = (() => {
         line('DRIVE MASTER', slider('fx:mst.drive')),
         line('COMPRESSEUR', slider('fx:mst.thr', 150), slider('fx:mst.amt', 150)),
         line('BUS BATTERIE', slider('fx:bus.thr', 150), slider('fx:bus.amt', 150)),
-        line('TEMPO', slider('bpm')),
-        line('COMMANDES', seg(['EN HAUT', 'EN BAS'], ST.barBas !== false ? 1 : 0, (v) => { ST.barBas = !!v; document.body.classList.toggle('barre-bas', ST.barBas); CTRL.saveSoon(); }),
-          h('span', { class: 'rnote' }, 'pages, transport et tempo en bas de l’écran, comme sur le SMC-Mixer')),
-        line('MODE LÉGER', seg(['NON', 'OUI'], ST.light ? 1 : 0, (v) => { ST.light = !!v; document.body.classList.toggle('leger', ST.light); CTRL.saveSoon(); }),
-          h('span', { class: 'rnote' }, 'moins de lueurs et d’animations, pour les tablettes plus anciennes')),
         line('SÉCURITÉ', btn('PANIQUE · TOUT COUPER', () => { MIDI.panic(); toast('TOUTES LES NOTES SONT COUPÉES'); }, 'warn'), btn('ÉCOUTER LA PISTE CHOISIE', () => CTRL.audition(ST.sel))),
         h('p', { class: 'rpara' }, 'Sur iPad : si rien ne sort, vérifiez le volume et le bouton silencieux, puis touchez l’écran une fois. Pour un plein écran, ajoutez la page à l’écran d’accueil (Partager → Sur l’écran d’accueil).')
       ];
@@ -213,6 +236,8 @@ const REG = (() => {
     midi() {
       const M = TB.S.midi;
       const status = h('span', { class: 'rtxt' }), ins = h('div', { class: 'ports' }), mon = h('pre', { class: 'mon' }), clk = h('span', { class: 'rtxt' });
+      const net = h('span', { class: 'rtxt' }, '');
+      LINK.midiNet().then((r) => { net.textContent = r ? (r.enabled ? 'OUVERT · « ' + r.name + ' » · ' + r.connections + ' CONNEXION(S)' : 'FERMÉ') : 'APP iPAD SEULEMENT (SUR PC : RÉSEAU MIDI DU SYSTÈME)'; });
       let pr = -1, mr = -1, lastClock = 0, clockOn = false, lastT = 0, leds = [];
       live.push(() => { for (const f of leds) f(); });
       // un appareil par ligne (ses deux ports éventuels sont réunis) : actif ou non ; SMC : il suit les pages ; clavier : piste jouée
@@ -258,13 +283,14 @@ const REG = (() => {
       const hold = stepper(() => Math.round((+ST.ledHold >= 40 ? +ST.ledHold : 150) / 10), (v) => { ST.ledHold = v * 10; CTRL.saveSoon(); }, (v) => v * 10 + ' MS', 6, 40);   // par pas de 10 ms
       const W = [
         line('ÉTAT', status, btn(MIDI.ok ? 'RELIRE LES PORTS' : 'ACTIVER LE MIDI', () => { localStorage.setItem('tambour5.midi', 'oui'); MIDI.enable().then(() => { rev = -1; }); })),
+        line('MIDI RÉSEAU', net, h('span', { class: 'rnote' }, 'les autres iPad s’y connectent (Réglages audio-MIDI sur Mac, ou leur app MIDI) ; il apparaît alors dans MIDI')),
         // [ENTRÉES VIRTUELLES] appareils sans MIDI rendus apprenables (entrees.js)
         ...(typeof ENTREES !== 'undefined' ? [
           line('CLAVIER USB', seg(['NON', 'OUI'], ENTREES.options.clavier ? 1 : 0, (v) => ENTREES.regler('clavier', v)), h('span', { class: 'rnote' }, 'les touches du pavé numérique (petit clavier USB à touches) deviennent un appareil à apprendre : notes 36 et plus')),
           line('MANETTES', seg(['NON', 'OUI'], ENTREES.options.manettes ? 1 : 0, (v) => ENTREES.regler('manettes', v)), h('span', { class: 'rnote' }, 'boutons = notes, sticks = CC 20 à 23, gâchettes = CC 28 et 29 ; appairez la manette dans les réglages Bluetooth de l’iPad, puis appuyez sur un bouton')),
           line('MOUVEMENT', seg(['NON', 'OUI'], ENTREES.options.mouvement ? 1 : 0, (v) => ENTREES.regler('mouvement', v)), h('span', { class: 'rnote' }, 'gyroscope et accéléromètre des manettes qui le donnent (manette Pro) : CC 24 à 31, 30 fois par seconde'))] : []),
         h('div', { class: 'rl col' }, h('span', { class: 'rk' }, 'APPAREILS'), ins),
-        h('p', { class: 'rpara' }, 'SMC-Mixer en mode DAW : branchez-le et passez de page en page (onglets du haut, ou ⏪ puis un carré ■1–■6 sur le SMC, « » = page précédente / suivante). Ce que fait chaque bouton dans chaque page : section PAGES DU SMC. Pour vos propres affectations : MON INTERFACE (LEARN sur chaque brique).'),
+        h('p', { class: 'rpara' }, 'SMC-Mixer en mode DAW : branchez-le et passez de page en page (onglets du haut, ou ⏪ puis un carré ■1–■6 sur le SMC, « » = page précédente / suivante). Ce que fait chaque bouton dans chaque page : section PAGES DU SMC. Pour vos propres affectations : AFFECTATIONS (LEARN sur chaque brique).'),
         line('VOYANT DE PISTE', seg([{ n: 'À CHAQUE NOTE', v: 'notes' }, { n: 'CARRÉ ■ À CHAQUE NOTE', v: 'carre' }, { n: 'REPRISE DU FADER', v: 'reprise' }, { n: 'ÉTEINT', v: 'eteint' }], ST.ledMode || 'notes', (v) => { ST.ledMode = v; CTRL.saveSoon(); }), test),
         line('DURÉE DE L’ÉCLAT', hold, h('span', { class: 'rnote' }, 'allongez si le voyant rate des notes, raccourcissez si les notes rapides se fondent')),
         h('p', { class: 'rpara' }, 'Le voyant au-dessus de chaque fader du SMC clignote quand le fader n’est pas à la valeur que le logiciel lui renvoie (le SMC ne sait pas encore l’allumer fixe). À CHAQUE NOTE : TAMBOUR·5 renvoie la position exacte de chaque fader (voyant éteint) et le fait clignoter un court instant à chaque note de la piste ; bougez une fois chaque fader après avoir branché le SMC, pour que sa position soit connue. CARRÉ ■ : c’est le voyant du carré de la piste qui s’allume à chaque note. REPRISE : le voyant clignote tant que le fader n’a pas rejoint la valeur (après un changement de page). ESSAYER fait passer un éclat de la tranche 1 à la tranche 8.'),
@@ -327,31 +353,6 @@ const REG = (() => {
         h('div', { class: 'maps' },
           h('div', { class: 'mrow smc' }, h('span', {}, 'PARTOUT'), h('span', {}, '⏵ lecture / arrêt · ⏸ enregistrement à la volée tant qu’on le tient · ⏺ enregistrement (armé : ⏵ ou une note le lance) · ▲ ▼ piste précédente / suivante · V-pot poussé = valeur par défaut · touches 1–6 du clavier d’ordinateur = pages')),
           h('div', { class: 'mrow smc' }, h('span', {}, 'À L’ÉCRAN'), h('span', {}, 'la ligne sous les onglets rappelle la page ; ▲ ▼ ◀ ▶ ⏩ s’y touchent, comme sur le SMC'))),
-        line('MODE 4 PISTES', seg(['AUTO · SUIT L’iPAD', 'TOUJOURS', 'JAMAIS'], { oui: 1, non: 2 }[ST.p4mode] || 0, (v) => {
-          ST.p4mode = ['auto', 'oui', 'non'][v];
-          // [PORTRAIT] AUTO ou JAMAIS alors que le skin FACEPLATE PORTRAIT est posé : on quitte la façade,
-          // sinon le portrait ne se lèverait pas (et la façade n'a de sens qu'en portrait)
-          if (ST.p4mode !== 'oui' && typeof SKIN !== 'undefined' && SKIN.cur() === 'faceplate') { SKIN.apply('photo'); toast('SKIN FACEPLATE PORTRAIT RETIRÉ · RETOUR AU PAYSAGE'); }
-          CTRL.saveSoon(); if (typeof QUATRE !== 'undefined') QUATRE.check();
-        }),
-          seg(['PAGE A · T1–T4', 'PAGE B · T5–T8'], ST.p4b | 0, (v) => QUATRE.banque(v)),
-          h('span', { class: 'rnote' }, 'AUTO (défaut) : l’app suit l’iPAD — debout, portrait (10 grosses touches, écran carré, 4 pistes) ; tourné, la façade paysage complète. TOUJOURS garde le portrait même à plat ; JAMAIS reste en paysage. La façade du skin FACEPLATE PORTRAIT reste en portrait.')),
-        line('PISTES AFFICHÉES', ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
-          const off = !!(ST.hideT && ST.hideT[i]);
-          return btn('T' + (i + 1) + ' ' + TB.NAMES[i], () => {
-            const H = [0, 1, 2, 3, 4, 5, 6, 7].map((k) => !!(ST.hideT && ST.hideT[k]));
-            if (!H[i] && H.filter((x) => !x).length <= 1) { toast('AU MOINS UNE PISTE RESTE AFFICHÉE'); return; }
-            H[i] = !H[i]; ST.hideT = H; CTRL.saveSoon(); open('pages');
-          }, off ? '' : 'on');
-        }), btn('TOUTES', () => { ST.hideT = []; CTRL.saveSoon(); open('pages'); })),
-        h('div', { class: 'rl' }, h('span', { class: 'rk' }, 'COULEUR DE L’ÉCRAN'), h('div', { class: 'rv' }, ...Object.keys(CTRL.ECRANS).map((n) => btn(n, () => { CTRL.applyEcran(n); CTRL.saveSoon(); UI.kitRev++; open('pages'); }, ST.ecran === n || (!ST.ecran && n === 'AMBRE') ? 'on' : '')))),
-        line('STYLE DE L’ÉCRAN', seg(['CRT 80', 'CLASSIQUE'], ST.ecranStyle === 'classique' ? 1 : 0, (v) => { ST.ecranStyle = v ? 'classique' : 'crt80'; CRT.apply(); CTRL.saveSoon(); }),
-          h('span', { class: 'rnote' }, 'CRT 80 : vieux tube sous le verre bombé de l’écran 3D, lignes de balayage, franges de couleur')),
-        line('MATRICE 8×8', seg(['PETITE', 'GRANDE'], ST.grille === 'grande' ? 1 : 0, (v) => { ST.grille = v ? 'grande' : 'petite'; CTRL.saveSoon(); }),
-          h('span', { class: 'rnote' }, 'la grille des 64 pas, à droite de l’écran d’édition')),
-        line('FORME D’ONDE', seg(['AFFICHÉE', 'CACHÉE'], ST.onde === 'non' ? 1 : 0, (v) => { ST.onde = v ? 'non' : 'oui'; CTRL.saveSoon(); }),
-          h('span', { class: 'rnote' }, 'cacher la forme d’onde et l’enveloppe libère leur place (utile sur les iPad qui ralentissent)')),
-        h('p', { class: 'rpara' }, 'Une piste masquée disparaît de l’écran (sa tranche, ses faders et ses boutons). Elle reste jouable et son MIDI marche toujours : seul l’affichage change. Un bouton allumé = piste affichée.'),
         ...PAGES.LIST.map(card)];
     },
     learn() {
@@ -405,6 +406,7 @@ const REG = (() => {
     },
     memoire() {
       const bars = { v: 4 }, st = h('span', { class: 'rtxt' }, ''), bk = SONS.manager();
+      const fold = h('span', { class: 'rtxt' }, typeof STORE !== 'undefined' && STORE.available ? 'Documents › TAMBOUR (app Fichiers, Finder / iTunes)' : 'APP iPAD SEULEMENT (SUR PC : EXPORTER UN FICHIER)');
       live.push(bk.frame);
       return [
         line('CETTE TABLETTE', btn('SAUVER MAINTENANT', () => { TB.save(); CTRL.saveUI(); toast('PROJET SAUVÉ DANS LE NAVIGATEUR'); }),
@@ -417,6 +419,8 @@ const REG = (() => {
             setTimeout(() => inp.focus(), 0); })); return nb; })(), h('span', { class: 'rnote' }, 'affiché dans l’écran d’édition et dans le fichier exporté')),
         line('FICHIER PROJET', btn('EXPORTER (.json)', () => download(new Blob([CTRL.projectJSON()], { type: 'application/json' }), ((ST.projet || 'projet').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'projet') + '.json')),
           btn('IMPORTER', () => pickFile('.json,application/json', (t) => { try { CTRL.loadProject(t); toast('PROJET CHARGÉ'); } catch (e) { toast('FICHIER ILLISIBLE : ' + e.message); } }))),
+        line('DOSSIER TAMBOUR', fold, typeof STORE !== 'undefined' && STORE.available ? btn('TOUT RANGER DANS LE DOSSIER', async () => { const n = await STORE.exportAll(); toast(n + ' FICHIERS RANGÉS DANS TAMBOUR'); }) : null,
+          typeof STORE !== 'undefined' && STORE.available ? btn('REPRENDRE CE QUI A ÉTÉ DÉPOSÉ', async () => { const n = await STORE.importAll(); toast(n + ' ÉLÉMENTS REPRIS DU DOSSIER'); }) : null),
         line('EXPORT AUDIO', seg([1, 2, 4, 8, 16].map((n) => ({ n: n + (n > 1 ? ' MESURES' : ' MESURE'), v: n })), bars.v, (v) => { bars.v = v; }),
           btn('EXPORTER EN WAV', async () => {
             const sec = bars.v * 4 * 60 / TB.S.bpm + 1.5;
@@ -447,18 +451,19 @@ const REG = (() => {
         t('APPUI LONG', 'menu du contrôle : MIDI learn, oubli, valeur par défaut'),
         t('MATRICE 8×8', 'tap = allumer / éteindre · glisser le long de la rangée = peindre · vers le haut = accent · appui long = accent · SEQ : toucher = choisir le pas, molettes = ses réglages'),
         t('PADS (BRANCHÉ)', 'JOUER (tenir pour les notes longues) · STYLE (appui long : choix du style) · ALÉA · MOTIF'),
-        t('ÉCRAN D’ÉDITION', 'ÉDITION · Tn ouvre les sons (styles, presets, texte chanté) · ◀ ▶ change de page · EFFETS édite le delay, la réverb, le master'),
+        t('ÉCRAN D’ÉDITION', 'ÉDITION (ou Tn) ouvre les sons (styles, presets, texte chanté) · ◀ ▶ change de page · EFFETS édite le delay, la réverb, le master'),
         t('CLAVIER', 'espace = lecture/stop · Ctrl/Cmd+Z = annuler · Maj+Ctrl/Cmd+Z = rétablir · Échap = fermer'),
         t('ENREGISTRER', '● arme l’enregistrement (▶ ou une note le lance) : notes et gestes s’écrivent jusqu’à ce qu’on réappuie · ∿● (⏸ du SMC) enregistre tant qu’on le tient, puis rejoue'),
         t('AUTOMATIONS', 'enregistrées à la volée (∿● tenu, ou ● armé) : tout geste touché devient une courbe, rejouée dès qu’on relâche'),
         t('EFFETS', 'page EFFETS : 16 effets de jeu sur tout le mix (doigt posé = effet, hauteur = réglage) · page ÉDITION, FX PISTE : les effets de chaque piste'),
         t('PAGES', 'les onglets du haut (ou les touches 1–6) choisissent la page ; le SMC suit, et inversement (⏪ puis un carré sur le SMC)'),
-        t('SHIFT', 'maintenir la touche SHIFT de la barre : ▶ allume ou éteint le métronome, ↶ rétablit ce qui vient d’être annulé ; les combinaisons s’affichent pendant qu’on la tient'))];
+        t('SHIFT', 'maintenir la touche SHIFT de la barre : ▶ allume ou éteint le métronome, ↶ rétablit ce qui vient d’être annulé ; les combinaisons s’affichent pendant qu’on la tient')),
+        h('p', { class: 'rpara' }, 'TAMBOUR·5 · moteur + interface tactile · GPL-3.0')];
     }
   };
 
   function open(sec) {
-    if (!R[sec]) sec = 'midi';
+    if (!R[sec]) sec = 'role';
     cur = sec; ST.regSection = sec; live = []; body.textContent = '';
     for (const [k] of SECTIONS) if (keys[k]) keys[k].setOn(k === sec);
     body.append(h('div', { class: 'rtitle' }, SECTIONS.find((s) => s[0] === sec)[1]), ...R[sec]().filter(Boolean));
@@ -466,15 +471,14 @@ const REG = (() => {
   }
   function build() {
     const nav = h('nav', { class: 'rnav' });
-    for (const [k, n] of SECTIONS) { if (k === 'learn' || k === 'role') continue; const b = key(170, 52, 'key_wide', 'key_wide_on', n); press(b, { tap: () => open(k) }); keys[k] = b; nav.append(b); }
-    nav.append(h('div', { class: 'ver tx-paper' }, h('b', {}, 'TAMBOUR·5'), h('span', {}, 'moteur + interface tactile'), h('span', {}, 'GPL-3.0')));
+    for (const [k, n] of SECTIONS) { const b = key(170, 52, 'key_wide', 'key_wide_on', n); press(b, { tap: () => open(k) }); keys[k] = b; nav.append(b); }
     body = h('div', { class: 'rbody' });
     const el = h('section', { class: 'scr reg' }, nav, h('div', { class: 'rscreen' }, body, h('div', { class: 'rglass' })));
     ST.listeners.push((what) => { if (what === 'midi') rev = -1; });
     return {
       el,
       frame() { if (rev === -1 && cur) { rev = 0; if (cur === 'midi' || cur === 'pages') open(cur); } for (const f of live) f(); },
-      enter() { open(ST.regSection === 'smc' ? 'pages' : ST.regSection && R[ST.regSection] ? ST.regSection : 'midi'); }
+      enter() { open(ST.regSection === 'smc' ? 'pages' : ST.regSection && R[ST.regSection] ? ST.regSection : 'role'); }
     };
   }
 

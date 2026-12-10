@@ -1,4 +1,4 @@
-/* TAMBOUR·5 — interface : ESSAI MANETTES (RÉGLAGES › ESSAI MANETTES). Étape 0 du module contrôles externes :
+/* TAMBOUR·5 — interface : MANETTES (RÉGLAGES › MANETTES). Étape 0 du module contrôles externes :
  * on regarde ce que l'appareil voit des manettes (Joy-Con…) et des petits claviers USB (HCY-K016) avant d'écrire le vrai module.
  * Rien ici ne change le son ni les affectations : on observe seulement.
  *   MANETTES iOS     ce que voit GameController, par le module natif : nom, profil, mouvement (accéléromètre, gyroscope) oui ou non,

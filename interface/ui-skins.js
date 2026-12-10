@@ -1,7 +1,7 @@
 /* TAMBOUR·5 — interface : SKINS (v3, étape 3). Skins fournis : PHOTORÉALISTE GA-1, NUIT, PLAT ET LÉGER, CYBER.
  * Un skin perso = un skin de base + ses couleurs (fond, touches, touche allumée, texte, accent) + une image de fond facultative.
  * Rangés dans le grand stockage (document « skins ») ; le skin en cours est retenu par l'appareil ; un rôle peut avoir son skin.
- * Aperçu immédiat, sans redémarrer. Réglages : RÉGLAGES › SKIN.
+ * Aperçu immédiat, sans redémarrer. Réglages : RÉGLAGES › APPARENCE.
  * Skins générés (outils/skin.py, listés dans skins/packs.js) : le skin photoréaliste avec toutes ses images repeintes ;
  * les url() des feuilles de style et les <img> déjà posées sont redirigées vers le dossier du skin, et remises en place après.
  * Licence : GPL-3.0 (voir CREDITS.md).

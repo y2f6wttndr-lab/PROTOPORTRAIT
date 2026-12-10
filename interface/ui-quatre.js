@@ -5,7 +5,7 @@
  * Les pistes vont par 4 : 1–4 ou 5–8 (touches 1–4 / 5–8).
  * [ROTATION] AUTO (défaut) suit l'iPad : debout le portrait, tourné la façade paysage complète (ui-rotation.js).
  * Les pages CLAVIER, RÉGLAGES et EFFETS, qui n'ont pas de version portrait, se montrent DANS l'écran 4 PISTES.
- * Réglage : RÉGLAGES › PAGES DU SMC › MODE 4 PISTES (AUTO, TOUJOURS = portrait à plat, JAMAIS = paysage) et PAGE A / PAGE B.
+ * Réglage : RÉGLAGES › APPARENCE › MODE 4 PISTES (AUTO, TOUJOURS = portrait à plat, JAMAIS = paysage) et PAGE A / PAGE B.
  * Rôle TÉLÉCOMMANDE iPAD MINI (ecranSeul) : seulement les 10 touches et l'écran, sans les pistes, au format de l'iPad mini (820 × 1093).
  * [4 PISTES] quand 4 pistes au plus tournent (rôle 4 PISTES, ou RÉGLAGES › AUDIO › PISTES ACTIVES), ce sont elles qui s'affichent
  * (au lieu de 1–4 / 5–8), en portrait comme en paysage ; choix(ancre) ouvre le choix des pistes et de leur moteur.

@@ -22,7 +22,7 @@ L'app suit l'iPad : debout elle montre le mode **4 PISTES** (820 × 1180), tourn
   - `scripts/build-ipa.sh` déclare le portrait **et les deux paysages** dans `Info.plist` (iPhone et iPad),
     en gardant le plein écran ;
   - une installation d'avant (réglage `p4mode: 'oui'`) repasse en AUTO **une seule fois** (`tambour5.rotation.v1`) ;
-  - `RÉGLAGES › PAGES DU SMC › MODE 4 PISTES` : AUTO (défaut), TOUJOURS (portrait même à plat), JAMAIS (toujours paysage).
+  - `RÉGLAGES › APPARENCE › MODE 4 PISTES` : AUTO (défaut), TOUJOURS (portrait même à plat), JAMAIS (toujours paysage).
 
 ## Compiler l'IPA
 

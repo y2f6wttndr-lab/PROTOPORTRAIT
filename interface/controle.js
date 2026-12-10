@@ -18,7 +18,7 @@ const ST = {
   mpage: 'mix', mixBank: 0, learnMode: false, tips: false, p4mode: 'auto',   // [ROTATION] AUTO = suit l'iPad (portrait debout, paysage tourné)
   kbZone: 1, kbPin: 0, auTool: 0, auView: [0, 0, 0, 0, 0, 0, 0, 0], auLane: [null, null, null, null, null, null, null, null],
   styles: [], chars: [], smcNames: {}, light: false, autoSmc: true, smcProfile: true, smcSwap: false, clockIn: 0, clockOut: false,
-  pos: [-1, -1, -1, -1, -1, -1, -1, -1], flash: [0, 0, 0, 0, 0, 0, 0, 0], regSection: 'midi',
+  pos: [-1, -1, -1, -1, -1, -1, -1, -1], flash: [0, 0, 0, 0, 0, 0, 0, 0], regSection: 'role',
   listeners: [], dirty: false
 };
 const CTRL = (() => {
