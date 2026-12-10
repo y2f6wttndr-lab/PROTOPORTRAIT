@@ -218,12 +218,38 @@ const requis = [
   'moteur/engine/tambour-audio.js',
   'plugins/audio-ios/package.json',
   'plugins/audio-ios/Package.swift',
+  'plugins/audio-ios/ios/Sources/AudioReglagesPlugin/AudioReglagesPlugin.swift',
   'scripts/build-ipa.sh',
   'scripts/servir.js',
   'outils/fichier-unique.py'
 ];
 for (const f of requis) {
   if (!estFichier(path.join(ROOT, f))) erreurs.push(`fichier requis absent : ${f}`);
+}
+
+/* ------------------------------------------------------ module audio-ios */
+
+// [SPM] Capacitor fabrique le nom du paquet Swift à partir du nom npm : « audio-ios » donne « AudioIos ».
+// Il l'écrit dans ios/App/CapApp-SPM/Package.swift ; le Package.swift du module doit donc déclarer
+// CE nom ET CE produit, sinon xcodebuild ne trouve pas le produit et la compilation échoue.
+const pluginDir = path.join(ROOT, 'plugins', 'audio-ios');
+const pluginPkg = path.join(pluginDir, 'package.json');
+const pluginSpm = path.join(pluginDir, 'Package.swift');
+if (estFichier(pluginPkg) && estFichier(pluginSpm)) {
+  try {
+    const nom = JSON.parse(lire(pluginPkg)).name || '';
+    const pascal = nom.replace(/\//g, '_').replace(/-/g, '_').replace(/@/g, '').replace(/_\w/g, (m) => m[1].toUpperCase());
+    const attendu = pascal.charAt(0).toUpperCase() + pascal.slice(1);
+    const texte = lire(pluginSpm);
+    if (!texte.includes(`name: "${attendu}"`)) {
+      erreurs.push(`plugins/audio-ios/Package.swift : nom de paquet « ${attendu} » attendu (dérivé de « ${nom} »)`);
+    }
+    if (!texte.includes(`.library(name: "${attendu}"`)) {
+      erreurs.push(`plugins/audio-ios/Package.swift : produit « ${attendu} » attendu (référencé par CapApp-SPM)`);
+    }
+  } catch (e) {
+    erreurs.push(`plugins/audio-ios/package.json illisible : ${e.message}`);
+  }
 }
 
 /* ------------------------------------------------------------ rotation */
