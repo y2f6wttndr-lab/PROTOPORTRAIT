@@ -65,12 +65,23 @@ img { -webkit-user-drag: none; }
 .edit { position: relative; height: 228px; flex: none; }
 .ed-inner { position: absolute; left: 10px; top: 10px; width: 1088px; height: 208px; border-radius: 6px; overflow: hidden; box-sizing: border-box; padding: 10px 14px; display: flex; gap: 14px;
   background: radial-gradient(ellipse at 45% 40%, #251A10 0, #0B0806 80%); }
-/* [ÉCRAN] choix des sons DANS la dalle d'édition (papier millimétré) : pas une bulle par-dessus l'appareil.
-   Le panneau remplit la dalle, défile, et la vitre 3D reste posée par-dessus. */
-.pop.ed-sons { display: none; position: absolute; inset: 16px 18px; z-index: 15; width: auto; height: auto; min-width: 0; max-width: none; max-height: none; border-radius: 6px; touch-action: pan-y; }
-.pop.ed-sons.on { display: block; }
-.pop.ed-sons .pop-t { padding-right: 46px; }
-html.p4 .pop.ed-sons { inset: 20px 24px; border-radius: 6px; }
+/* [ÉCRAN] choix des sons : un bloc DANS la dalle, en haut, sans papier ni surcouche.
+   Il remplace le contenu de l'écran d'édition le temps du choix ; la vitre 3D est retirée pour laisser
+   la dalle nue, et tout défile dans l'écran. */
+.ed-sons { display: none; position: static; width: 100%; height: 100%; min-width: 0; max-width: none; max-height: none; box-sizing: border-box; padding: 0 2px 6px; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; color: #F2C27A; touch-action: pan-y; }
+.ed-sons.on { display: block; }
+.ed-inner.sons { display: block; overflow: hidden; }
+.ed-inner.sons > *:not(.ed-sons) { display: none !important; }
+.edit.sons .ed-glass { display: none; }
+.ed-sons .pop-t { color: var(--amb); text-shadow: 0 0 6px rgba(255,150,40,.55); padding-right: 46px; }
+.ed-sons .pop-v, .ed-sons .pop-s { color: #F2C27A; }
+.ed-sons .pop-m { color: #9FD8FF; }
+.ed-sons .seg { display: flex; flex-wrap: wrap; gap: 4px; }
+.ed-sons .pbtn, .ed-sons .sbtn { background: rgba(255,170,60,.06); border: 1px solid rgba(var(--amb-rgb),.55); border-radius: 4px; color: #F2C27A; box-shadow: none; font: 700 11px var(--lbl); letter-spacing: .05em; padding: 7px 10px; min-height: 32px; cursor: pointer; }
+.ed-sons .pbtn.down, .ed-sons .sbtn.on { background: var(--amb); color: #170F06; border-color: var(--amb); box-shadow: 0 0 8px rgba(255,170,60,.5); }
+.ed-sons .pop-x { border-color: rgba(var(--amb-rgb),.55); background: rgba(0,0,0,.25); color: var(--amb); }
+.ed-sons .pop-x:active { background: var(--amb); color: #170F06; }
+.ed-sons input.txt { background: rgba(0,0,0,.28); border-color: rgba(var(--amb-rgb),.55); color: #F2C27A; }
 .ed-glass { position: absolute; left: 10px; top: 10px; width: 1088px; height: 208px; border-radius: 6px; pointer-events: none; }
 .ed-bezel { position: absolute; left: -14px; top: -14px; width: 1136px; height: 256px; pointer-events: none; }
 .ed-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -1266,3 +1277,9 @@ input.txt.rnom { width: 220px; max-width: 40vw; }
 /* le choix de page du SMC et le menu SHIFT étaient les deux dernières fenêtres flottantes */
 .mode-pop { left: 0; top: 0; width: 100%; height: 100%; max-height: none; transform: none; border-radius: 0; overflow: auto; }
 .shift-pop { left: 0; top: 0; width: 100%; height: 100%; max-width: none; transform: none; }
+
+/* [FAÇADE] sélecteur de couleur de la tôle (RÉGLAGES › APPARENCE) */
+.rcol { width: 58px; height: 34px; padding: 2px; border: 1px solid var(--amb); border-radius: 3px; background: rgba(0,0,0,.12); cursor: pointer; }
+.rcol::-webkit-color-swatch-wrapper { padding: 0; }
+.rcol::-webkit-color-swatch { border: 0; border-radius: 2px; }
+.rcol::-moz-color-swatch { border: 0; border-radius: 2px; }

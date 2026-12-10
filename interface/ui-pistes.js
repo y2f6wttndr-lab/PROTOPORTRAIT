@@ -8,7 +8,7 @@ const PISTES = (() => {
   // effets globaux : ST.fxMode vaut true (bouton GLOBAL, page FX GLOB.) — avant, l'écran attendait 1 et ses molettes restaient vides
   const GLOB = () => !!ST.fxMode && ST.fxMode !== 2;
   let E = null; // écran d'édition
-  let sonsBox = null, sonsI = -1;   // [ÉCRAN] choix des sons affiché DANS la dalle (pas en bulle)
+  let sonsBox = null, sonsI = -1;   // [ÉCRAN] choix des sons affiché DANS la dalle, en haut, sans surcouche
   const S = []; // tranches
 
   // ---------- molettes ambre de l'écran d'édition ----------
@@ -141,9 +141,10 @@ const PISTES = (() => {
     }
     const grid = h('div', { class: 'ed-knobs' }, knobs, kaoss);
     const inner = h('div', { class: 'ed-inner' }, left, mid, grid);
-    // [ÉCRAN] le choix des sons s'affiche DANS la dalle (papier millimétré), pas dans une bulle par-dessus l'appareil
-    sonsBox = h('div', { class: 'pop ed-sons', role: 'dialog', 'aria-label': 'Choix des sons' });
-    inner.append(sonsBox);
+    // [ÉCRAN] le choix des sons est un bloc DANS la dalle, en haut, sans papier ni surcouche : il remplace
+    // la forme d'onde, la matrice et les molettes le temps du choix (elles reviennent à la fermeture).
+    sonsBox = h('div', { class: 'ed-sons', role: 'dialog', 'aria-label': 'Choix des sons' });
+    inner.prepend(sonsBox);
     // vitre et lunette du tube : un rendu 3D posé par-dessus la dalle (il ne bloque aucun geste)
     const el = h('div', { class: 'edit' }, inner, img('3d/ecran-crt.webp', '', 'ed-glass'), img('bezel.webp', '', 'ed-bezel'));
     el._proj = projT;
@@ -894,9 +895,14 @@ const PISTES = (() => {
   }
 
   // ---------- choix des sons (styles, caractères, presets) DANS l'écran d'édition ----------
-  // [ÉCRAN] plus de bulle par-dessus l'appareil : le panneau s'ouvre dans la dalle (papier millimétré),
-  // la forme d'onde, la matrice et les molettes restent autour. Toucher ÉDITION (ou ✕) referme.
-  function closeSons() { if (sonsBox) sonsBox.classList.remove('on'); sonsI = -1; }
+  // [ÉCRAN] plus de bulle ni de papier : le panneau remplace le contenu de la dalle, en haut ; toucher ✕ ou ÉDITION referme.
+  function closeSons() {
+    if (!sonsBox) return;
+    sonsBox.classList.remove('on');
+    if (sonsBox.parentNode) sonsBox.parentNode.classList.remove('sons');
+    const ed = sonsBox.closest && sonsBox.closest('.edit'); if (ed) ed.classList.remove('sons');
+    sonsI = -1;
+  }
   function renderSons(i) {
     if (!sonsBox) return;
     const kv = TB.S.kit.v[i], st = TB.styles(i);
@@ -931,6 +937,9 @@ const PISTES = (() => {
       pbtn('◀ PRESET', () => { CTRL.fire('preset:' + i + ':-1'); UI.kitRev++; }), pbtn('PRESET ▶', () => { CTRL.fire('preset:' + i + ':+1'); UI.kitRev++; }));
     sonsBox.append(row);
     sonsBox.classList.add('on');
+    if (sonsBox.parentNode) sonsBox.parentNode.classList.add('sons');
+    const ed = sonsBox.closest && sonsBox.closest('.edit'); if (ed) ed.classList.add('sons');
+    sonsBox.scrollTop = 0;
   }
   function sounds(anchor, i) {
     if (!sonsBox) return;

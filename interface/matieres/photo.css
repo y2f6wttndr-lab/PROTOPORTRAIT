@@ -93,6 +93,22 @@
   background: url(../img/3d/facade-creme.webp) 0 0 / 1180px 820px no-repeat !important;
   background-color: #E9DFC7 !important;
 }
+/* [FAÇADE] teinte choisie dans RÉGLAGES › APPARENCE : un calque de couleur est mélangé à la photo
+   avec le mode « multiply » — il garde la lumière, le grain et les ombres de la tôle, et pose la
+   couleur choisie. La classe n'est posée que si une couleur est choisie, donc les autres skins
+   (NUIT, PLAT, CYBER, FACEPLATE) ne sont pas touchés. */
+html.facade-teinte:not(.sk-nuit):not(.sk-plat):not(.sk-cyber):not(.sk-faceplate) #app {
+  background-image: linear-gradient(var(--facade, #E9DFC7), var(--facade, #E9DFC7)), url(../img/3d/facade-creme.webp) !important;
+  background-size: 1180px 820px, 1180px 820px !important;
+  background-position: 0 0, 0 0 !important;
+  background-repeat: no-repeat, no-repeat !important;
+  background-blend-mode: multiply, normal !important;
+}
+/* même chose en portrait : la façade est cadrée en « cover » */
+html.p4.facade-teinte:not(.sk-nuit):not(.sk-plat):not(.sk-cyber):not(.sk-faceplate) #app {
+  background-size: cover, cover !important;
+  background-position: center, center !important;
+}
 /* joues en noyer miel de la planche (#3F2A18 → #8A5C33 → #6B4526 → #33210F) posées sur le veinage d'origine */
 .vignette::before {
   background-image:

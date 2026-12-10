@@ -12,6 +12,14 @@ const REG = (() => {
   // [VEILLE] écran gardé allumé tant que l'app est ouverte (oui par défaut) : la veille de l'iPad arrête le jeu
   const veille = (on) => { try { const P = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif; if (P && P.veille) P.veille({ bloquee: !!on }); } catch (e) { /* app sans module natif */ } };
   setTimeout(() => veille(ST.veille !== false), 1500);   // après le chargement des réglages gardés (UI.boot)
+  // [FAÇADE] couleur de la tôle crème du skin photo : la classe n'est posée que si une couleur est choisie,
+  // pour ne pas toucher aux skins NUIT / PLAT / CYBER / FACEPLATE (photo.css).
+  const facade = (c) => {
+    const R = document.documentElement;
+    if (c) { R.style.setProperty('--facade', c); R.classList.add('facade-teinte'); }
+    else { R.style.removeProperty('--facade'); R.classList.remove('facade-teinte'); }
+  };
+  setTimeout(() => facade(ST.facade), 1500);   // après le chargement des réglages gardés
   // [SURFACES] les affectations d'un appareil, en fichier : TAMBOUR/SURFACES/<nom>.json sur iPad (dossier visible dans Fichiers),
   // téléchargement sur PC. Importer pose les affectations du fichier sur l'appareil choisi (celles des mêmes gestes sont remplacées).
   const surfaceNom = (D) => String(D.name || 'SURFACE').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '') || 'SURFACE';
@@ -121,6 +129,12 @@ const REG = (() => {
       } else out.push(h('p', { class: 'rpara' }, 'Les skins fournis ne se modifient pas : copiez-en un pour changer ses couleurs et poser votre image.'));
       // [ÉCRAN] apparence de la dalle et disposition (auparavant mélangées à AUDIO et à PAGES SMC)
       out.push(
+        line('COULEUR DE LA FAÇADE', (() => {
+          const inp = h('input', { type: 'color', class: 'rcol', value: ST.facade || '#E9DFC7', 'aria-label': 'Couleur de la façade' });
+          inp.addEventListener('input', () => { ST.facade = inp.value.toUpperCase(); facade(ST.facade); CTRL.saveSoon(); });
+          return inp;
+        })(), btn('DÉFAUT', () => { delete ST.facade; facade(null); CTRL.saveSoon(); open('skin'); }),
+          h('span', { class: 'rnote' }, 'teinte la tôle crème des skins photo (PHOTORÉALISTE et variantes) : le grain, les reflets et les ombres de l’image restent ; les skins NUIT, PLAT, CYBER et FACEPLATE gardent leur façade')),
         h('p', { class: 'rpara' }, 'ÉCRAN ET DISPOSITION'),
         line('MODE 4 PISTES', seg(['AUTO · SUIT L’iPAD', 'TOUJOURS', 'JAMAIS'], { oui: 1, non: 2 }[ST.p4mode] || 0, (v) => {
           ST.p4mode = ['auto', 'oui', 'non'][v];
