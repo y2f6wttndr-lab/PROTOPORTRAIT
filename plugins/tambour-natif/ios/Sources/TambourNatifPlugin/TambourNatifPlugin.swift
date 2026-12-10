@@ -290,8 +290,18 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         return l
     }
 
-    // heure « maintenant » au sens de Link (horloge machine) ; la page ajoute sa propre latence
-    private func now() -> UInt64 { return mach_absolute_time() }
+    // heure « maintenant » au sens de Link : hostTimeAtOutput (l'heure à laquelle le son atteint la sortie audio).
+    // La page compare la phase Link au transport À L'HEURE DE RENDU : sans ajouter la latence de sortie et le tampon
+    // d'E/S, TAMBOUR joue en retard de cette latence par rapport aux autres appareils Link.
+    private func timebase() -> mach_timebase_info_data_t { var t = mach_timebase_info_data_t(); _ = mach_timebase_info(&t); return t }
+    private func machMs(_ t: UInt64) -> Double { let b = timebase(); return Double(t) * Double(b.numer) / Double(b.denom) / 1_000_000.0 }
+    private func outputHostTime() -> UInt64 {
+        let b = timebase()
+        let av = AVAudioSession.sharedInstance()
+        let latence = max(0, min(0.25, av.outputLatency + av.ioBufferDuration))
+        let ns = Double(mach_absolute_time()) * Double(b.numer) / Double(b.denom) + latence * 1_000_000_000
+        return UInt64(max(0, ns * Double(b.denom) / Double(b.numer)))
+    }
 
     @objc func linkEnable(_ call: CAPPluginCall) {
         let l = ensure()
@@ -303,12 +313,11 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func linkState(_ call: CAPPluginCall) {
         guard let l = link else { call.resolve(["active": false]); return }
         let st = ABLLinkCaptureAppSessionState(l)
-        // lecture seule, mais la capture doit être rendue : sans cela, chaque appel (30 fois par seconde) fuit une session
-        defer { ABLLinkCommitAppSessionState(l, st) }
-        let t = now()
-        var info = mach_timebase_info_data_t()
-        mach_timebase_info(&info)
-        let hostMs = Double(t) * Double(info.numer) / Double(info.denom) / 1_000_000.0
+        // LECTURE SEULE : surtout PAS de ABLLinkCommitAppSessionState ici. La capture est un membre réutilisé de
+        // LinkKit (aucune fuite), et la commettre 30 fois par seconde republie un état périmé dans la session :
+        // avec un autre TAMBOUR qui fait la même chose, les deux se renvoyaient leur tempo/phase et la session
+        // ne se stabilisait jamais (ça marchait avec Ableton Live, qui ne se laisse pas écraser).
+        let t = outputHostTime()
         call.resolve([
             "active": true,
             "enabled": ABLLinkIsEnabled(l),
@@ -320,14 +329,14 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             "playing": ABLLinkIsPlaying(st),
             "startStop": ABLLinkIsStartStopSyncEnabled(l),
             "quantum": quantum,
-            "hostMs": hostMs
+            "hostMs": machMs(t)
         ])
     }
 
     @objc func linkSetTempo(_ call: CAPPluginCall) {
         let l = ensure()
         let st = ABLLinkCaptureAppSessionState(l)
-        ABLLinkSetTempo(st, call.getDouble("bpm") ?? 120, now())
+        ABLLinkSetTempo(st, call.getDouble("bpm") ?? 120, outputHostTime())
         ABLLinkCommitAppSessionState(l, st)
         call.resolve()
     }
@@ -335,7 +344,7 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func linkSetPlaying(_ call: CAPPluginCall) {
         let l = ensure()
         let st = ABLLinkCaptureAppSessionState(l)
-        ABLLinkSetIsPlaying(st, call.getBool("playing") ?? false, now())
+        ABLLinkSetIsPlaying(st, call.getBool("playing") ?? false, outputHostTime())
         ABLLinkCommitAppSessionState(l, st)
         call.resolve()
     }

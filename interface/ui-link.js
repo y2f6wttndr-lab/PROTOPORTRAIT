@@ -9,17 +9,27 @@
 const LINK = (() => {
   'use strict';
   const P = () => (window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif) || window.TAMBOUR_LINK_ESSAI || null;
-  const L = { on: false, st: null, sent: 0, wasPlaying: false, linkPlaying: false, timer: 0, quantum: 4, offset: 0, err: '', busy: false };
+  const L = { on: false, st: null, sent: 0, wasPlaying: false, linkPlaying: false, timer: 0, quantum: 4, offset: 0, err: '', busy: false, averti: 0 };
   try { const o = JSON.parse(localStorage.getItem('tambour5.link') || '{}'); L.quantum = o.quantum || 4; L.offset = o.offset || 0; L.on = !!o.on; } catch (e) { /* rien */ }
   const keep = () => { try { localStorage.setItem('tambour5.link', JSON.stringify({ quantum: L.quantum, offset: L.offset, on: L.on })); } catch (e) { /* rien */ } };
   const wrap = (x, q) => { x = ((x % q) + q) % q; return x > q / 2 ? x - q : x; };
 
   async function enable(on) {
     const p = P(); if (!p) { L.err = 'Link n’existe que dans l’app iPad'; return false; }
-    try { await p.linkEnable({ on: !!on, quantum: L.quantum }); } catch (e) { L.err = String(e.message || e); return false; }
+    let r = null;
+    try { r = await p.linkEnable({ on: !!on, quantum: L.quantum }); } catch (e) { L.err = String(e.message || e); return false; }
     L.on = !!on; L.sent = TB.S.bpm; keep(); clearInterval(L.timer); if (L.on) L.timer = setInterval(tick, 33); else L.st = null;
     // [SYNCHRO] désactivé : plus d'autorité de tempo ; activé : l'état natif est confirmé au prochain tick
     if (!L.on) TB.sync.set('link', false); else tick();
+    // [LINK] LinkKit n'est activable que par l'interrupteur « Link » de ses réglages : si le module répond
+    // encore « pas activé », le dire clairement (sur le second iPad, c'est ce qui empêche de voir l'autre TAMBOUR)
+    if (L.on && r && r.enabled === false) {
+      L.err = 'À activer dans les réglages Link';
+      if (!L.averti) {
+        L.averti = 1;
+        setTimeout(() => { try { UI.toast('LINK : ACTIVER « LINK » DANS LES RÉGLAGES'); } catch (e) { /* rien */ } }, 700);
+      }
+    } else L.averti = 0;
     CTRL.emit('state', 'link'); return true;
   }
   async function tick() {
