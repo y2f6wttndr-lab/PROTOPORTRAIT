@@ -65,6 +65,12 @@ img { -webkit-user-drag: none; }
 .edit { position: relative; height: 228px; flex: none; }
 .ed-inner { position: absolute; left: 10px; top: 10px; width: 1088px; height: 208px; border-radius: 6px; overflow: hidden; box-sizing: border-box; padding: 10px 14px; display: flex; gap: 14px;
   background: radial-gradient(ellipse at 45% 40%, #251A10 0, #0B0806 80%); }
+/* [ÉCRAN] choix des sons DANS la dalle d'édition (papier millimétré) : pas une bulle par-dessus l'appareil.
+   Le panneau remplit la dalle, défile, et la vitre 3D reste posée par-dessus. */
+.pop.ed-sons { display: none; position: absolute; inset: 16px 18px; z-index: 15; width: auto; height: auto; min-width: 0; max-width: none; max-height: none; border-radius: 6px; touch-action: pan-y; }
+.pop.ed-sons.on { display: block; }
+.pop.ed-sons .pop-t { padding-right: 46px; }
+html.p4 .pop.ed-sons { inset: 20px 24px; border-radius: 6px; }
 .ed-glass { position: absolute; left: 10px; top: 10px; width: 1088px; height: 208px; border-radius: 6px; pointer-events: none; }
 .ed-bezel { position: absolute; left: -14px; top: -14px; width: 1136px; height: 256px; pointer-events: none; }
 .ed-left { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }

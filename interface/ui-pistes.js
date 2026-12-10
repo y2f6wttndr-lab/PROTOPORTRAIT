@@ -8,6 +8,7 @@ const PISTES = (() => {
   // effets globaux : ST.fxMode vaut true (bouton GLOBAL, page FX GLOB.) — avant, l'écran attendait 1 et ses molettes restaient vides
   const GLOB = () => !!ST.fxMode && ST.fxMode !== 2;
   let E = null; // écran d'édition
+  let sonsBox = null, sonsI = -1;   // [ÉCRAN] choix des sons affiché DANS la dalle (pas en bulle)
   const S = []; // tranches
 
   // ---------- molettes ambre de l'écran d'édition ----------
@@ -140,6 +141,9 @@ const PISTES = (() => {
     }
     const grid = h('div', { class: 'ed-knobs' }, knobs, kaoss);
     const inner = h('div', { class: 'ed-inner' }, left, mid, grid);
+    // [ÉCRAN] le choix des sons s'affiche DANS la dalle (papier millimétré), pas dans une bulle par-dessus l'appareil
+    sonsBox = h('div', { class: 'pop ed-sons', role: 'dialog', 'aria-label': 'Choix des sons' });
+    inner.append(sonsBox);
     // vitre et lunette du tube : un rendu 3D posé par-dessus la dalle (il ne bloque aucun geste)
     const el = h('div', { class: 'edit' }, inner, img('3d/ecran-crt.webp', '', 'ed-glass'), img('bezel.webp', '', 'ed-bezel'));
     el._proj = projT;
@@ -889,37 +893,49 @@ const PISTES = (() => {
     return el;
   }
 
-  // ---------- choix des sons (styles, caractères, presets) ----------
-  function sounds(anchor, i) {
+  // ---------- choix des sons (styles, caractères, presets) DANS l'écran d'édition ----------
+  // [ÉCRAN] plus de bulle par-dessus l'appareil : le panneau s'ouvre dans la dalle (papier millimétré),
+  // la forme d'onde, la matrice et les molettes restent autour. Toucher ÉDITION (ou ✕) referme.
+  function closeSons() { if (sonsBox) sonsBox.classList.remove('on'); sonsI = -1; }
+  function renderSons(i) {
+    if (!sonsBox) return;
     const kv = TB.S.kit.v[i], st = TB.styles(i);
-    pop(anchor, (p) => {
-      p.classList.add('wide');
-      p.append(h('div', { class: 'pop-t' }, 'SONS · T' + (i + 1) + ' ' + TB.NAMES[i]), h('div', { class: 'pop-v' }, CTRL.presetName(i)));
-      // moteur de la piste (modules compris) et banques d'échantillons (ui-sons.js)
-      const reopen = () => setTimeout(() => sounds(anchor, i), 30);
-      SONS.engineRow(p, i, reopen); SONS.bankUI(p, i, reopen);
-      if (st.styles.length) p.append(h('div', { class: 'pop-s' }, 'STYLE'), seg([{ n: 'TOUS', v: '' }].concat(st.styles.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.styles[i] || '', (v) => { ST.styles[i] = v; CTRL.saveSoon(); }));
-      if (st.caracteres) {
-        p.append(h('div', { class: 'pop-s' }, 'CARACTÈRE'));
-        p.append(seg([{ n: 'LIBRE', v: '' }].concat(st.caracteres.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.chars[i] || '', (v) => { ST.chars[i] = v; CTRL.saveSoon(); }));
-      }
-      const list = TB.preset.list(kv.type);
-      if (list.length) {
-        p.append(h('div', { class: 'pop-s' }, 'PRESETS'));
-        p.append(seg(list.map((n) => ({ n, v: n })), kv.preset || '', (n) => { if (kv.type === 'voix') TB.preset.voix(i, n); else if (kv.type === 'animal') TB.preset.animal(i, n); else TB.preset.module(i, n); CTRL.audition(i); UI.kitRev++; }));
-      }
-      if (kv.type === 'voix' || kv.type === 'tts') {
-        const inp = h('input', { class: 'txt', type: 'text', value: kv.p.text || '', placeholder: kv.type === 'tts' ? 'texte dit par la voix (PHRASE = TEXTE LIBRE)' : 'texte chanté (langue ES / EN / JA, paroles = TEXTE)', maxlength: 120 });
-        inp.addEventListener('change', () => { TB.setParam(i, 'text', inp.value); TB.commit(); TB.save(); });
-        p.append(h('div', { class: 'pop-s' }, 'TEXTE'), inp);
-      }
-      const row = h('div', { class: 'pop-row' });
-      // [PISTE] enregistrer d'un coup le son ET le motif de cette piste (rappelés ensemble depuis MÉMOIRE › SONS)
-      p.append(h('div', { class: 'pop-row' }, pbtn('ENREGISTRER SON + MOTIF', () => { const nm = MEM.freeName ? MEM.freeName(i) : 'T' + (i + 1); MEM.saveSound(i, nm, true); toast('SON + MOTIF ENREGISTRÉS : ' + nm); })));
-      row.append(pbtn('SON DANS LE STYLE', () => { CTRL.fire('rstyle:' + i); UI.kitRev++; }), pbtn('SON ALÉATOIRE', () => { CTRL.fire('rfull:' + i); UI.kitRev++; }),
-        pbtn('◀ PRESET', () => { CTRL.fire('preset:' + i + ':-1'); UI.kitRev++; }), pbtn('PRESET ▶', () => { CTRL.fire('preset:' + i + ':+1'); UI.kitRev++; }));
-      p.append(row);
-    });
+    sonsI = i; sonsBox.textContent = '';
+    try { if (typeof TB !== 'undefined' && TB.allOff) TB.allOff(); } catch (e) { /* rien */ }
+    UI.closePop();
+    const x = h('button', { class: 'pop-x', 'aria-label': 'Fermer', title: 'Fermer' }, '✕');
+    press(x, { tap: closeSons });
+    sonsBox.append(x, h('div', { class: 'pop-t' }, 'SONS · T' + (i + 1) + ' ' + TB.NAMES[i]), h('div', { class: 'pop-v' }, CTRL.presetName(i)));
+    // moteur de la piste (modules compris) et banques d'échantillons (ui-sons.js)
+    const reopen = () => setTimeout(() => { if (sonsI === i) renderSons(i); }, 30);
+    SONS.engineRow(sonsBox, i, reopen); SONS.bankUI(sonsBox, i, reopen);
+    if (st.styles.length) sonsBox.append(h('div', { class: 'pop-s' }, 'STYLE'), seg([{ n: 'TOUS', v: '' }].concat(st.styles.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.styles[i] || '', (v) => { ST.styles[i] = v; CTRL.saveSoon(); }));
+    if (st.caracteres) {
+      sonsBox.append(h('div', { class: 'pop-s' }, 'CARACTÈRE'));
+      sonsBox.append(seg([{ n: 'LIBRE', v: '' }].concat(st.caracteres.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.chars[i] || '', (v) => { ST.chars[i] = v; CTRL.saveSoon(); }));
+    }
+    const list = TB.preset.list(kv.type);
+    if (list.length) {
+      sonsBox.append(h('div', { class: 'pop-s' }, 'PRESETS'));
+      sonsBox.append(seg(list.map((n) => ({ n, v: n })), kv.preset || '', (n) => { if (kv.type === 'voix') TB.preset.voix(i, n); else if (kv.type === 'animal') TB.preset.animal(i, n); else TB.preset.module(i, n); CTRL.audition(i); UI.kitRev++; }));
+    }
+    if (kv.type === 'voix' || kv.type === 'tts') {
+      const inp = h('input', { class: 'txt', type: 'text', value: kv.p.text || '', placeholder: kv.type === 'tts' ? 'texte dit par la voix (PHRASE = TEXTE LIBRE)' : 'texte chanté (langue ES / EN / JA, paroles = TEXTE)', maxlength: 120 });
+      inp.addEventListener('change', () => { TB.setParam(i, 'text', inp.value); TB.commit(); TB.save(); });
+      sonsBox.append(h('div', { class: 'pop-s' }, 'TEXTE'), inp);
+    }
+    const row = h('div', { class: 'pop-row' });
+    // [PISTE] enregistrer d'un coup le son ET le motif de cette piste (rappelés ensemble depuis MÉMOIRE › SONS)
+    sonsBox.append(h('div', { class: 'pop-row' }, pbtn('ENREGISTRER SON + MOTIF', () => { const nm = MEM.freeName ? MEM.freeName(i) : 'T' + (i + 1); MEM.saveSound(i, nm, true); toast('SON + MOTIF ENREGISTRÉS : ' + nm); })));
+    row.append(pbtn('SON DANS LE STYLE', () => { CTRL.fire('rstyle:' + i); UI.kitRev++; }), pbtn('SON ALÉATOIRE', () => { CTRL.fire('rfull:' + i); UI.kitRev++; }),
+      pbtn('◀ PRESET', () => { CTRL.fire('preset:' + i + ':-1'); UI.kitRev++; }), pbtn('PRESET ▶', () => { CTRL.fire('preset:' + i + ':+1'); UI.kitRev++; }));
+    sonsBox.append(row);
+    sonsBox.classList.add('on');
+  }
+  function sounds(anchor, i) {
+    if (!sonsBox) return;
+    if (sonsBox.classList.contains('on') && sonsI === i) { closeSons(); return; }
+    renderSons(i);
   }
 
   // ---------- tranches ----------
