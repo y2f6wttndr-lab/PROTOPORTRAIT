@@ -270,6 +270,12 @@ const PISTES = (() => {
         kg1.append(...knobs.slice(0, 4)); kg2.append(...knobs.slice(4));
         left.remove(); mid.remove(); grid.remove(); inner.append(p4);
       } else {
+        // [ROTATION] les écrans accueillis (RÉGLAGES, EFFETS, PADS) retournent chez eux AVANT que .p4e ne quitte la page
+        const maison = UI.screens && UI.screens.pistes ? UI.screens.pistes.el.parentNode : null;
+        const sortir = (S2, box, cls) => { if (maison && S2 && S2.el && S2.el.parentNode === box) { maison.append(S2.el); S2.el.classList.remove(cls); S2.el.style.cssText = ''; } };
+        sortir(UI.screens && UI.screens.reglages, p4regBox, 'p4-embed');
+        sortir(UI.screens && UI.screens.effets, p4fxBox, 'p4-embed-fx');
+        sortir(UI.screens && UI.screens.sampler, p4padsBox, 'p4-embed-pads');
         edPages.append(tfx, fx, pageL, pageT, pageR, xyB); head.append(chip, projT, edPages);
         left.append(head, edImg); mid.append(gh, pat); grid.append(...knobs, kaoss);
         p4.remove(); inner.append(left, mid, grid);

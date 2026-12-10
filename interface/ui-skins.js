@@ -30,7 +30,7 @@ const SKIN = (() => {
   // répare une seule fois l'état laissé ainsi (les réglages faits ensuite sont gardés).
   const K_REPARE = 'tambour5.p4mode.repare';
   function reparerPortrait() {
-    // PROTOPORTRAIT : pas de retour arrière — le mode 4 PISTES (portrait) reste le défaut
+    // [ROTATION] plus rien à réparer : le défaut est AUTO (l'app suit l'iPad), la migration est faite par controle.js
     try { localStorage.setItem(K_REPARE, '1'); } catch (e) { /* rien */ }
   }
   // ---------- skins générés : redirection des images ----------

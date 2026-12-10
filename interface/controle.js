@@ -15,7 +15,7 @@ const ST = {
   tab: 'pistes', sel: 5, smc: 'ecran', page: 0, fxMode: false,
   userMute: [0, 0, 0, 0, 0, 0, 0, 0], solo: [0, 0, 0, 0, 0, 0, 0, 0], arm: [0, 0, 0, 0, 0, 0, 0, 0],
   rec: 0, recHold: 0, shift: 0, layer: 'mix', fxView: 'bars', fxEng: 0, barBas: true, stepLast: -1, pfxPage: 0, pfxHold: false, ctrls: {}, ledMode: 'notes', ledHold: 150, stepRow: 0, metro: { mode: 0, vol: 0.6, pref: 1 },
-  mpage: 'mix', mixBank: 0, learnMode: false, tips: false, p4mode: 'oui',
+  mpage: 'mix', mixBank: 0, learnMode: false, tips: false, p4mode: 'auto',   // [ROTATION] AUTO = suit l'iPad (portrait debout, paysage tourné)
   kbZone: 1, kbPin: 0, auTool: 0, auView: [0, 0, 0, 0, 0, 0, 0, 0], auLane: [null, null, null, null, null, null, null, null],
   styles: [], chars: [], smcNames: {}, light: false, autoSmc: true, smcProfile: true, smcSwap: false, clockIn: 0, clockOut: false,
   pos: [-1, -1, -1, -1, -1, -1, -1, -1], flash: [0, 0, 0, 0, 0, 0, 0, 0], regSection: 'midi',
@@ -397,6 +397,15 @@ const CTRL = (() => {
     try {
       const s = localStorage.getItem(KEY); if (!s) return false; const o = JSON.parse(s);
       for (const k of ['sel', 'smc', 'smcNames', 'styles', 'chars', 'light', 'autoSmc', 'smcProfile', 'smcSwap', 'clockIn', 'clockOut', 'userMute', 'kbZone', 'kbPin', 'auView', 'ctrls', 'ledMode', 'ledHold', 'pfxPage', 'metro', 'mpage', 'mixBank', 'tips', 'barBas', 'hideT', 'projet', 'ecran', 'grille', 'onde', 'fxView', 'fxEng', 'netIn', 'netOut', 'persoId', 'knobXY', 'xyA', 'xyHold', 'p4mode', 'p4b', 'p4selAlt', 'ecranStyle', 'ech', 'kbOct', 'jeu', 'netMode', 'quatreAuto', 'entrees', 'veille']) if (o[k] != null) ST[k] = o[k];
+      // [ROTATION] une seule fois : les copies installées avant la rotation automatique gardaient p4mode 'oui'
+      // (portrait forcé, y compris à plat). On repasse ce réglage en AUTO pour que l'iPad puisse pivoter ;
+      // ensuite le choix de l'utilisateur (AUTO / TOUJOURS / JAMAIS) reste tel quel.
+      try {
+        if (!localStorage.getItem('tambour5.rotation.v1')) {
+          if (ST.p4mode === 'oui') { ST.p4mode = 'auto'; saveSoon(); }
+          localStorage.setItem('tambour5.rotation.v1', '1');
+        }
+      } catch (e) { /* stockage indisponible : on garde le réglage lu */ }
       if (ST.metro) TB.metro.set(ST.metro);
       if (!['notes', 'carre', 'reprise', 'eteint'].includes(ST.ledMode)) ST.ledMode = 'notes';
       if (o.maps && typeof MIDI !== 'undefined') MIDI.importMaps(o.maps);

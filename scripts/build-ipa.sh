@@ -62,14 +62,26 @@ if [ -f "$PLIST" ]; then
   /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 'TAMBOUR BATTERIE enregistre votre voix pour FREDONNE et la parole.'" "$PLIST"
 fi
 
-# PROTOPORTRAIT : l'IPA ne s'ouvre qu'en portrait (iPad compris) et en plein écran
+# ROTATION AUTOMATIQUE : l'IPA accepte le portrait ET les deux paysages, iPhone comme iPad.
+# Debout, l'app montre le mode 4 PISTES (portrait 820 × 1180) ; tournée, la façade complète (paysage 1180 × 820).
+# ui-rotation.js applique le changement dans l'interface (l'orientation d'iOS n'est plus verrouillée).
 if [ -f "$PLIST" ]; then
-  /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations" "$PLIST" 2>/dev/null || true
-  /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations array" "$PLIST" 2>/dev/null || true
-  /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations:0 string UIInterfaceOrientationPortrait" "$PLIST" 2>/dev/null || true
-  /usr/libexec/PlistBuddy -c "Delete :UISupportedInterfaceOrientations~ipad" "$PLIST" 2>/dev/null || true
-  /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations~ipad array" "$PLIST" 2>/dev/null || true
-  /usr/libexec/PlistBuddy -c "Add :UISupportedInterfaceOrientations~ipad:0 string UIInterfaceOrientationPortrait" "$PLIST" 2>/dev/null || true
+  poser_orientations() {
+    local cle="$1" i=0 o; shift
+    /usr/libexec/PlistBuddy -c "Delete :$cle" "$PLIST" 2>/dev/null || true
+    /usr/libexec/PlistBuddy -c "Add :$cle array" "$PLIST" 2>/dev/null || true
+    for o in "$@"; do
+      /usr/libexec/PlistBuddy -c "Add :$cle:$i string $o" "$PLIST" 2>/dev/null || true
+      i=$((i + 1))
+    done
+  }
+  # iPhone : portrait et les deux paysages (le portrait à l'envers n'existe pas sur les iPhone récents)
+  poser_orientations UISupportedInterfaceOrientations \
+    UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+  # iPad : les mêmes trois sens (Capacitor construit son masque sur la liste iPhone)
+  poser_orientations "UISupportedInterfaceOrientations~ipad" \
+    UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
+  /usr/libexec/PlistBuddy -c "Set :UIRequiresFullScreen true" "$PLIST" 2>/dev/null || \
   /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" "$PLIST" 2>/dev/null || true
 fi
 

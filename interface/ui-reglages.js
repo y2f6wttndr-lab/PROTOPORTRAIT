@@ -327,7 +327,7 @@ const REG = (() => {
         h('div', { class: 'maps' },
           h('div', { class: 'mrow smc' }, h('span', {}, 'PARTOUT'), h('span', {}, '⏵ lecture / arrêt · ⏸ enregistrement à la volée tant qu’on le tient · ⏺ enregistrement (armé : ⏵ ou une note le lance) · ▲ ▼ piste précédente / suivante · V-pot poussé = valeur par défaut · touches 1–6 du clavier d’ordinateur = pages')),
           h('div', { class: 'mrow smc' }, h('span', {}, 'À L’ÉCRAN'), h('span', {}, 'la ligne sous les onglets rappelle la page ; ▲ ▼ ◀ ▶ ⏩ s’y touchent, comme sur le SMC'))),
-        line('MODE 4 PISTES', seg(['AUTO (iPAD EN PORTRAIT)', 'TOUJOURS', 'JAMAIS'], { oui: 1, non: 2 }[ST.p4mode] || 0, (v) => {
+        line('MODE 4 PISTES', seg(['AUTO · SUIT L’iPAD', 'TOUJOURS', 'JAMAIS'], { oui: 1, non: 2 }[ST.p4mode] || 0, (v) => {
           ST.p4mode = ['auto', 'oui', 'non'][v];
           // [PORTRAIT] AUTO ou JAMAIS alors que le skin FACEPLATE PORTRAIT est posé : on quitte la façade,
           // sinon le portrait ne se lèverait pas (et la façade n'a de sens qu'en portrait)
@@ -335,7 +335,7 @@ const REG = (() => {
           CTRL.saveSoon(); if (typeof QUATRE !== 'undefined') QUATRE.check();
         }),
           seg(['PAGE A · T1–T4', 'PAGE B · T5–T8'], ST.p4b | 0, (v) => QUATRE.banque(v)),
-          h('span', { class: 'rnote' }, 'portrait : 10 grosses touches, l’écran en carré et 4 pistes (fader + 4 carrés E M S R) ; MIXEUR, ÉDITION et MORPHING · JAMAIS lève le portrait, même avec le skin FACEPLATE PORTRAIT')),
+          h('span', { class: 'rnote' }, 'AUTO (défaut) : l’app suit l’iPAD — debout, portrait (10 grosses touches, écran carré, 4 pistes) ; tourné, la façade paysage complète. TOUJOURS garde le portrait même à plat ; JAMAIS reste en paysage. La façade du skin FACEPLATE PORTRAIT reste en portrait.')),
         line('PISTES AFFICHÉES', ...[0, 1, 2, 3, 4, 5, 6, 7].map((i) => {
           const off = !!(ST.hideT && ST.hideT[i]);
           return btn('T' + (i + 1) + ' ' + TB.NAMES[i], () => {

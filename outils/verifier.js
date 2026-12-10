@@ -226,6 +226,24 @@ for (const f of requis) {
   if (!estFichier(path.join(ROOT, f))) erreurs.push(`fichier requis absent : ${f}`);
 }
 
+/* ------------------------------------------------------------ rotation */
+
+// [ROTATION] l'iPad doit pouvoir être tourné : l'interface charge ui-rotation.js et l'IPA déclare
+// le portrait ET les deux paysages (sinon iOS la garde dans un seul sens).
+if (!lire(index).includes('interface/ui-rotation.js')) {
+  erreurs.push('index.html ne charge pas interface/ui-rotation.js (rotation automatique)');
+}
+const buildIpa = path.join(ROOT, 'scripts', 'build-ipa.sh');
+if (estFichier(buildIpa)) {
+  const texte = lire(buildIpa);
+  for (const o of ['UIInterfaceOrientationPortrait', 'UIInterfaceOrientationLandscapeLeft', 'UIInterfaceOrientationLandscapeRight']) {
+    if (!texte.includes(o)) erreurs.push(`scripts/build-ipa.sh : ${o} absent (l'IPA ne pourrait pas tourner)`);
+  }
+  if (!texte.includes('UISupportedInterfaceOrientations~ipad')) {
+    erreurs.push("scripts/build-ipa.sh : orientations de l'iPad absentes (UISupportedInterfaceOrientations~ipad)");
+  }
+}
+
 /* ------------------------------------------------ prérequis fichier unique */
 
 const indexTexte = lire(index);

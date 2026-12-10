@@ -47,17 +47,30 @@ const UI = (() => {
     return { x: (r.left - a.left) / s, y: (r.top - a.top) / s, w: r.width / s, h: r.height / s };
   }
   // l'appareil fait 1180 × 820 (paysage) ; en MODE 4 PISTES (ui-quatre.js) il passe en 820 × 1180 (portrait) : U.W × U.H
+  // zone utile : on retire les encoches (env(safe-area-inset-*)), nulles sur iPad et dans un onglet.
+  // #app est en position:absolute dans la fenêtre (body n'est pas positionné) : c'est fit() qui la pose dans la zone utile.
+  let sonde = null;
+  function encoche() {
+    if (!sonde) {
+      sonde = document.createElement('div'); sonde.setAttribute('aria-hidden', 'true');
+      sonde.style.cssText = 'position:fixed;left:0;top:0;width:0;height:0;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);visibility:hidden;pointer-events:none;';
+      document.body.append(sonde);
+    }
+    const cs = getComputedStyle(sonde);
+    return { t: parseFloat(cs.paddingTop) || 0, r: parseFloat(cs.paddingRight) || 0, b: parseFloat(cs.paddingBottom) || 0, l: parseFloat(cs.paddingLeft) || 0 };
+  }
   let fitKey = '';
   function fit() {
     if (!U.app) return;   // [DÉMARRAGE] le skin peut demander un fit avant UI.boot : l'appareil n'existe pas encore
-    const W = window.innerWidth, H = window.innerHeight, s = Math.min(W / U.W, H / U.H);
+    const z = encoche();
+    const W = Math.max(1, window.innerWidth - z.l - z.r), H = Math.max(1, window.innerHeight - z.t - z.b), s = Math.min(W / U.W, H / U.H);
     // [STABILITÉ] n'écrire la transformation que si elle change : chaque écriture refait rastériser toute la surface
     // (les rendus 3D se décalent alors d'un pixel). iOS envoie parfois plusieurs « resize » avec les mêmes dimensions.
-    const key = W + '×' + H + '×' + U.W + '×' + U.H + '×' + s.toFixed(4);
+    const key = W + '×' + H + '×' + U.W + '×' + U.H + '×' + z.l + '×' + z.t + '×' + s.toFixed(4);
     if (key === fitKey) return;
     fitKey = key;
     U.scale = s;
-    U.app.style.transform = `translate(${Math.round((W - U.W * s) / 2)}px, ${Math.round((H - U.H * s) / 2)}px) scale(${s})`;
+    U.app.style.transform = `translate(${Math.round(z.l + (W - U.W * s) / 2)}px, ${Math.round(z.t + (H - U.H * s) / 2)}px) scale(${s})`;
   }
 
   // ---------- gestes ----------
@@ -405,12 +418,13 @@ const UI = (() => {
     if (t !== banSig) { banSig = t; banEl.textContent = ''; banEl.append(h('b', {}, t)); }
     banEl.classList.toggle('vis', !!t); banEl.classList.toggle('rec', !!t);
   }
-  function show(tab) {
+  function show(tab, opt) {
     if (!U.screens[tab]) return;
     const prev = ST.tab; if (prev !== tab && U.screens[prev] && U.screens[prev].exit) U.screens[prev].exit();
     ST.tab = tab; for (const k in U.screens) U.screens[k].el.classList.toggle('hidden', k !== tab);
     closePop(); if (U.screens[tab] && U.screens[tab].enter) U.screens[tab].enter();
-    if (typeof PAGES !== 'undefined') PAGES.fromScreen(tab);   // la page (et le SMC) suit l'écran
+    // [ROTATION] garderPage : la page en cours est montrée par l'écran 4 PISTES, on ne la remplace pas par la première
+    if (typeof PAGES !== 'undefined' && !(opt && opt.garderPage)) PAGES.fromScreen(tab);   // la page (et le SMC) suit l'écran
   }
 
   // ---------- boucle ----------
@@ -605,10 +619,10 @@ const UI = (() => {
   function boot() {
     U.app = document.getElementById('app');
     CTRL.loadUI(); CTRL.applyEcran();
-    // [PORTRAIT] répare une fois l'ancien état laissé par le skin FACEPLATE PORTRAIT (p4mode 'oui' resté collé) :
-    // ici, les réglages sont lus, donc le mode réel est connu, quel que soit l'ordre de démarrage des modules.
+    // [PORTRAIT] ancien marqueur du skin FACEPLATE PORTRAIT (sans effet aujourd'hui : la migration du réglage
+    // MODE 4 PISTES est faite une fois par controle.js, et la façade garde sa propre classe sk-faceplate)
     if (typeof SKIN !== 'undefined' && SKIN.reparerPortrait) SKIN.reparerPortrait();
-    // [LIEN] ouvrir l'app avec #portrait (ou ?p4=oui) démarre en mode 4 PISTES portrait : un lien suffit
+    // [LIEN] ouvrir l'app avec #portrait (ou ?p4=oui) verrouille le mode 4 PISTES portrait (TOUJOURS) : un lien suffit
     try {
       if (/(^|[#&])portrait\b/i.test(location.hash) || /[?&]p4=oui\b/i.test(location.search)) { ST.p4mode = 'oui'; CTRL.saveSoon(); }
     } catch (e) { /* rien */ }
@@ -637,8 +651,9 @@ const UI = (() => {
     if (typeof ROLE !== 'undefined') ROLE.boot();   // [RÔLES] pages, boutons et écran de départ de cet iPad
     if (typeof MODULES !== 'undefined' && MODULES.mesureAuto) MODULES.mesureAuto();   // [NIVEAU] mesure de l'iPad, une fois, sans son
     fit();
-    // la rotation de l'iPad déclenche une rafale de « resize » : on regroupe (90 ms) au lieu de recalculer à chaque événement
-    let fitT = 0; window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fit, 90); });
+    // [ROTATION] ui-rotation.js regroupe la rafale de « resize » d'iOS et applique portrait / paysage (UI.fit reste le filet)
+    if (typeof ROTATION !== 'undefined' && ROTATION.demarrer) ROTATION.demarrer();
+    else { let fitT = 0; window.addEventListener('resize', () => { clearTimeout(fitT); fitT = setTimeout(fit, 90); }); }
     TB.on(onEngine);
     // [SÉCURITÉ] plus de note qui reste : coupure si l'app perd le focus ou passe en arrière-plan
     try {

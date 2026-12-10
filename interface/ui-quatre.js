@@ -2,8 +2,10 @@
  * Les pages MIXEUR, ÉDITION et MORPHING (écran des pistes) passent en portrait : 10 grosses touches en haut,
  * un grand écran carré (infos du projet et forme d'onde, mode de la matrice, matrice 8×8, MON MORCEAU, pad XY, effets,
  * BLOC 1 et BLOC 2 de 4 gros rotatifs), puis 4 pistes : le fader à gauche et 4 carrés lumineux (E, M, S, R) à côté.
- * Les pistes vont par 4 : 1–4 ou 5–8 (touches 1–4 / 5–8). Les autres pages restent en paysage, réduites.
- * Réglage : RÉGLAGES › PAGES DU SMC › MODE 4 PISTES (AUTO = quand l'iPad est en portrait, TOUJOURS, JAMAIS) et PAGE A / PAGE B.
+ * Les pistes vont par 4 : 1–4 ou 5–8 (touches 1–4 / 5–8).
+ * [ROTATION] AUTO (défaut) suit l'iPad : debout le portrait, tourné la façade paysage complète (ui-rotation.js).
+ * Les pages CLAVIER, RÉGLAGES et EFFETS, qui n'ont pas de version portrait, se montrent DANS l'écran 4 PISTES.
+ * Réglage : RÉGLAGES › PAGES DU SMC › MODE 4 PISTES (AUTO, TOUJOURS = portrait à plat, JAMAIS = paysage) et PAGE A / PAGE B.
  * Rôle TÉLÉCOMMANDE iPAD MINI (ecranSeul) : seulement les 10 touches et l'écran, sans les pistes, au format de l'iPad mini (820 × 1093).
  * [4 PISTES] quand 4 pistes au plus tournent (rôle 4 PISTES, ou RÉGLAGES › AUDIO › PISTES ACTIVES), ce sont elles qui s'affichent
  * (au lieu de 1–4 / 5–8), en portrait comme en paysage ; choix(ancre) ouvre le choix des pistes et de leur moteur.
@@ -14,8 +16,11 @@ const QUATRE = (() => {
   let actif = false, seul = false;
   // rôle « écran seul » (TÉLÉCOMMANDE iPAD MINI) : toujours en portrait sur l'écran des pistes, sans les tranches
   const ecranSeul = () => typeof ROLE !== 'undefined' && !!(ROLE.get(ROLE.cur()) || {}).ecranSeul;
-  const portrait = () => window.innerHeight > window.innerWidth;
-  // le mode voulu : AUTO (défaut) suit l'orientation de l'iPad ; seulement sur l'écran des pistes
+  // [ROTATION] l'orientation POSÉE par ui-rotation.js (pas la taille en cours d'animation d'iOS)
+  const portrait = () => (typeof ROTATION !== 'undefined' && ROTATION.portrait) ? ROTATION.portrait() : window.innerHeight > window.innerWidth;
+  // écrans dont la page n'existe QU'EN PORTRAIT : ils se montrent dans l'écran 4 PISTES (pages.js › recadrer)
+  const EMBARQUES = ['clavier', 'reglages', 'effets'];
+  // le mode voulu : AUTO (défaut) suit l'orientation de l'iPad ; seulement sur les écrans que le portrait sait montrer
   function voulu() {
     if (ecranSeul()) return ST.tab === 'pistes';
     const m = ST.p4mode || 'auto';
@@ -23,10 +28,14 @@ const QUATRE = (() => {
     if (m === 'non') return false;
     // [FACEPLATE] la façade portrait reste sur TOUTES les pages : on ne la retire jamais
     if (document.documentElement.classList.contains('sk-faceplate')) return true;
-    // [NOUVELLE INTERFACE] le SAMPLER passe aussi en portrait (format des maquettes validées : une vue à la fois)
-    return (m === 'oui' || portrait()) && (ST.tab === 'pistes' || ST.tab === 'sampler');
+    const sc = typeof PAGES !== 'undefined' ? ((PAGES.D[PAGES.cur()] || {}).sc || '') : '';
+    // l'écran des pistes et le sampler ont leur version portrait ; CLAVIER, RÉGLAGES et EFFETS se posent dedans
+    const ecran = ST.tab === 'pistes' || ST.tab === 'sampler' || (EMBARQUES.includes(ST.tab) && sc === ST.tab);
+    if (!ecran) return false;   // DJ, PERSO, PADS : écrans paysage à part entière, jamais réduits dans le portrait
+    return m === 'oui' || portrait();
   }
   function poser(on) {
+    const avant = actif;
     actif = on; seul = on && ecranSeul();
     document.documentElement.classList.toggle('p4', on); document.documentElement.classList.toggle('tele', seul);
     UI.W = on ? 820 : 1180; UI.H = on ? (seul ? 1093 : 1180) : 820;
@@ -35,6 +44,8 @@ const QUATRE = (() => {
     // [DÉMARRAGE] si l'écran des pistes n'est pas encore bâti (appel venu d'un skin avant UI.boot),
     // on ne garde pas le mode actif : la boucle d'affichage rappellera poser() quand tout sera prêt.
     if (on && !document.querySelector('.p4e')) actif = false;
+    // [ROTATION] la page ouverte reste à l'écran : RÉGLAGES, CLAVIER et EFFETS vivent DANS l'écran 4 PISTES
+    if (avant !== on && typeof PAGES !== 'undefined' && PAGES.recadrer) PAGES.recadrer();
     UI.fit();
   }
   // pistes qui tournent quand on en a retiré (null = les 8)

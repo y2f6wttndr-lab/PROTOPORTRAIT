@@ -222,6 +222,23 @@ const PAGES = (() => {
   }
   // l'écran a changé autrement (action « tab: », bouton d'un autre écran) : la page suit
   function fromScreen(tab) { if (D[cur()].sc === tab) return; const id = LIST.find((p) => D[p].sc === tab); if (id) go(id, { noShow: true, quiet: true }); }
+  // [ROTATION] après un passage portrait ↔ paysage : l'écran qui montre la page en cours change de nom.
+  // En portrait, CLAVIER / RÉGLAGES / EFFETS n'ont pas d'écran à eux : ils se montrent DANS l'écran 4 PISTES.
+  function recadrer() {
+    if (typeof UI === 'undefined' || !UI.screens) return;
+    const p4 = typeof QUATRE !== 'undefined' && QUATRE.actif && QUATRE.actif();
+    const id = cur(), sc = (D[id] || D.mix).sc;
+    if (!sc) return;
+    const EMBARQUES = ['clavier', 'reglages', 'effets'];
+    if (p4) {
+      // le portrait arrive : l'écran paysage d'une page embarquée n'a plus sa place, on revient dans l'écran 4 PISTES
+      if (EMBARQUES.includes(ST.tab) && sc === ST.tab) UI.show('pistes', { garderPage: true });
+    } else if (ST.tab === 'pistes' && EMBARQUES.includes(sc)) {
+      // le portrait se lève : la page embarquée retrouve son écran paysage
+      UI.show(sc);
+    }
+    // les autres écrans (sampler, DJ, PERSO) ne changent pas d'écran : ils suivent la taille de l'appareil
+  }
   // au démarrage : on revient à la page d'avant (sauf MORPHING, dont les sons A et B ne sont pas gardés)
   function init() { let id = cur(); if (id === 'morph') id = 'mix'; ST.mpage = id; enter(id); if (typeof UI !== 'undefined' && UI.show) UI.show(D[id].sc); }
 
@@ -278,7 +295,7 @@ const PAGES = (() => {
   const vlabel = (page, n) => { const V = (D[page || cur()] || D.mix).vpot; return V.l ? String(V.l(n)) : ''; };
   function navFire(nm) { nav(cur(), nm, true, 'ecran', (id) => go(id)); }
   return {
-    LIST, ROWS, BASE, D, go, init, fromScreen, cur, info, rowDef, label, vlabel, navFire,
+    LIST, ROWS, BASE, D, go, init, fromScreen, recadrer, cur, info, rowDef, label, vlabel, navFire,
     button, vpot, push, faderId, ring, nav, leds, navLed, modeOn, anyMode: () => { for (const k of [...msel.keys()]) modeOn(k); return msel.size > 0; },
     name: (id) => (D[id] ? D[id].n : ''), stripKnob: (page, n) => { const p = page || cur(); return p === 'mix' ? mixB().id(n) : p === 'morph' ? 'lvl:' + n : 'cut:' + n; },
     stripKnobLabel: (page) => { const p = page || cur(); return p === 'mix' ? mixB().n : p === 'morph' ? 'NIVEAU' : 'FILTRE'; }
