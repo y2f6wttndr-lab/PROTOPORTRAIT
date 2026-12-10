@@ -125,7 +125,7 @@ const MORPH = (() => {
   function set(i, x) { X[i] = Math.max(0, Math.min(1, x)); pend.add(i); if (!raf) raf = setTimeout(flush, 30); }
   function ensure(i) { if (!A[i]) A[i] = TB.voice.get(i); if (!B[i]) B[i] = TB.random.clone(i, ST.styles[i], ST.chars[i]); }
   return {
-    A, B, X, set, get: (i) => X[i],
+    A, B, X, set, get: (i) => X[i], ensure,
     enter() { for (let i = 0; i < 8; i++) { const cur = TB.voice.get(i); if (!A[i] || A[i].type !== cur.type) { A[i] = cur; B[i] = null; } ensure(i); X[i] = 0; } },
     exit() { flush(); TB.commit(); TB.save(); },
     capA(i) { A[i] = TB.voice.get(i); X[i] = 0; toast('T' + (i + 1) + ' · SON A PRIS'); },

@@ -3,6 +3,8 @@
  *           (haut de la touche = doux, bas = fort), octave ◀ ▶ par piste, touches hors gamme grisées et ramenées sur la gamme.
  * Enregistrement : EN DIRECT (piste armée, pendant la lecture, la durée tenue devient la durée du pas)
  *                  PAS À PAS (à l'arrêt : chaque note remplit le pas sous le curseur puis le curseur avance).
+ * ARPÈGE (pistes 5 à 8) : les touches tenues forment l'accord égrené. CIBLE — l'arpège peut aussi piloter un
+ *   réglage (filtre, morphing, n'importe quel réglage de la piste) : chaque pas envoie alors une valeur entre DE et À.
  * Clavier d'ordinateur (écran CLAVIER) : touches physiques A W S E D F T G Y H U J K O L P ; = do → ré♯ de l'octave suivante,
  *   Z / X = octave − / +  (sur un clavier AZERTY ce sont les touches Q Z S E D F T G Y H U J K O L P et W / X).
  * Licence : GPL-3.0 (voir CREDITS.md).
@@ -91,6 +93,48 @@ const KEYS = (() => {
     KB.step = (k + 1) % L; save();
   }
 
+  // ---------- [ARPÈGE → RÉGLAGE] la cible ----------
+  // Les notes (défaut) ou un réglage de la piste (filtre, morphing, n'importe lequel). Chaque pas envoie alors une
+  // valeur entre DE et À : la hauteur du pas donne la position, le mode donne la forme, la vitesse la cadence
+  // (moteur : arpPos/arpSched ; application : CTRL.mod, depuis ui-base). Servi aux deux panneaux d'arpège
+  // (écran CLAVIER et page CLAVIER en portrait) par arpCible().
+  const CIBLES = (i) => [{ n: 'NOTE', v: '' }, { n: 'FILTRE', v: 'cut:' + i }, { n: 'MORPH', v: 'morph:' + i }];
+  function menuCible(anchor, i, C) {
+    const set = (o) => { TB.arp.set(i, o); TB.save(); };
+    const P = [0, 25, 50, 75, 100].map((n) => ({ n: n + ' %', v: n / 100 }));
+    const near = (x) => P.reduce((a, b) => (Math.abs(b.v - x) < Math.abs(a.v - x) ? b : a)).v;
+    pop(anchor, (p) => {
+      p.classList.add('wide');
+      p.append(h('div', { class: 'pop-t' }, 'ARPÈGE · CIBLE'));
+      p.append(h('div', { class: 'pop-s' }, 'PAR DÉFAUT L’ARPÈGE ÉGRÈNE LES NOTES. AVEC UN RÉGLAGE, CHAQUE PAS ENVOIE UNE VALEUR ENTRE DE ET À : LA HAUTEUR DU PAS DONNE LA POSITION, LE MODE LA FORME (MONTÉE, DESCENTE, TRIANGLE, HASARD…).'));
+      if (C.dest) {
+        p.append(h('div', { class: 'pop-v' }, 'CIBLE : ' + (CTRL.label(C.dest) || C.dest)));
+        p.append(h('div', { class: 'pop-k' }, 'DE'), seg(P, near(C.lo == null ? 0 : C.lo), (v) => set({ lo: v })));
+        p.append(h('div', { class: 'pop-k' }, 'À'), seg(P, near(C.hi == null ? 1 : C.hi), (v) => set({ hi: v })));
+      }
+      p.append(pbtn('AUCUNE · LES NOTES', () => { UI.closePop(); set({ dest: '' }); }));
+      const vus = new Set(['cut', 'res', 'mix.level', 'mix.send']);
+      (PARAMS.pages ? PARAMS.pages(i) : []).forEach((pg) => {
+        const ks = (pg.k || []).filter((k) => { if (vus.has(k)) return false; const m = PARAMS.meta(i, k); return !!m && (m.type === 'lin' || m.type === 'log' || m.type === 'int' || m.type === 'enum'); });
+        if (!ks.length) return;
+        p.append(h('div', { class: 'pop-k' }, pg.n));
+        const r = h('div', { class: 'pop-row' });
+        ks.forEach((k) => r.append(pbtn(String((PARAMS.meta(i, k) || {}).lbl || k).toUpperCase(), () => { UI.closePop(); set({ dest: 'p:' + i + ':' + k }); })));
+        p.append(r);
+      });
+    });
+  }
+  // rangée CIBLE : les trois raccourcis + la touche ▸ (tous les réglages, et DE → À)
+  function arpCible(i, C, set) {
+    const CE = CIBLES(i), cur = String(C.dest || ''), dedans = CE.some((x) => x.v === cur);
+    const cible = seg(CE, dedans ? cur : '·', (v) => set({ dest: v }));
+    const mAutre = !dedans && cur ? (CTRL.meta(cur) || {}).lbl : '';
+    const autre = h('button', { class: 'sbtn' + (dedans ? '' : ' on') }, mAutre ? '▸ ' + mAutre : '▸');
+    autre._tip = 'CHOISIR N’IMPORTE QUEL RÉGLAGE DE LA PISTE, ET L’ÉTENDUE DE → À';
+    press(autre, { tap: () => menuCible(autre, i, C) });
+    return [cible, autre];
+  }
+
   // ---------- écran ----------
   function build() {
     // en-tête : piste jouée, octave, mode d'enregistrement
@@ -169,12 +213,16 @@ const KEYS = (() => {
       const row = (k, ...c) => h('div', { class: 'tn-row' }, h('span', { class: 'tn-k' }, k), ...c);
       const g = GATES.reduce((a, b) => (Math.abs(b - C.gate) < Math.abs(a - C.gate) ? b : a));
       const modes = seg(TB.arp.MODES, C.mode, (v) => set({ mode: v })); modes.classList.add('wrap');
-      aBody.append(
+      const [cible, autre] = arpCible(i, C, set);
+      const rows = [
         row('ARPÈGE', seg(['NON', 'OUI'], C.on, (v) => set({ on: v })), h('span', { class: 'tn-k sm' }, 'MAINTIEN'), seg(['NON', 'OUI'], C.latch, (v) => set({ latch: v }))),
         row('MODE', modes),
         row('VITESSE', seg(TB.arp.RATES, C.rate, (v) => set({ rate: v }))),
         row('OCTAVES', seg(['1', '2', '3', '4'].map((n, k) => ({ n, v: k + 1 })), C.oct, (v) => set({ oct: v }))),
-        row('DURÉE', seg(GATES.map((x) => ({ n: Math.round(x * 100) + ' %', v: x })), g, (v) => set({ gate: v }))));
+        row('CIBLE', cible, autre)];
+      // la durée d'une note n'a pas de sens quand l'arpège pilote un réglage
+      if (!C.dest) rows.push(row('DURÉE', seg(GATES.map((x) => ({ n: Math.round(x * 100) + ' %', v: x })), g, (v) => set({ gate: v }))));
+      aBody.append(...rows);
     };
 
     // clavier : zone SÉQUENCES (les 16 touches les plus graves, de do à ré♯ : séquences 1 à 16), puis le clavier normal
@@ -327,5 +375,5 @@ const KEYS = (() => {
       enter() { lastSig = ''; }
     };
   }
-  return { build, tonalPop, tonalPanel, start, stop, baseOf, oct, KB };
+  return { build, tonalPop, tonalPanel, start, stop, baseOf, oct, KB, arpCible };
 })();

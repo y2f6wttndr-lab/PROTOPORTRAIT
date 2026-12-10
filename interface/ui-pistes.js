@@ -198,12 +198,16 @@ const PISTES = (() => {
         const row = (k2, ...c) => h('div', { class: 'tn-row' }, h('span', { class: 'tn-k' }, k2), ...c);
         const g = GATES.reduce((a, b) => (Math.abs(b - C.gate) < Math.abs(a - C.gate) ? b : a));
         const modes = seg(TB.arp.MODES, C.mode, (v) => set({ mode: v })); modes.classList.add('wrap');
-        box.append(
+        // [ARPÈGE → RÉGLAGE] même rangée CIBLE que l'écran CLAVIER (notes, filtre, morphing, tout réglage)
+        const cibleRow = (typeof KEYS !== 'undefined' && KEYS.arpCible) ? KEYS.arpCible(i, C, set) : [];
+        const rows = [
           h('div', { class: 'tn-row' }, h('span', { class: 'tn-k' }, 'ARPÈGE'), seg(['NON', 'OUI'], C.on, (v) => set({ on: v })), h('span', { class: 'tn-k sm' }, 'MAINTIEN'), seg(['NON', 'OUI'], C.latch, (v) => set({ latch: v }))),
           row('MODE', modes),
           row('VITESSE', seg(TB.arp.RATES, C.rate, (v) => set({ rate: v }))),
           row('OCTAVES', seg([1, 2, 3, 4].map((n) => ({ n: String(n), v: n })), C.oct, (v) => set({ oct: v }))),
-          row('DURÉE', seg(GATES.map((x) => ({ n: Math.round(x * 100) + ' %', v: x })), g, (v) => set({ gate: v }))));
+          h('div', { class: 'tn-row' }, h('span', { class: 'tn-k' }, 'CIBLE'), ...cibleRow)];
+        if (!C.dest) rows.push(row('DURÉE', seg(GATES.map((x) => ({ n: Math.round(x * 100) + ' %', v: x })), g, (v) => set({ gate: v }))));
+        box.append(...rows);
       };
       draw();
       p4arp = { el: box, sync: draw };

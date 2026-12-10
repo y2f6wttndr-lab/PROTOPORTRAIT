@@ -146,6 +146,15 @@ const CTRL = (() => {
       if (src !== 'midi' && typeof MIDI !== 'undefined') MIDI.uncatch(r);
       emit('value', id); if (src === 'midi') commitSoon(600);
     },
+    // valeur écrite par un modulateur (arpège, cible de réglage) : appliquée sans toucher à l'automation, à
+    // l'historique ni au MIDI learn — c'est une modulation, pas un geste de l'utilisateur
+    mod(id, x) {
+      const r = resolve(id), m = meta(r); if (!m) return;
+      const v = PARAMS.from01(m, Math.max(0, Math.min(1, +x || 0)));
+      if (v === getV(r)) return;
+      if (r.kind === 'm' && typeof MORPH !== 'undefined') MORPH.ensure(r.i);
+      setV(r, v); emit('value', id);
+    },
     setValue(id, v) { const r = resolve(id); if (!r || r.kind === 'act') return; setV(r, v); emit('value', id); commitSoon(); },
     nudge(id, d) { this.set01(id, this.get01(id) + d, 'midi'); },
     text(id) { const r = resolve(id), m = meta(r); return m ? PARAMS.fmt(m, getV(r)) : ''; },

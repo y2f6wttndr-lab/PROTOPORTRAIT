@@ -65,7 +65,9 @@ const FXDEF={lo:0,mid:0,mf:.5,hi:0,flt:0,res:.25,lfr:.5,lfd:0,bits:0,sr:0,drv:0,
 // les sons B d'un essai de morphing audio (abandonné : trop lourd pour l'iPad) sont retirés des sauvegardes
 const mstrDef=()=>({on:1,pre:0,m0:.5,m1:.5,m2:.5,m3:.5}),pfxpDef=()=>({mix:.8,att:.35,hum:.5,sw:1});
 // [ARPÈGE] réglages de l'arpège de chaque piste (voir 21-arpege.js) : rangés dans le kit, ils suivent l'annulation et les sauvegardes
-const arpDef=()=>({on:0,mode:0,rate:3,oct:1,gate:.6,latch:0});
+// dest : '' = l'arpège égrène les notes ; sinon identifiant d'un réglage (« cut:5 », « morph:5 », « p:5:atk »…)
+// que l'arpège fait monter et descendre de lo à hi (0..1) au lieu de jouer des notes.
+const arpDef=()=>({on:0,mode:0,rate:3,oct:1,gate:.6,latch:0,dest:'',lo:0,hi:1});
 function fixKit(k){if(k&&k.v){k.v.forEach((kv)=>{if(!kv)return;if(kv.type==='drum'){const a=Math.min(ALG.length-1,Math.max(0,kv.algo|0)),d=drumDef(ALG[a].id,Math.min(ALG[a].modes.length-1,Math.max(0,kv.mode|0)),kv.filt|0,{});kv.algo=a;kv.mode=d.mode;kv.filt=d.filt;kv.choke=kv.choke|0;kv.poly=kv.poly==null?1:kv.poly;kv.p=Object.assign(d.p,kv.p||{});}});k.v.forEach(kv=>{kv.fx=Object.assign(fxDef(),kv.fx||{});});
  const ps=Array.isArray(k.pfxs)?k.pfxs:[];k.pfxs=Array.from({length:9},(_,j)=>ps[j]==null?1:ps[j]);k.mstr=Object.assign(mstrDef(),k.mstr||{});
  delete k.mb;delete k.mx;k.pfxp=Object.assign(pfxpDef(),k.pfxp||{});
@@ -740,9 +742,13 @@ function motifGet(i){const T=S.pat.t[i],sl=Array.isArray(T.slots)?T.slots:[];
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
 /* ============================ [ARPÈGE] ARPÉGIATEUR ============================ */
-// Réglages : S.kit.arp[i] = { on, mode, rate, oct, gate, latch } (défauts : arpDef, 02-defauts.js).
+// Réglages : S.kit.arp[i] = { on, mode, rate, oct, gate, latch, dest, lo, hi } (défauts : arpDef, 02-defauts.js).
 // Quand l'arpège d'une piste est allumé, les notes jouées en direct (clavier de l'écran, clavier MIDI, SMC) ne sonnent plus :
 // elles forment l'accord que l'arpège égrène. Le séquenceur, lui, joue toujours ses pas normalement.
+// [ARPÈGE → RÉGLAGE] avec dest non vide, l'arpège n'écrit plus de notes : à chaque pas il envoie au réglage visé
+// (filtre, morphing, n'importe quel réglage de la piste) une valeur entre lo et hi, la hauteur du pas donnant la
+// position dans l'accord et le mode la forme (montée, descente, triangle, hasard…). L'interface applique la valeur
+// (CTRL.mod) au temps du pas, donc le réglage suit le tempo comme les notes.
 // Horloge : pendant la lecture, la grille du séquenceur (premier pas sur la division suivante, shuffle compris) ;
 // à l'arrêt, une minuterie à part qui démarre à la première touche et s'arrête quand plus rien n'est tenu.
 // MAINTIEN (latch) : l'accord reste après qu'on a lâché les touches ; la main suivante le remplace.
@@ -757,10 +763,15 @@ function arpDur(i){const C=arpCfg(i);return base16()*ARP_RATES[clamp(C.rate|0,0,
 function arpClear(i){const A=ARPS[i];A.held=[];A.vel.clear();A.keys=0;A.run=0;}
 // note jouée en direct : true si l'arpège la prend (elle ne sonne pas directement)
 function arpNoteOn(i,n,vel){if(!arpOn(i))return false;const A=ARPS[i],C=arpCfg(i);
+ // [ARPÈGE → RÉGLAGE] la cible est un réglage : l'accord tenu SONNE (l'arpège ne joue pas de notes, il ne fait
+ // que faire monter et descendre le réglage), sinon on n'entendrait rien en tenant un accord.
+ if(C.dest)post(i,{y:'on',n,v:clamp(vel)});
  if(C.latch&&A.keys===0){A.held=[];A.vel.clear();}
  A.keys++;if(!A.held.includes(n))A.held.push(n);A.vel.set(n,vel);
  if(!A.run)arpStart(i);return true;}
-function arpNoteOff(i,n){if(!arpOn(i))return false;const A=ARPS[i];A.keys=Math.max(0,A.keys-1);
+function arpNoteOff(i,n){if(!arpOn(i))return false;const A=ARPS[i];
+ if(arpCfg(i).dest)post(i,{y:'off',n});
+ A.keys=Math.max(0,A.keys-1);
  if(!arpCfg(i).latch){const k=A.held.indexOf(n);if(k>=0)A.held.splice(k,1);A.vel.delete(n);}
  return true;}
 function arpStart(i){if(!ctx)return;const A=ARPS[i],d=arpDur(i),now=ctx.currentTime+.01;A.run=1;
@@ -787,19 +798,32 @@ function arpNotes(C,A){const ord=C.mode==6?A.held.slice():A.held.slice().sort((a
   case 5:{const p=k%len;j=p%2?len-1-(p>>1):p>>1;break;}          // CONVERGE (extérieur → intérieur)
   default:j=k%len;}                                              // HAUT, ORDRE JOUÉ
  return[L[j]];}
+// [ARPÈGE → RÉGLAGE] position du pas dans l'accord : 0 = hauteur la plus basse, 1 = la plus haute (octaves
+// comprises). Le mode donne donc la forme du balayage (montée, descente, triangle, hasard…) et DE/À l'étendue.
+function arpPos(C,A,ns){const oc=clamp(C.oct|0,1,4),ord=C.mode==6?A.held.slice():A.held.slice().sort((a,b)=>a-b);
+ let lo=1e9,hi=-1e9;for(let o=0;o<oc;o++)for(const n of ord){const p=n+12*o;if(p<lo)lo=p;if(p>hi)hi=p;}
+ if(hi<=lo||lo>1e8)return .5;return clamp((ns[0].n-lo)/(hi-lo),0,1);}
 function arpSched(hz){for(let i=4;i<NV;i++){const A=ARPS[i];if(!A.run)continue;const C=arpCfg(i);
   if(!C.on||KIND[i]==='drum'||!A.held.length){A.run=0;continue;}
   let g=0;while(A.next<hz&&g++<64){const d=arpDur(i),r=C.rate|0;let t=Math.max(A.next,ctx.currentTime);
    // shuffle du séquenceur sur les pas impairs, pour les vitesses binaires (1/8, 1/16, 1/32)
    if(playing&&A.k%2===1&&(r===1||r===3||r===5))t+=(S.pat.shuf||0)*.5*d;
    const gd=Math.max(.015,d*clamp(C.gate,.05,1.5));
+   const ns=arpNotes(C,A);
+   // [ARPÈGE → RÉGLAGE] cible = un réglage (filtre, morphing…) : pas de note, une valeur par pas ; l'interface
+   // l'applique au temps du pas (CTRL.mod). Sinon on joue les notes comme avant.
+   if(C.dest){const lo=clamp(C.lo==null?0:+C.lo,0,1),hi=clamp(C.hi==null?1:+C.hi,0,1);
+    emit({t,type:'arpv',v:i,id:String(C.dest),x:lo+(hi-lo)*arpPos(C,A,ns)});}
    // arp:1 : l'interface écrit ces notes dans les pas quand l'enregistrement tourne (vélocité et durée comprises)
-   for(const x of arpNotes(C,A)){post(i,{y:'on',n:x.n,v:clamp(x.v),t});post(i,{y:'off',n:x.n,t:t+gd});emit({t,type:'on',v:i,n:x.n,arp:1,vel:clamp(x.v),g:gd});}
+   else for(const x of ns){post(i,{y:'on',n:x.n,v:clamp(x.v),t});post(i,{y:'off',n:x.n,t:t+gd});emit({t,type:'on',v:i,n:x.n,arp:1,vel:clamp(x.v),g:gd});}
    A.k++;A.next+=d;}}}
 // réglages : TB.arp.set(i, { on, mode, rate, oct, gate, latch })
 function arpSet(i,o){const C=arpCfg(i);if(!o)return clone(C);
  if(o.on!=null)C.on=o.on?1:0;if(o.mode!=null)C.mode=clamp(o.mode|0,0,ARP_MODES.length-1);if(o.rate!=null)C.rate=clamp(o.rate|0,0,ARP_RATES.length-1);
  if(o.oct!=null)C.oct=clamp(o.oct|0,1,4);if(o.gate!=null)C.gate=clamp(+o.gate,.05,1.5);if(o.latch!=null)C.latch=o.latch?1:0;
+ // [ARPÈGE → RÉGLAGE] dest vide = notes ; sinon identifiant de réglage, avec l'étendue lo → hi (0..1)
+ if(o.dest!=null&&String(o.dest||'')!==C.dest){C.dest=String(o.dest||'');if(!O)post(i,{y:'all'});}
+ if(o.lo!=null)C.lo=clamp(+o.lo,0,1);if(o.hi!=null)C.hi=clamp(+o.hi,0,1);
  const A=ARPS[i];
  if(!C.on){if(A.run&&ctx)post(i,{y:'all'});arpClear(i);}
  else if(o.latch!=null&&!C.latch&&A.keys===0){A.held=[];A.vel.clear();}

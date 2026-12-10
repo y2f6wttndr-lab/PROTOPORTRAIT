@@ -428,10 +428,19 @@ const UI = (() => {
   }
 
   // ---------- boucle ----------
+  // [ARPÈGE → RÉGLAGE] l'arpège programme à l'avance : la valeur d'un pas est appliquée au temps du pas, pas
+  // au moment où l'évènement arrive (sinon le filtre bougerait jusqu'à 150 ms trop tôt).
+  function arpMod(e) {
+    if (!e.id) return;
+    const c = TB.ctx; if (!c) return;
+    const d = (e.t - c.currentTime) * 1000 - 6;
+    if (d < 10) CTRL.mod(e.id, e.x); else setTimeout(() => CTRL.mod(e.id, e.x), d);
+  }
   function onEngine(e) {
     if (e.type === 'pos') { CTRL.onPos(e); U.q.push(e); }
     else if (e.type === 'slot') { if (e.swap) { CTRL.applyMutes(); U.kitRev++; } U.dirty = true; }
     else if (e.type === 'hit' || e.type === 'on' || e.type === 'beat') { U.q.push(e); if (e.arp) CTRL.recordArp(e); }
+    else if (e.type === 'arpv') arpMod(e);
     else if (e.type === 'kit') U.kitRev++;
     else if (e.type === 'pfx') U.dirty = true;
     if (U.q.length > 4000) U.q.splice(0, U.q.length - 2000);
