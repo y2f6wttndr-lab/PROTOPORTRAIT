@@ -7,7 +7,13 @@ L'app suit l'iPad : debout elle montre le mode **4 PISTES** (820 × 1180), tourn
 ## Contenu
 
 - l'application modulaire : `index.html`, `interface/`, `moteur/`, `fonts/`, `midi-ios.js`, `audiotester.html` ;
-- Capacitor : `package.json`, `capacitor.config.json`, `plugins/audio-ios` (micro pour FREDONNE et la parole) ;
+- Capacitor : `package.json`, `capacitor.config.json` ;
+- le **module natif** `plugins/tambour-natif` (Capacitor 8, SPM) : Ableton Link (LinkKit), MIDI réseau
+  (CoreMIDI), platine USB / timecode, Mixfader, réglage du tampon audio, écran allumé, manettes (GameController) ;
+  - `LinkKit.xcframework` (10,9 Mo) et `MixfaderSDK_iOS.framework` (2,4 Mo) sont à la racine du dépôt : `scripts/build-ipa.sh`
+    les prépare (carte de module pour LinkKit, `.xcframework` arm64 pour Mixfader) avant `npm install` ;
+  - les plugins officiels `@capacitor/filesystem` (dossier TAMBOUR dans l'app Fichiers) et
+    `@eugabrielsilva/capacitor-midi-device` (Web MIDI sur iPad, pont de `midi-ios.js`) ;
 - la fabrication de l'IPA : `scripts/build-ipa.sh`, `outils/verifier.js`, `.github/workflows/ipa.yml` ;
 - les réglages « rotation » :
   - le mode **4 PISTES** suit l'iPad (`interface/controle.js`, `p4mode: 'auto'`) : portrait debout, paysage tourné ;
@@ -46,8 +52,20 @@ node outils/verifier.js
 
 Attendu : `✓ app complète — 86 références HTML, 64 assets CSS, 67 scripts JS valides, 25 images utilisées.`
 
-Le vérificateur contrôle aussi que `index.html` charge bien `interface/ui-rotation.js` et que
-`scripts/build-ipa.sh` déclare le portrait **et** les deux paysages : sans ces lignes, l'IPA ne pourrait pas tourner.
+Le vérificateur contrôle aussi que `index.html` charge bien `interface/ui-rotation.js`, que
+`scripts/build-ipa.sh` déclare le portrait **et** les deux paysages, et que le module natif est complet
+(`plugins/tambour-natif`, `LinkKit.xcframework`, `MixfaderSDK_iOS.framework`) : sans ces fichiers, `npx cap sync`
+ou `xcodebuild` échouerait.
+
+## Module natif (IPA)
+
+- `LinkKit.xcframework` (Ableton Link) et `MixfaderSDK_iOS.framework` (Djit, Apache 2.0) sont des binaires :
+  ils doivent être présents à la racine du dépôt, à côté de `package.json`.
+- `scripts/build-ipa.sh` copie LinkKit dans le paquet avec sa carte de module (`module LinkKit { … }`) et fabrique
+  `MixfaderSDK_iOS.xcframework` (arm64) à partir du `.framework`, **avant** `npm install` : le paquet npm du module
+  contient ainsi les deux binaires.
+- Les clés `Info.plist` nécessaires (Bluetooth, réseau local/Bonjour, micro, fichiers, son en arrière-plan, Link)
+  sont posées par le script avec `plutil`.
 
 ## Version HTML unique
 

@@ -41,6 +41,24 @@ for f in web/index.html web/audiotester.html web/midi-ios.js \
   [ -f "$f" ] || die "$f manque dans web/"
 done
 
+echo "── module natif (LinkKit, Mixfader)"
+[ -d LinkKit.xcframework ] || die "LinkKit.xcframework manquant à la racine du dépôt."
+[ -d MixfaderSDK_iOS.framework ] || die "MixfaderSDK_iOS.framework manquant à la racine du dépôt."
+# LinkKit (Ableton) : copié dans le paquet, avec la carte de module qui le rend visible depuis Swift
+rm -rf plugins/tambour-natif/LinkKit.xcframework
+cp -R LinkKit.xcframework plugins/tambour-natif/
+for H in plugins/tambour-natif/LinkKit.xcframework/*/Headers; do
+  [ -d "$H" ] || continue
+  printf 'module LinkKit {\n  header "ABLLink.h"\n  header "ABLLinkUtils.h"\n  header "ABLLinkSettingsViewController.h"\n  export *\n}\n' > "$H/module.modulemap"
+done
+# Mixfader : le SDK est un .framework device ; Swift Package Manager veut un .xcframework
+rm -rf plugins/tambour-natif/MixfaderSDK_iOS.xcframework
+rm -rf /tmp/tambo-mfx && mkdir -p /tmp/tambo-mfx
+cp -R MixfaderSDK_iOS.framework /tmp/tambo-mfx/
+rm -rf /tmp/tambo-mfx/MixfaderSDK_iOS.framework/_CodeSignature
+lipo -thin arm64 /tmp/tambo-mfx/MixfaderSDK_iOS.framework/MixfaderSDK_iOS -output /tmp/tambo-mfx/MixfaderSDK_iOS.framework/MixfaderSDK_iOS
+xcodebuild -create-xcframework -framework /tmp/tambo-mfx/MixfaderSDK_iOS.framework -output plugins/tambour-natif/MixfaderSDK_iOS.xcframework
+
 echo "── dépendances npm"
 if [ -f package-lock.json ]; then
   npm ci --no-audit --no-fund
@@ -55,34 +73,31 @@ if [ ! -d ios/App ]; then
 fi
 npx cap sync ios
 
-# le micro sert à FREDONNE et à la page PAROLE (sinon iOS coupe l'enregistrement)
+# Info.plist : rotation automatique, module natif (Bluetooth, Link, MIDI réseau, fichiers, micro)
 PLIST="ios/App/App/Info.plist"
 if [ -f "$PLIST" ]; then
-  /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'TAMBOUR BATTERIE enregistre votre voix pour FREDONNE et la parole.'" "$PLIST" 2>/dev/null || \
-  /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription 'TAMBOUR BATTERIE enregistre votre voix pour FREDONNE et la parole.'" "$PLIST"
-fi
-
-# ROTATION AUTOMATIQUE : l'IPA accepte le portrait ET les deux paysages, iPhone comme iPad.
-# Debout, l'app montre le mode 4 PISTES (portrait 820 × 1180) ; tournée, la façade complète (paysage 1180 × 820).
-# ui-rotation.js applique le changement dans l'interface (l'orientation d'iOS n'est plus verrouillée).
-if [ -f "$PLIST" ]; then
-  poser_orientations() {
-    local cle="$1" i=0 o; shift
-    /usr/libexec/PlistBuddy -c "Delete :$cle" "$PLIST" 2>/dev/null || true
-    /usr/libexec/PlistBuddy -c "Add :$cle array" "$PLIST" 2>/dev/null || true
-    for o in "$@"; do
-      /usr/libexec/PlistBuddy -c "Add :$cle:$i string $o" "$PLIST" 2>/dev/null || true
-      i=$((i + 1))
-    done
+  setplist() { # clé, puis type et valeur (plutil -string / -bool / -json)
+    local cle="$1"; shift
+    plutil -replace "$cle" "$@" "$PLIST" 2>/dev/null || plutil -insert "$cle" "$@" "$PLIST"
   }
-  # iPhone : portrait et les deux paysages (le portrait à l'envers n'existe pas sur les iPhone récents)
-  poser_orientations UISupportedInterfaceOrientations \
-    UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
-  # iPad : les mêmes trois sens (Capacitor construit son masque sur la liste iPhone)
-  poser_orientations "UISupportedInterfaceOrientations~ipad" \
-    UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight
-  /usr/libexec/PlistBuddy -c "Set :UIRequiresFullScreen true" "$PLIST" 2>/dev/null || \
-  /usr/libexec/PlistBuddy -c "Add :UIRequiresFullScreen bool true" "$PLIST" 2>/dev/null || true
+  setplist NSMicrophoneUsageDescription -string 'TAMBOUR BATTERIE enregistre votre voix pour FREDONNE et la parole.'
+  # ROTATION AUTOMATIQUE : l'IPA accepte le portrait ET les deux paysages, iPhone comme iPad.
+  # Debout, l'app montre le mode 4 PISTES (portrait 820 × 1180) ; tournée, la façade complète (paysage 1180 × 820).
+  setplist UISupportedInterfaceOrientations -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]'
+  setplist "UISupportedInterfaceOrientations~ipad" -json '["UIInterfaceOrientationPortrait","UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]'
+  setplist UIRequiresFullScreen -bool YES
+  # [MODULE NATIF] plein écran, son en arrière-plan, Bluetooth (MIDI, Mixfader), réseau local (Link, MIDI réseau), dossier TAMBOUR
+  setplist UIStatusBarHidden -bool YES
+  setplist UIViewControllerBasedStatusBarAppearance -bool NO
+  setplist UIBackgroundModes -json '["audio"]'
+  setplist NSBluetoothAlwaysUsageDescription -string 'TAMBOUR utilise le Bluetooth pour les contrôleurs MIDI et le Mixfader.'
+  setplist NSLocalNetworkUsageDescription -string 'TAMBOUR se synchronise avec les autres appareils du Wi-Fi (Ableton Link, MIDI réseau).'
+  setplist NSBonjourServices -json '["_apple-midi._udp","_ableton-link._udp"]'
+  setplist ABLLinkPeerName -string 'TAMBOUR'
+  setplist ABLLinkStartStopSyncSupported -bool YES
+  setplist UIFileSharingEnabled -bool YES
+  setplist LSSupportsOpeningDocumentsInPlace -bool YES
+  plutil -lint "$PLIST"
 fi
 
 echo "── compilation Release (sans signature)"

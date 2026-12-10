@@ -216,9 +216,13 @@ const requis = [
   'moteur/moteur.js',
   'moteur/engine/worklet.js',
   'moteur/engine/tambour-audio.js',
-  'plugins/audio-ios/package.json',
-  'plugins/audio-ios/Package.swift',
-  'plugins/audio-ios/ios/Sources/AudioReglagesPlugin/AudioReglagesPlugin.swift',
+  'plugins/tambour-natif/package.json',
+  'plugins/tambour-natif/Package.swift',
+  'plugins/tambour-natif/ios/Sources/TambourNatifPlugin/TambourNatifPlugin.swift',
+  'plugins/tambour-natif/ios/Sources/MixfaderPont/TBMixfader.m',
+  'plugins/tambour-natif/ios/Sources/MixfaderPont/include/TBMixfader.h',
+  'LinkKit.xcframework/Info.plist',
+  'MixfaderSDK_iOS.framework/Info.plist',
   'scripts/build-ipa.sh',
   'scripts/servir.js',
   'outils/fichier-unique.py'
@@ -227,12 +231,12 @@ for (const f of requis) {
   if (!estFichier(path.join(ROOT, f))) erreurs.push(`fichier requis absent : ${f}`);
 }
 
-/* ------------------------------------------------------ module audio-ios */
+/* ------------------------------------------------------ module tambour-natif */
 
-// [SPM] Capacitor fabrique le nom du paquet Swift à partir du nom npm : « audio-ios » donne « AudioIos ».
+// [SPM] Capacitor fabrique le nom du paquet Swift à partir du nom npm : « tambour-natif » donne « TambourNatif ».
 // Il l'écrit dans ios/App/CapApp-SPM/Package.swift ; le Package.swift du module doit donc déclarer
 // CE nom ET CE produit, sinon xcodebuild ne trouve pas le produit et la compilation échoue.
-const pluginDir = path.join(ROOT, 'plugins', 'audio-ios');
+const pluginDir = path.join(ROOT, 'plugins', 'tambour-natif');
 const pluginPkg = path.join(pluginDir, 'package.json');
 const pluginSpm = path.join(pluginDir, 'Package.swift');
 if (estFichier(pluginPkg) && estFichier(pluginSpm)) {
@@ -242,13 +246,17 @@ if (estFichier(pluginPkg) && estFichier(pluginSpm)) {
     const attendu = pascal.charAt(0).toUpperCase() + pascal.slice(1);
     const texte = lire(pluginSpm);
     if (!texte.includes(`name: "${attendu}"`)) {
-      erreurs.push(`plugins/audio-ios/Package.swift : nom de paquet « ${attendu} » attendu (dérivé de « ${nom} »)`);
+      erreurs.push(`plugins/tambour-natif/Package.swift : nom de paquet « ${attendu} » attendu (dérivé de « ${nom} »)`);
     }
     if (!texte.includes(`.library(name: "${attendu}"`)) {
-      erreurs.push(`plugins/audio-ios/Package.swift : produit « ${attendu} » attendu (référencé par CapApp-SPM)`);
+      erreurs.push(`plugins/tambour-natif/Package.swift : produit « ${attendu} » attendu (référencé par CapApp-SPM)`);
+    }
+    // les deux binaires du module doivent être à la racine : xcodebuild les copie dans le paquet avant compilation
+    for (const f of ['LinkKit.xcframework/Info.plist', 'MixfaderSDK_iOS.framework/Info.plist']) {
+      if (!estFichier(path.join(ROOT, f))) erreurs.push(`module natif incomplet : ${f} absent`);
     }
   } catch (e) {
-    erreurs.push(`plugins/audio-ios/package.json illisible : ${e.message}`);
+    erreurs.push(`plugins/tambour-natif/package.json illisible : ${e.message}`);
   }
 }
 

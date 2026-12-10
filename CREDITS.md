@@ -35,3 +35,14 @@ assignables recâblées sur le moteur audio isolé à briques.
 - L'assignation libre des huit pistes aux modules (FM, VOIX, 303, BASSLINE, NAPPES, ANIMAUX, TTS,
   échantillons).
 - Le mode FACEPLATE PORTRAIT, l'écran DUO (platine A + matrice 8 × 8) et les contrôles SMC associés.
+- Le module natif iPad `plugins/tambour-natif` (GPL-3.0) : Ableton Link, MIDI réseau CoreMIDI, platine USB /
+  timecode, Mixfader, tampon audio, écran allumé, manettes.
+
+## Modules tiers
+
+- **Capacitor** (MIT) — enveloppe iOS.
+- **@capacitor/filesystem** (MIT) — dossier TAMBOUR dans l'app Fichiers.
+- **@eugabrielsilva/capacitor-midi-device** (MIT) — Web MIDI sur iPad (CoreMIDI).
+- **Mixfader SDK** de Djit SAS, Apache 2.0 — le fichier `LICENSE.txt` reste dans `MixfaderSDK_iOS.framework`.
+- **Ableton Link / LinkKit** — © Ableton AG. La licence de LinkKit doit être vérifiée avant toute diffusion
+  de l'IPA ; le binaire est fourni tel quel dans `LinkKit.xcframework`.
