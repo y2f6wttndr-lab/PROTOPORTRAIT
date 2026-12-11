@@ -1222,7 +1222,7 @@ async function djDevices(){try{const L=await navigator.mediaDevices.enumerateDev
 // Le temps que l'entrée sert, on passe en « play-and-record », puis on revient en « playback ».
 // app iPad : un appareil USB branché (platine) prend aussi la sortie ; en « play-and-record », le module natif peut la ramener sur le haut-parleur
 function djSessType(rec){return rec||DJ.usbOut?'play-and-record':'playback';}
-function djSess(rec){if(!DJ_ON)return;try{if(navigator.audioSession&&'type' in navigator.audioSession)navigator.audioSession.type=djSessType(rec);}catch(e){}}
+function djSess(rec){if(!DJ_ON)return;try{if(typeof FREDONNE!=='undefined'&&FREDONNE.actif)return;}catch(e){}try{if(navigator.audioSession&&'type' in navigator.audioSession)navigator.audioSession.type=djSessType(rec);}catch(e){}}
 function djUsbOut(on){if(!DJ_ON)return;on=on?1:0;if(DJ.usbOut===on)return;DJ.usbOut=on;djSess(!!(DJ.natOn||DJ.stream||DJ.opening));}
 // [VINYLE] choix automatique : la platine USB (ou la carte son) plutôt que le micro de l'iPad
 const DJMIC=/micro|built-in|intégr|ipad|iphone|headset|casque/i;

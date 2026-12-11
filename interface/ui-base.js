@@ -571,6 +571,10 @@ const UI = (() => {
   // sortie utile sur iPad (le récepteur n'existe pas) : le son ne sort qu'au casque et le mode silencieux le coupe.
   // On ne touche à rien si une entrée sert, ni si la sortie est déjà un appareil externe (platine, casque, ligne).
   function sessFix() {
+    // [FREDONNE] une prise au micro externe ne doit jamais être interrompue par le filet DJ : son entrée est verrouillée.
+    let micActif = false;
+    try { micActif = typeof FREDONNE !== 'undefined' && !!FREDONNE.actif; } catch (e) { micActif = false; }
+    if (micActif) return Promise.resolve(null);
     const NP = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.TambourNatif;
     if (!NP || !NP.audioRoute || !NP.djSession || !TB.dj.on || TB.dj.inputOn) return Promise.resolve(null);
     return NP.audioRoute().then((r) => {

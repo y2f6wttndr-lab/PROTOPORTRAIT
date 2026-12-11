@@ -81,7 +81,7 @@ const FREDONNE = (() => {
   }
 
   // ---------- micro : entrée choisie (le micro externe d'abord), gain, vumètre ----------
-  const M = { st: null, src: null, gain: null, an: null, buf: null, label: '', externe: false, test: false, ouverture: null, entrees: [] };
+  const M = { st: null, src: null, gain: null, an: null, buf: null, label: '', externe: false, test: false, ouverture: null, entrees: [], tEtat: 0, tEntrees: 0 };
   function session(rec) { try { if (navigator.audioSession && 'type' in navigator.audioSession) navigator.audioSession.type = rec ? 'play-and-record' : 'playback'; } catch (e) { /* rien */ } }
   async function entrees() {
     try { const L = await navigator.mediaDevices.enumerateDevices(); M.entrees = L.filter((d) => d.kind === 'audioinput').map((d) => ({ id: d.deviceId, label: d.label || 'ENTRÉE AUDIO' })); }
@@ -96,6 +96,21 @@ const FREDONNE = (() => {
     return x ? x.id : '';
   }
   const gum = (id) => navigator.mediaDevices.getUserMedia({ audio: Object.assign({ echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 }, id ? { deviceId: { exact: id } } : {}) });
+  // [ENTRÉE NATIVE] iPadOS/WebKit ignore souvent le deviceId audio (WebKit 211192) : le dongle Lightning/Bluetooth
+  // est bien listé, mais getUserMedia capture le micro interne. On choisit donc le port dans AVAudioSession AVANT,
+  // puis APRÈS getUserMedia, et le module natif réaffirme le verrou pendant toute la prise.
+  function natifChoix(reglage) {
+    const P = NP(); if (!P) return Promise.resolve(null);
+    try {
+      if (P.entreeChoisie) return Promise.resolve(P.entreeChoisie(reglage)).catch(() => null);
+      if (P.entreeExterne && reglage && reglage.on != null) return Promise.resolve(P.entreeExterne({ on: !!reglage.on })).catch(() => null);
+    } catch (e) { /* app sans module natif */ }
+    return Promise.resolve(null);
+  }
+  function etatNatif() {
+    const P = NP(); if (!P || !P.entreeEtat) return Promise.resolve(null);
+    try { return Promise.resolve(P.entreeEtat()).catch(() => null); } catch (e) { return Promise.resolve(null); }
+  }
   async function ouvrirMicro() {
     if (M.st) return true;
     if (M.ouverture) return M.ouverture;
@@ -103,18 +118,27 @@ const FREDONNE = (() => {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { UI.toast('MICRO INDISPONIBLE ICI'); return false; }
       await TB.init(); const c = TB.ctx; if (c.state !== 'running') await c.resume().catch(() => {});
       session(true);
+      const b = B(), L = await entrees();
       let id = await choix(), st = null;
+      const d = L.find((x) => x.id === id) || null;
+      const auto = b.entree === 'auto';
+      const nom = auto ? '' : String((d && d.label) || '').trim();
+      // 1) poser la route NATIVE avant l'ouverture WebKit
+      await natifChoix({ on: true, auto, nom });
       try { st = await gum(id); } catch (e) { if (id) try { st = await gum(''); } catch (e2) { /* rien */ } }
-      if (!st) { session(false); UI.toast('MICRO REFUSÉ OU ABSENT'); return false; }
+      if (!st) { await natifChoix({ on: false }); session(false); UI.toast('MICRO REFUSÉ OU ABSENT'); return false; }
       // première ouverture : les noms des entrées n'apparaissent qu'après l'autorisation ; on refait le choix
       if (!id && B().entree === 'auto') { const id2 = await choix(); if (id2) { try { const s2 = await gum(id2); st.getTracks().forEach((x) => x.stop()); st = s2; id = id2; } catch (e) { /* on garde le premier */ } } }
+      // 2) reposer le verrou APRÈS WebKit (il vient de configurer sa session) et lire l'entrée RÉELLE
+      const etat = await natifChoix({ on: true, auto, nom });
+      const apres = (await etatNatif()) || etat || null;
       const tr = st.getAudioTracks()[0];
-      M.label = String((tr && tr.label) || 'MICRO').toUpperCase(); M.externe = !INTERNE.test(M.label);
-      // micro externe : le module natif garde l'entrée sur lui (sinon iOS repasse sur le micro de l'iPad avec le haut-parleur)
-      try { const P = NP(); if (P && P.entreeExterne) P.entreeExterne({ on: M.externe }); } catch (e) { /* app sans module natif */ }
+      const lab = String((apres && apres.entree) || (tr && tr.label) || 'MICRO').toUpperCase();
+      M.label = lab; M.externe = !INTERNE.test(lab);
+      if (!auto && nom && !INTERNE.test(nom) && !M.externe) UI.toast('iOS GARDE LE MICRO DE L’IPAD · ' + nom.toUpperCase() + ' NON PRIS EN CHARGE');
       M.src = c.createMediaStreamSource(st); M.gain = c.createGain(); M.gain.gain.value = B().gain;
       M.an = c.createAnalyser(); M.an.fftSize = 2048; M.buf = new Float32Array(M.an.fftSize);
-      M.src.connect(M.gain); M.gain.connect(M.an); M.st = st;
+      M.src.connect(M.gain); M.gain.connect(M.an); M.st = st; M.tEtat = Date.now();
       return true;
     })();
     try { return await M.ouverture; } finally { M.ouverture = null; }
@@ -122,8 +146,8 @@ const FREDONNE = (() => {
   function fermerMicro() {
     if (!M.st) return;
     try { M.src.disconnect(); M.gain.disconnect(); } catch (e) { /* déjà débranché */ }
-    M.st.getTracks().forEach((x) => x.stop()); M.st = null; M.an = null; M.test = false; R.niveau = 0; R.crete = 0;
-    try { const P = NP(); if (P && P.entreeExterne) P.entreeExterne({ on: false }); } catch (e) { /* rien */ }
+    M.st.getTracks().forEach((x) => x.stop()); M.st = null; M.an = null; M.test = false; R.niveau = 0; R.crete = 0; M.label = ''; M.externe = false;
+    natifChoix({ on: false });
     session(false);
   }
   async function tester() { if (M.test) { M.test = false; if (!R.rec) fermerMicro(); return; } if (await ouvrirMicro()) M.test = true; }
@@ -133,15 +157,18 @@ const FREDONNE = (() => {
     let s = 0, pk = 0; for (let i = 0; i < M.buf.length; i++) { const v = M.buf[i]; s += v * v; if (Math.abs(v) > pk) pk = Math.abs(v); }
     R.niveau = Math.sqrt(s / M.buf.length); R.crete = Math.max(pk, R.crete * 0.92);
   }
-  function entreeSuivante() {
-    const b = B(), ids = ['auto'].concat(M.entrees.map((d) => d.id)), k = ids.indexOf(b.entree);
+  async function entreeSuivante() {
+    const b = B(), L = await entrees();
+    const ids = ['auto'].concat(L.map((d) => d.id)), k = Math.max(0, ids.indexOf(b.entree));
     b.entree = ids[(k + 1) % ids.length];
-    const d = M.entrees.find((x) => x.id === b.entree);
+    CTRL.saveSoon();
+    const d = L.find((x) => x.id === b.entree);
     UI.toast('ENTRÉE : ' + (b.entree === 'auto' ? 'AUTO (MICRO EXTERNE D’ABORD)' : String((d && d.label) || 'ENTRÉE').toUpperCase()));
-    if (M.st && !R.rec) { const t = M.test; fermerMicro(); if (t) tester(); }
+    if (M.st && !R.rec) { const t = M.test; fermerMicro(); if (t) await tester(); }
+    else if (M.st && R.rec) UI.toast('ENTRÉE CHANGÉE · ELLE S’APPLIQUERA À LA PROCHAINE PRISE');
   }
   function nomEntree() {
-    const b = B(); if (M.st) return M.label + (M.externe ? ' · EXTERNE' : ' · IPAD');
+    const b = B(); if (M.st) return (M.label || 'MICRO') + (M.externe ? ' · EXTERNE' : ' · IPAD');
     if (b.entree === 'auto') return 'AUTO (MICRO EXTERNE D’ABORD)';
     const d = M.entrees.find((x) => x.id === b.entree); return String((d && d.label) || 'ENTRÉE CHOISIE').toUpperCase();
   }
@@ -644,6 +671,13 @@ const FREDONNE = (() => {
         if (M.an) mesurer();
         if (R.rec) enDirect(); if (R.ecoute) programmer();
         const b = B(), bat = b.role === 'batterie', o = b.onglet;
+        // [ENTRÉE] la liste des périphériques change (dongle branché, autorisation accordée) : on la relit.
+        if (o === 'micro' && Date.now() - (M.tEntrees || 0) > 2500) { M.tEntrees = Date.now(); entrees(); }
+        // [ENTRÉE] l'entrée RÉELLE côté iOS peut changer sans nous : on relit la route native et on l'affiche telle quelle.
+        if (M.st && Date.now() - (M.tEtat || 0) > 1200) {
+          M.tEtat = Date.now();
+          etatNatif().then((e) => { if (!e || !M.st) return; const l = String(e.entree || '').toUpperCase(); if (l) { M.label = l; M.externe = !INTERNE.test(l); } });
+        }
         const s = [bat ? 1 : 0, o].join('|');
         if (s !== sig) {
           sig = s;
@@ -670,5 +704,5 @@ const FREDONNE = (() => {
     };
   }
 
-  return { vue, get etat() { return R; }, analyser, get micro() { return M; }, get json() { return { texte: jsonTxt, lire: importerJson, enregistrer: exporterJson }; } };
+  return { vue, get etat() { return R; }, analyser, get micro() { return M; }, get actif() { return !!(M.st || M.ouverture); }, get json() { return { texte: jsonTxt, lire: importerJson, enregistrer: exporterJson }; } };
 })();

@@ -40,6 +40,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "manettesEtat", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "manettesArreter", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "entreeExterne", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "entreeChoisie", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "entreeEtat", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "veille", returnType: CAPPluginReturnPromise)
     ]
 
@@ -54,6 +56,13 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     private var mfx: TBMixfader?
     private var tcWanted = false
     private var micExterne = false   // [FREDONNE] prise au micro externe en cours : l'entrée reste sur l'appareil externe
+    // [FREDONNE] verrou d'entrée : le port choisi par la page (nom iOS), réaffirmé tant que la prise dure.
+    // iOS remet preferredInput à zéro à chaque changement de catégorie / de route, et WebKit (getUserMedia) peut
+    // remettre le micro interne : sans ce verrou, le dongle Lightning/Bluetooth ne tient pas.
+    private var micActif = false
+    private var micNom: String?
+    private var micType: String?
+    private var micTimer: DispatchSourceTimer?
     private var tcLastStart = Date.distantPast
     private var wantedBuffer: Double = 0   // [TAMPON] secondes, demandé par la page (RÉGLAGES › AUDIO › LATENCE) ; 0 = laisser iOS
     private let tcDec = TCDecoder()
@@ -96,6 +105,10 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     private func applyBuffer(force: Bool = false) {
         guard wantedBuffer > 0, tcEngine == nil else { return }   // le vinyle garde son tampon court tant qu'il tourne
         let av = AVAudioSession.sharedInstance()
+        if micActif {   // [FREDONNE] ne jamais désactiver la session pendant une prise : cela remet l'entrée à zéro
+            if wantedBuffer > 0 { try? av.setPreferredIOBufferDuration(wantedBuffer) }
+            return
+        }
         if !force {
             let got = av.ioBufferDuration
             if got > wantedBuffer * 0.9 && got < wantedBuffer * 1.1 { return }   // déjà accordé : ne pas relancer WebKit
@@ -114,18 +127,137 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    // [FREDONNE] prise au micro externe (USB, ou micro Bluetooth par un adaptateur Lightning) : comme pour le vinyle, iOS ne sait
-    // pas « entrée externe + haut-parleur ». Pendant la prise, l'entrée reste sur l'appareil externe ; la sortie suit iOS.
+    // [FREDONNE] prise au micro externe : le verrou d'entrée est décrit plus bas. « entreeExterne » reste pour
+    // les pages d'une ancienne version de l'app : elle choisit automatiquement le meilleur appareil externe.
     @objc func entreeExterne(_ call: CAPPluginCall) {
         let on = call.getBool("on") ?? false
         DispatchQueue.main.async {
+            self.micActif = on
+            self.micNom = nil
+            self.micType = nil
             self.micExterne = on
-            self.applyRoute()
+            if on { self.armerMicro() } else { self.desarmMicro() }
             let av = AVAudioSession.sharedInstance()
             call.resolve([
-                "entrees": (av.availableInputs ?? []).map { $0.portType.rawValue + " · " + $0.portName },
-                "entree": av.currentRoute.inputs.map { $0.portName }.joined(separator: ", ")
+                "entrees": self.listePorts(av.availableInputs ?? []),
+                "entree": av.currentRoute.inputs.map { $0.portName }.joined(separator: ", "),
+                "ok": self.micRouteOk()
             ])
+        }
+    }
+
+    // [FREDONNE] choix précis de l'entrée (nom du port iOS, ou AUTO). La page appelle cette méthode AVANT
+    // getUserMedia, puis de nouveau après, et le verrou se réaffirme tout seul pendant la prise.
+    @objc func entreeChoisie(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? false
+        let auto = call.getBool("auto") ?? false
+        let nom = (call.getString("nom") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let type = (call.getString("type") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        DispatchQueue.main.async {
+            self.micActif = on
+            self.micNom = (on && !auto && !nom.isEmpty) ? nom : nil
+            self.micType = (on && !auto && !type.isEmpty) ? type : nil
+            self.micExterne = on
+            if on { self.armerMicro() } else { self.desarmMicro() }
+            call.resolve(self.etatMicro(AVAudioSession.sharedInstance()))
+        }
+    }
+
+    @objc func entreeEtat(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            call.resolve(self.etatMicro(AVAudioSession.sharedInstance()))
+        }
+    }
+
+    private func etatMicro(_ av: AVAudioSession) -> [String: Any] {
+        [
+            "actif": micActif,
+            "ok": micRouteOk(),
+            "voulu": micNom ?? "AUTO",
+            "entree": av.currentRoute.inputs.map { $0.portName }.joined(separator: ", "),
+            "entrees": listePorts(av.availableInputs ?? []),
+            "categorie": av.category.rawValue
+        ]
+    }
+
+    private func listePorts(_ list: [AVAudioSessionPortDescription]) -> [[String: String]] {
+        list.map { ["type": $0.portType.rawValue, "name": $0.portName] }
+    }
+
+    // ============ [FREDONNE] VERROU D'ENTRÉE ============
+    // iOS ne sait pas garder « entrée externe + haut-parleur » : dès que la sortie est le haut-parleur, l'entrée
+    // repasse au micro interne. On ne force donc JAMAIS le haut-parleur pendant une prise ; on laisse la sortie
+    // suivre l'entrée (un dongle Lightning/Bluetooth a sa propre sortie, comme le fait Voice Memos).
+    private func armerMicro() {
+        let av = AVAudioSession.sharedInstance()
+        if av.category != .playAndRecord {
+            try? av.setCategory(.playAndRecord, mode: .default,
+                                options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP, .mixWithOthers])
+        }
+        try? av.setActive(true)
+        _ = appliquerMicro()
+        micTimer?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
+        t.schedule(deadline: .now() + .milliseconds(150), repeating: .milliseconds(400))
+        t.setEventHandler { [weak self] in
+            guard let self = self, self.micActif else { return }
+            let session = AVAudioSession.sharedInstance()
+            if session.category != .playAndRecord {   // WebKit n'a pas (encore) posé la catégorie : on la pose
+                try? session.setCategory(.playAndRecord, mode: .default,
+                                         options: [.defaultToSpeaker, .allowBluetooth, .allowBluetoothA2DP, .mixWithOthers])
+                try? session.setActive(true)
+            }
+            guard session.category == .playAndRecord else { return }
+            if !self.micRouteOk() { _ = self.appliquerMicro() }
+        }
+        t.resume()
+        micTimer = t
+    }
+
+    private func desarmMicro() {
+        micActif = false
+        micTimer?.cancel(); micTimer = nil
+        micNom = nil; micType = nil
+    }
+
+    @discardableResult
+    private func appliquerMicro() -> Bool {
+        guard micActif else { return false }
+        let av = AVAudioSession.sharedInstance()
+        guard av.category == .playAndRecord, let port = portMicro(av) else { return false }
+        if av.preferredInput?.uid != port.uid { try? av.setPreferredInput(port) }
+        // [BLUETOOTH] setPreferredInput(HFP) amène la sortie sur le casque HFP ; forcer le haut-parleur ici
+        // (overrideOutputAudioPort) ferait revenir iOS sur le micro interne.
+        return av.currentRoute.inputs.contains { $0.uid == port.uid }
+    }
+
+    private func portMicro(_ av: AVAudioSession) -> AVAudioSessionPortDescription? {
+        let dispo = av.availableInputs ?? []
+        if let nom = micNom {
+            if let p = dispo.first(where: { $0.portName.compare(nom, options: [.caseInsensitive, .diacriticInsensitive]) == .orderedSame }) { return p }
+            if let p = dispo.first(where: { $0.portName.range(of: nom, options: [.caseInsensitive, .diacriticInsensitive]) != nil }) { return p }
+            if let type = micType, let p = dispo.first(where: { $0.portType.rawValue == type }) { return p }
+            // le libellé WebKit peut différer du portName iOS : s'il n'y a QU'UN appareil externe, c'est forcément lui.
+            let bas = nom.lowercased(), interne = bas.contains("ipad") || bas.contains("iphone") || bas.contains("built-in") || bas.contains("intégr") || bas.contains("internal")
+            let externes = dispo.filter { $0.portType == .usbAudio || $0.portType == .bluetoothHFP || $0.portType == .headsetMic || $0.portType == .lineIn }
+            if !interne && externes.count == 1 { return externes[0] }
+            return nil   // choix précis : ne pas prendre un autre appareil à sa place
+        }
+        // AUTO : le dongle Lightning/Bluetooth (souvent USB, casque ou HFP) plutôt que le micro interne.
+        return dispo.first(where: { $0.portType == .usbAudio })
+            ?? dispo.first(where: { $0.portType == .bluetoothHFP || $0.portType == .headsetMic || $0.portType == .lineIn })
+    }
+
+    private func micRouteOk() -> Bool {
+        guard micActif else { return false }
+        let av = AVAudioSession.sharedInstance()
+        guard av.category == .playAndRecord else { return false }
+        if micNom != nil {
+            guard let p = portMicro(av) else { return false }
+            return av.currentRoute.inputs.contains { $0.uid == p.uid }
+        }
+        return av.currentRoute.inputs.contains {
+            $0.portType == .usbAudio || $0.portType == .bluetoothHFP || $0.portType == .headsetMic || $0.portType == .lineIn
         }
     }
 
@@ -186,6 +318,14 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc private func audioRouteChanged(_ n: Notification) {
         let raw = (n.userInfo?[AVAudioSessionRouteChangeReasonKey] as? UInt) ?? 0
         let reason = AVAudioSession.RouteChangeReason(rawValue: raw) ?? .unknown
+        // [FREDONNE] un changement de route (branchement, catégorie, reprise) remet preferredInput à zéro :
+        // on réaffirme le verrou tout de suite, puis une fois de plus après la reconfiguration de WebKit.
+        DispatchQueue.main.async {
+            if self.micActif {
+                _ = self.appliquerMicro()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if self.micActif { _ = self.appliquerMicro() } }
+            }
+        }
         if reason == .newDeviceAvailable || reason == .oldDeviceUnavailable {
             spkFail = false
             DispatchQueue.main.async { self.notifyListeners("usb", data: ["on": self.usbPresent()]) }
@@ -233,6 +373,7 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     //    on ne force rien, l'écoute se fait par la sortie casque de la platine.
     private func applyRoute() {
         let av = AVAudioSession.sharedInstance()
+        if micActif { _ = appliquerMicro(); return }   // [FREDONNE] l'entrée verrouillée est prioritaire, pas de haut-parleur forcé
         guard av.category == .playAndRecord else { return }
         let usbIn = av.availableInputs?.first(where: { $0.portType == .usbAudio })
         let usbOut = deckOut()
@@ -497,6 +638,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func tcOpen() throws -> [String: Any] {
         tcClose()
+        desarmMicro()   // [FREDONNE] le vinyle est prioritaire : on lâche le verrou du micro
+        micExterne = false
         tcLastStart = Date()
         let av = AVAudioSession.sharedInstance()
         // la page (WebKit) est déjà passée en « play-and-record » : on n'y touche que s'il le faut (chaque changement relance WebKit).
