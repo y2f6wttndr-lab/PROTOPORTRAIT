@@ -1829,6 +1829,7 @@
 
       return {
         entree: inp,
+        pan,   // [DÉMASQUAGE] point d'insertion des cloches : entre pan et dry/wet (dmqPose, moteur.js)
         sorties: { out: dry, fx: wet, envoi: send, vu },
         regler(nom, valeur, t) {
           // un objet { drive, send, level, pan, cutoff, filtre… } règle chaque clé (applyParams l'envoie ainsi)

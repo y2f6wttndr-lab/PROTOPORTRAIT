@@ -157,7 +157,9 @@ function buildGraph(c){
  moteur.monter(TA.plan.standard());
  const inst=(id)=>moteur.noeud(id);
  const port=(n)=>({port:{postMessage:(m)=>{try{if(n.envoyer)n.envoyer(m);else if(m&&m.k&&n.regler)n.regler(m.k,m.v);}catch(e){}}},envoyer:(m)=>n.envoyer&&n.envoyer(m),regler:(k,v)=>n.regler&&n.regler(k,v)});
- const V=Array.from({length:NV},(_,i)=>{const t=inst('t'+(i+1));return{inp:t.entree,ins:port(t),scp:t.sorties.vu,cur:[],fxs:''};});
+ // [DÉMASQUAGE] pan / dry / wet : la tranche du moteur les expose pour que dmqPose puisse insérer ses cloches
+ // entre le panoramique de la piste et ses sorties directe (dry = out) et mouillée (wet = fx).
+ const V=Array.from({length:NV},(_,i)=>{const t=inst('t'+(i+1));return{inp:t.entree,ins:port(t),scp:t.sorties.vu,cur:[],fxs:'',pan:t.pan,dry:t.sorties.out,wet:t.sorties.fx};});
  const an=inst('master.vu').sorties.out, somme=inst('somme').entree;
  const djfxIn=c.createGain();djfxIn.connect(inst('fx.jeu').entree);
  return {c,moteur,V,an,sum:somme,djb:somme,djfxIn,pfx:port(inst('fx.jeu')),mst:port(inst('master.mst')),djfx:port(inst('fx.jeu')),last:Array.from({length:NV},()=>({}))};
@@ -1395,15 +1397,19 @@ function dmqDef(){return{on:0,q:.6,prio:[5,2,4,2,3,3,2,2]};}
 function dmqCfg(){const k=S.kit;if(!k.dmq||typeof k.dmq!=='object')k.dmq=dmqDef();const d=k.dmq;if(!Array.isArray(d.prio)||d.prio.length!==NV)d.prio=dmqDef().prio;return d;}
 // pose les cloches d'une piste entre pan et dry/wet (fige = gains de départ, pour un rendu hors temps réel)
 function dmqPose(g,fige){const c=g.c;
- for(let i=0;i<NV;i++){const V=g.V[i];if(V.dmq)continue;
+ for(let i=0;i<NV;i++){const V=g.V[i];
+  // une piste sans panoramique accessible (moteur qui ne l'expose pas) est laissée telle quelle :
+  // le démarrage ne doit JAMAIS échouer à cause du démasquage.
+  if(!V||V.dmq||!V.pan||!V.dry||!V.wet)continue;
   const bq=DMQ_F.map((f,k)=>{const b=c.createBiquadFilter();b.type='peaking';b.frequency.value=f;b.Q.value=1.4;b.gain.value=fige?DMQ.g[i][k]:0;return b;});
   for(let k=0;k<DMQ_NB-1;k++)bq[k].connect(bq[k+1]);
   try{V.pan.disconnect(V.dry);}catch(e){}try{V.pan.disconnect(V.wet);}catch(e){}
   V.pan.connect(bq[0]);bq[DMQ_NB-1].connect(V.dry);bq[DMQ_NB-1].connect(V.wet);V.dmq=bq;}}
 // retire les cloches : pan reprend son chemin direct
-function dmqRetire(g){for(let i=0;i<NV;i++){const V=g.V[i];if(!V.dmq)continue;
+function dmqRetire(g){for(let i=0;i<NV;i++){const V=g.V[i];if(!V||!V.dmq)continue;
  try{V.pan.disconnect(V.dmq[0]);}catch(e){}for(const b of V.dmq){try{b.disconnect();}catch(e){}}
- V.pan.connect(V.dry);V.pan.connect(V.wet);V.dmq=null;}
+ if(V.pan&&V.dry&&V.wet){try{V.pan.connect(V.dry);V.pan.connect(V.wet);}catch(e){}}
+ V.dmq=null;}
  for(const a of DMQ.g)a.fill(0);DMQ.coll=[];}
 // rendu hors temps réel : mêmes corrections qu'à l'écoute, figées
 function dmqRendu(g){if(dmqCfg().on)dmqPose(g,true);}
@@ -1412,6 +1418,7 @@ function dmqTick(){
  const C=dmqCfg(),L=LIVE;if(!L||G!==L||!ctx)return;
  if(!!C.on!==DMQ.on){DMQ.on=!!C.on;if(DMQ.on)dmqPose(L,false);else dmqRetire(L);emit({type:'dmq'});}
  if(!DMQ.on||ctx.state!=='running')return;
+ if(!L.V||!L.V[0]||!L.V[0].scp)return;
  const n=L.V[0].scp.frequencyBinCount,hz=SR/(2*n);if(!DMQ.fft||DMQ.fft.length!==n)DMQ.fft=new Float32Array(n);
  for(let i=0;i<NV;i++){const E=DMQ.e[i];
   if(!actOK(i)||(S.pat.t[i]&&S.pat.t[i].mute)){E.fill(-120);continue;}
@@ -1432,9 +1439,11 @@ function dmqTick(){
    if(att>.5&&nc<24){DMQ.coll.push({dom,sub,f:DMQ_F[k],db:-att});nc++;}}}
  // corrections : seulement quand elles bougent de plus de 0,25 dB
  const now=ctx.currentTime;
- for(let i=0;i<NV;i++){const V=L.V[i];if(!V.dmq)continue;
+ for(let i=0;i<NV;i++){const V=L.V[i];if(!V||!V.dmq)continue;
   for(let k=0;k<DMQ_NB;k++){const want=-T[i][k];if(Math.abs(want-DMQ.g[i][k])<.25)continue;DMQ.g[i][k]=want;try{V.dmq[k].gain.setTargetAtTime(want,now,.12);}catch(e){}}}}
-function dmqDemarre(){if(DMQ.timer)return;DMQ.timer=setInterval(dmqTick,100);dmqTick();}
+function dmqDemarre(){if(DMQ.timer)return;DMQ.timer=setInterval(dmqTick,100);
+ // le premier relevé ne doit jamais empêcher le moteur de démarrer (il est appelé depuis TB.init)
+ try{dmqTick();}catch(e){console.warn('démasquage : '+(e&&e.message||e));}}
 // réglages : TB.dmq.set({ on, q, prio })
 function dmqSet(o){const C=dmqCfg();if(!o)return clone(C);
  if(o.on!=null)C.on=o.on?1:0;if(o.q!=null)C.q=clamp(+o.q,0,1);
@@ -1509,7 +1518,7 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
  setAutoHook:f=>{auHook=f;},setMuteHook:f=>{muHook=f;},
  metro:{set:o=>{if(o.mode!=null)METRO.mode=o.mode|0;if(o.vol!=null)METRO.vol=clamp(o.vol);},get:()=>({mode:METRO.mode,vol:METRO.vol}),rec:b=>{recFlag=b?1:0;},test:()=>click(ctx?ctx.currentTime+.02:0,true)},RK,FXDEF,
  pfx:{names:PFXN,set:pfxSet,kill:pfxKill,get on(){return PFX.on},get x(){return PFX.x},get sends(){return S.kit.pfxs},send:(i,on)=>{S.kit.pfxs[i]=on?1:0;applyParams();emit({type:'pfxs',k:i});}},preview,morphSet,hasNotes,base16:()=>base16(),
- dmq:{F:DMQ_F,get:()=>clone(dmqCfg()),set:o=>act(()=>dmqSet(o)),get coll(){return DMQ.coll.slice()},get gains(){return DMQ.g.map(a=>Array.from(a))},get niveaux(){return DMQ.e.map(a=>Array.from(a))},get actif(){return DMQ.on}},
+ dmq:{F:DMQ_F,get:()=>clone(dmqCfg()),set:o=>act(()=>dmqSet(o)),get coll(){return DMQ.coll.slice()},get gains(){return DMQ.g.map(a=>Array.from(a))},get niveaux(){return DMQ.e.map(a=>Array.from(a))},get actif(){return DMQ.on},get inseres(){return LIVE&&LIVE.V?LIVE.V.filter(v=>!!(v&&v.dmq)).length:0}},
  mastering:{presets:MPRE.map(p=>({n:p.n,m:p.m})),get state(){return MSTR.st},params:mstrParams,reset:()=>{if(G&&G.mst)G.mst.port.postMessage({y:'reset'});}},
  undo,redo,commit,save,load,toJSON,restoreLocal,midi,render,wav,stats,meter,scope,level,ctl,defaults:{kit:defKit,pat:demoPat},DSP};
 })();
