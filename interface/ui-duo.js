@@ -67,7 +67,7 @@ const DUO = (() => {
     const row = h('div', { class: 'duo-row' }, bPlay, bCue, bSync, bLoad);
     press(bPlay, { tap: () => { if (TB.dj && TB.dj.on) TB.dj.play(0); }, tip: 'LECTURE / PAUSE DE LA PLATINE A' });
     press(bCue, { tap: () => { if (TB.dj && TB.dj.on) TB.dj.cue(0); }, tip: 'RETOUR AU CUE' });
-    press(bSync, { tap: () => { if (TB.dj && TB.dj.on) TB.dj.sync(0); }, tip: 'SYNC AVEC TAMBOUR' });
+    press(bSync, { tap: () => { if (TB.dj && TB.dj.on) TB.dj.sync(0); }, tip: 'SYNC : LA PLATINE A SUIT LE MAÎTRE' });
     press(bLoad, { tap: () => file.click(), tip: 'CHARGER UN MORCEAU DANS LA PLATINE A' });
     file.addEventListener('change', async () => {
       const f = file.files && file.files[0]; if (!f) return;

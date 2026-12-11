@@ -194,7 +194,12 @@ const CTRL = (() => {
       if (r.name === 'djdouble') return 'TEMPO ×2 (DOUBLE TEMPS)' + D;
       if (r.name === 'djgrid') return 'GRILLE : DÉBUT, TEMPS FORT, QUANTISATION' + D;
       if (r.name === 'djgridreset') return 'GRILLE DE L’ANALYSE' + D;
-      return { djplay: 'LECTURE', djcue: 'CUE', djsync: 'SYNC', djsrc: 'SOURCE VINYLE / INTERNE', djfollow: 'TAMBOUR SUIT LA PLATINE' }[r.name] + D; }
+      // [MAÎTRE / ESCLAVE] le tour de contrôle du SYNC : maître, suivi, départ, points
+      if (r.name === 'djmaster') return 'MAÎTRE : ' + ['TAMBOUR', 'PLATINE A', 'PLATINE B'][(+r.arg | 0) + 1];
+      if (r.name === 'djhome') return 'RETOUR AU DÉBUT' + D;
+      if (r.name === 'djsetpoint') return 'POSER LE POINT DE CUE' + D;
+      if (r.name === 'djsync') return 'SYNC · SUIVRE LE MAÎTRE' + D;
+      return { djplay: 'LECTURE', djcue: 'CUE · RETOUR AU POINT', djsrc: 'SOURCE VINYLE / INTERNE', djfollow: 'TAMBOUR SUIT LA PLATINE' }[r.name] + D; }
     if (r.name === 'pfxs') return +r.arg === 8 ? 'ENVOI DES RETOURS AUX EFFETS DE JEU' : 'ENVOI AUX EFFETS DE JEU' + t;
     if (r.name === 'pfx') return 'EFFET DE JEU ' + (TB.pfx.names[+r.arg | 0] || '') + ' (TENIR)';
     if (r.name === 'layer') return { pas: 'PAGE ÉDITION', save: 'PAGE RÉGLAGES', morph: 'PAGE MORPHING' }[r.arg] || 'PAGE';
@@ -258,6 +263,10 @@ const CTRL = (() => {
       case 'djinv': TB.dj.ham(); if (typeof UI !== 'undefined') UI.toast(TB.dj.hamster ? 'CROSSFADER INVERSÉ (HAMSTER)' : 'CROSSFADER NORMAL'); break;
       case 'djcue': TB.dj.cue(+r.arg | 0); break;
       case 'djsync': TB.dj.sync(+r.arg | 0); break;
+      // [MAÎTRE / ESCLAVE] maître (TAMBOUR / A / B), retour au début, pose du point de cue
+      case 'djmaster': TB.dj.master(Math.max(-1, Math.min(1, +r.arg | 0))); break;
+      case 'djhome': TB.dj.home(+r.arg | 0); break;
+      case 'djsetpoint': TB.dj.cueSet(+r.arg | 0); break;
       case 'djsrc': { const k = +r.arg | 0; TB.dj.src(k, TB.dj.deck(k).src ? 0 : 1); break; }
       case 'djfollow': TB.dj.follow(+r.arg | 0); break;
       case 'djpad': TB.dj.pad(+r.arg | 0, +r.arg2 | 0, true); break;

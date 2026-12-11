@@ -274,6 +274,35 @@ FIGURE 4 - INSERTION DU MODULE DJ
   de jeu : `G.pfx` et `G.djfx` sont deux ports du même nœud (`moteur.js:163`).
 * Réglage : RÉGLAGES › AUDIO › MODULE DJ (`interface/ui-reglages.js:236-239`).
 
+#### 4.4.1 Maître / esclave et source TAMBOUR
+
+```
+FIGURE 4b - MAITRE, ESCLAVES, ET LE LIVE SUR UNE PLATINE
+
+  MAITRE (un seul)                 ESCLAVES (SYNC)
+  TAMBOUR = transport + S.bpm      tempo  : djMatch(djMasterTempo())
+  platine A = sa grille            phase  : PLL du fil audio (tb-deck)
+  platine B = sa grille            depart : djAlign (pose en phase)
+                                   arret  : suit le maitre
+
+  horloge envoyee aux platines : postClkDj()
+     maitre TAMBOUR  -> t0 du transport (master.next - master.tick*base16())
+     maitre platine  -> t0 deduit de SA position de grille et de son tempo reel
+
+  source TAMBOUR sur une platine :
+     G.an (master.vu, analyseur de la sortie) --lecture seule--> djLive (anneau 32 s)
+     vg = volume, xg = crossfader : FERMES pour cette source (aucun son, aucun routage)
+```
+
+* Le maître se choisit a la touche `SYNC` du crossfader (ou long = menu) et vaut
+  `DJ.follow` : `-1` TAMBOUR, `0` A, `1` B. Le `SYNC` d'une platine la rend **esclave** ;
+  sur la platine maitre, il la degrade et le maitre repasse a TAMBOUR.
+* Une platine en source TAMBOUR n'est **jamais** maitre de platine (elle ne porte pas de
+  son) : le maitre reste le transport TAMBOUR. C'est le seul aiguillage touche.
+* `djLiveTick()` lit `G.an` — l'analyseur est deja traverse par le signal, on n'ajoute
+  aucun noeud au chemin du son. `djLive()` pousse la capture (25 ms au plus) pour que
+  le graphe vive meme sans noeud de platine cree.
+
 ### 4.5 Ce qui contourne le graphe
 
 * **Métronome** : deux buffers (1 200 Hz et 2 100 Hz) joués directement vers
@@ -451,6 +480,12 @@ source** (appareil + canal).
 
 Il n'existe **pas** de sélecteur TAMBOUR / LINK / MIDI : l'autorité du tempo est arbitrée
 automatiquement ; l'écran DJ affiche le propriétaire courant (`ui-dj.js:438`).
+
+Le module DJ a son propre arbitrage, indépendant de LINK / MIDI : le **maître**
+(`DJ.follow` = TAMBOUR, A ou B, choisi par la touche SYNC du crossfader) donne le tempo
+des platines en SYNC et commande leur **départ** et leur **arrêt**. `TB.sync.owner` reste
+prioritaire sur le tempo quand LINK ou l'horloge MIDI commande : dans ce cas, `TAMBOUR SUIT`
+(et donc le suivi d'une platine maître) est ignoré, comme avant.
 
 ### 5.6 Sorties MIDI, télécommande, pad K16-N3
 

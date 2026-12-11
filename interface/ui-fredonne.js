@@ -174,7 +174,11 @@ const FREDONNE = (() => {
     try {
       const buf = await TB.ctx.decodeAudioData(b64buf(data));
       const L = buf.getChannelData(0).slice(0);
-      fin(L, buf.sampleRate);
+      // [NIVEAU] le dongle entre parfois très fort : on ramène les prises qui talonnent (crête > 0,8) vers 0,75,
+      // et la prise native est normalisée sur 0,75 (au lieu de 0,9 pour WebKit) pour ne pas remonter le niveau.
+      let pk = 0; for (let i = 0; i < L.length; i++) { const a = Math.abs(L[i]); if (a > pk) pk = a; }
+      if (pk > 0.8) { const g = 0.75 / pk; for (let i = 0; i < L.length; i++) L[i] *= g; }
+      fin(L, buf.sampleRate, 0.75);
     } catch (e) {
       R.rec = null; R.msg = 'LECTURE DE LA PRISE IMPOSSIBLE';
     }
@@ -313,7 +317,7 @@ const FREDONNE = (() => {
     }
     R.rec.nd.port.postMessage({ y: 'end' });
   }
-  function fin(L, sr) {
+  function fin(L, sr, cible) {
     const r = R.rec; R.rec = null;
     if (r) { try { if (M.gain) M.gain.disconnect(r.nd); r.nd.disconnect(); r.z.disconnect(); } catch (e) { /* déjà débranché */ } }
     if (!M.test) fermerMicro();
@@ -322,7 +326,7 @@ const FREDONNE = (() => {
       if (CAL.on) calibrageFini('CALIBRAGE ARRÊTÉ : PRISE TROP COURTE');
       return;
     }
-    const nv = FM().niveau(L), audio = FM().normaliser(L);
+    const nv = FM().niveau(L), audio = FM().normaliser(L, cible || 0.9);
     // calibrage : la prise sert à apprendre un son (ou à valider), elle n'est pas gardée comme prise de jeu
     if (CAL.on) { if (CAL.val) { memo(r && r.avant); valider(audio, sr); } else apprendre(audio, sr); return; }
     memo(r && r.avant);

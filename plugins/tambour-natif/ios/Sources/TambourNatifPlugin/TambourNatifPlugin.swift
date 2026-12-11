@@ -86,6 +86,24 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         NotificationCenter.default.addObserver(self, selector: #selector(audioRouteChanged(_:)), name: AVAudioSession.routeChangeNotification, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(tcConfigChanged(_:)), name: .AVAudioEngineConfigurationChange, object: nil)
         NotificationCenter.default.addObserver(self, selector: #selector(audioInterrupted(_:)), name: AVAudioSession.interruptionNotification, object: nil)
+        // [PAD K16-N3 NATIF] le pad remappé en touches clavier (F13–F24, Insert, Home, PageUp, Delete) est lu ici :
+        // WKWebView ne transmet pas toujours les keydown d'un clavier externe (WebKit 149054). GCKeyboard les donne.
+        NotificationCenter.default.addObserver(self, selector: #selector(clavierChange(_:)), name: .GCKeyboardDidConnect, object: nil)
+        NotificationCenter.default.addObserver(self, selector: #selector(clavierChange(_:)), name: .GCKeyboardDidDisconnect, object: nil)
+        configurerClavier()
+    }
+
+    @objc private func clavierChange(_ n: Notification) {
+        DispatchQueue.main.async { self.configurerClavier() }
+    }
+
+    private func configurerClavier() {
+        guard let input = GCKeyboard.coalesced?.keyboardInput else { return }
+        input.keyChangedHandler = { [weak self] _, _, keyCode, pressed in
+            DispatchQueue.main.async {
+                self?.notifyListeners("clavierNatif", data: ["code": keyCode.rawValue, "pressed": pressed])
+            }
+        }
     }
 
     // ============ [TAMPON] taille du tampon de sortie ============

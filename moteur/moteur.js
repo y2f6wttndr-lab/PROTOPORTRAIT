@@ -1000,15 +1000,43 @@ const DJ_QUANTS=[0,1,4,8,16];                             // quantisation (en te
 const DJ_QN=['NON','1 TEMPS','1 MESURE','2 MESURES','4 MESURES'];
 const djNew=()=>({node:null,vg:null,xg:null,name:'',sr:48000,n:0,dur:0,bpm:0,b0:0,b0a:0,bpa:0,bara:0,confa:0,bar:0,barConf:0,
  conf:0,alt:null,wf:null,pos:0,sp:0,tc:0,hz:0,lev:0,ref:0,t:0,
- src:0,thru:null,fx:0,dry:null,fxs:null,play:0,pitch:0,vl:1,sync:0,syncM:1,quant:1,cue:0,cues:Array(8).fill(null),pm:0,loop:null,roll:null,corr:1,ss:0,rate:1,dq:null,phc:0});
-const DJ={d:[djNew(),djNew()],xf:.5,curve:1,cut:1,ham:0,kbT:5,range:.08,follow:-1,inp:null,stream:null,ch:0,f0:1000,dir:1,timer:null,cal:null,lastBpm:0,clk:null,dirLock:0};
+ src:0,thru:null,fx:0,dry:null,fxs:null,play:0,pitch:0,vl:1,sync:0,syncM:1,quant:1,cue:0,cueP:0,cues:Array(8).fill(null),pm:0,loop:null,roll:null,corr:1,ss:0,rate:1,dq:null,phc:0,arm:0});
+// follow : LE MAÎTRE (−1 = TAMBOUR, 0 = platine A, 1 = platine B) ; run : état du maître au dernier tour ; arm : platine
+// esclave qui attend le départ du maître ; clkT : dernier envoi d'horloge quand le maître est une platine.
+const DJ={d:[djNew(),djNew()],xf:.5,curve:1,cut:1,ham:0,kbT:5,range:.08,follow:-1,inp:null,stream:null,ch:0,f0:1000,dir:1,timer:null,cal:null,lastBpm:0,clk:null,dirLock:0,run:0,clkT:0};
 const SYN={link:0,midi:0};                               // qui commande le tempo : Ableton Link, horloge MIDI externe, ou TAMBOUR
 const synOwner=()=>SYN.link?'link':SYN.midi?'midi':'';
 function synSet(nom,on){if(nom!=='link'&&nom!=='midi')return;const v=on?1:0;if(SYN[nom]===v)return;SYN[nom]=v;emit({type:'sync'});}
 const djBeat=D=>D.bpm>0?60/D.bpm:.5;                    // durée d'un temps, en secondes du morceau
 const djNow=D=>D.n?clamp(D.pos/D.sr+(ctx?ctx.currentTime-D.t:0)*D.sp*(D.t?1:0),0,D.dur):0;   // position estimée maintenant (s)
 const djMult=D=>D.syncM||1;                             // interprétation en cours : 1, 2 (double temps) ou ½ (demi-temps)
-const djMatch=D=>TB_SYNC.tempoMatch(S.bpm,D.bpm,DJ.range);   // interprétation qui demande le moins de changement de vitesse
+// ---- [MAÎTRE / ESCLAVE] ----
+// Un seul maître à la fois : TAMBOUR (DJ.follow = −1) ou une platine (0 = A, 1 = B). Le maître donne le TEMPO (les esclaves
+// prennent son tempo, à l'interprétation près) et commande le DÉPART et l'ARRÊT :
+//   · une platine esclave (SYNC) ne joue JAMAIS tant que le maître ne tourne pas : elle s'arme et part à son départ ;
+//   · quand le maître s'arrête, les esclaves s'arrêtent (leur position est gardée) ;
+//   · une fois la lecture lancée, chaque platine garde son ▶ / ⏸, mais chaque départ est CALÉ (phase posée sur le maître).
+// Une platine en source TAMBOUR est le maître par nature (elle ne porte aucun son, elle n'affiche que sa forme d'onde).
+const djIsMaster=k=>DJ.follow===k;
+const djSlave=k=>{const D=DJ.d[k];return !!(D&&D.sync)&&!djIsMaster(k)&&D.src!==3;};
+function djMasterRun(){if(DJ.follow<0)return playing?1:0;const M=DJ.d[DJ.follow];if(!M||!M.n)return 0;
+ return M.src===1?(Math.abs(M.tc||0)>.2?1:0):(M.play?1:0);}
+// tempo du maître : celui de TAMBOUR, ou le tempo réellement entendu de la platine maître (à l'arrêt, on garde le tempo de
+// TAMBOUR : un esclave ne doit pas voir sa vitesse sauter quand le maître est en pause)
+const djMasterTempo=()=>{if(DJ.follow<0)return S.bpm;const M=DJ.d[DJ.follow],t=M?djTempo(M):0;return t>0?t:S.bpm;};
+// phase du maître en temps (0..1) à l'instant présent : elle sert à POSER l'esclave en phase au lieu de le laisser rattraper
+function djMasterPhase(){if(!djMasterRun()||!ctx)return null;
+ if(DJ.follow<0){const g0=master.next-master.tick*base16();return (ctx.currentTime-g0)/(4*base16());}
+ const M=DJ.d[DJ.follow];return M.bpm>0?(djNow(M)-M.b0)/djBeat(M):null;}
+// position du morceau de la platine k dont le temps tombe EN PHASE avec le maître, au plus près de « vers » :
+// c'est le départ automatique du SYNC (et le saut des hot cues). Le temps de grille calculé est ramené DANS le morceau en
+// avançant ou reculant d'un temps entier : on ne perd jamais la phase au bord du morceau (au pire un temps d'écart, inaudible).
+function djAlign(k,vers){const D=DJ.d[k];if(!(D.bpm>0)||!D.n)return clamp(vers,0,D.dur);
+ const ph=djMasterPhase();if(ph==null)return clamp(vers,0,D.dur);
+ const bt=djBeat(D),f=((ph/djMult(D))%1+1)%1;let n=Math.round((vers-D.b0)/bt-f),t=D.b0+(n+f)*bt;
+ if(t<0){n+=Math.ceil(-t/bt);t=D.b0+(n+f)*bt;}else if(t>D.dur){n-=Math.ceil((t-D.dur)/bt);t=D.b0+(n+f)*bt;}
+ return clamp(t,0,D.dur);}
+const djMatch=D=>TB_SYNC.tempoMatch(djMasterTempo(),D.bpm,DJ.range);   // interprétation qui demande le moins de changement de vitesse
 const djTempo=D=>D.bpm?D.bpm*Math.abs(D.src===1?D.ss*(D.corr||1):D.sp)*djMult(D):0;   // tempo réellement entendu (BPM)
 const djAimant=(k,t)=>{const D=DJ.d[k];return D.bpm>0?TB_SYNC.aimant(t,D.bpm,D.b0,D.bar,D.quant):t;};
 const djDebut=D=>TB_SYNC.debut(D.bpm,D.b0,D.bar);       // temps du début de mesure de la grille
@@ -1020,11 +1048,17 @@ function djPll(D){if(!D.sync||!(D.bpm>0)||!D.n||D.bendS)return 0;
  if(D.loop){const lb=(D.loop.b-D.loop.a)/djBeat(D);if(!(Math.abs(lb-Math.round(lb))<.01))return 0;}return 1;}
 function djGridSend(k){const D=DJ.d[k];if(D.node)D.node.port.postMessage({y:'grid',bpm:D.bpm,b0:D.b0,mult:djMult(D)});}
 function djSyncSend(k){const D=DJ.d[k];if(D.node)D.node.port.postMessage({y:'sync',on:djPll(D)});}
-// horloge du transport pour les platines (PLL de phase dans le fil audio) : temps de grille = (currentTime − t0) × bpm/60
+// horloge de la PLL de phase des platines (fil audio, tb-deck) : temps de grille = (currentTime − t0) × bpm/60.
+// Maître TAMBOUR : l'horloge du transport. Maître = platine : SA grille (tempo réellement entendu, origine sur son premier
+// temps fort) — sans quoi un esclave de A n'aurait aucune horloge dès que TAMBOUR est à l'arrêt.
 // (DJ.clk garde la dernière horloge POSTÉE : diagnostic lisible par l'interface et les essais)
-function postClkDj(){if(!ctx)return;const run=playing?1:0,t0=run?master.next-master.tick*base16():ctx.currentTime;
- DJ.clk={bpm:S.bpm,t0,run,at:ctx.currentTime};
- for(let k=0;k<2;k++){const D=DJ.d[k];if(D.node)D.node.port.postMessage({y:'clk',run,bpm:S.bpm,t0});}}
+function postClkDj(){if(!ctx)return;let run,bpm,t0;
+ if(DJ.follow<0||!DJ.d[DJ.follow].n){run=playing?1:0;bpm=S.bpm;t0=run?master.next-master.tick*base16():ctx.currentTime;}
+ else{const M=DJ.d[DJ.follow],bt=djBeat(M),tm=djTempo(M);
+  if(djMasterRun()&&bt>0&&tm>0){run=1;bpm=tm;t0=ctx.currentTime-(djNow(M)-M.b0)/bt*(60/tm);}
+  else{run=0;bpm=tm>0?tm:S.bpm;t0=ctx.currentTime;}}
+ DJ.clk={bpm,t0,run,at:ctx.currentTime};
+ for(let k=0;k<2;k++){const D=DJ.d[k];if(D.node)D.node.port.postMessage({y:'clk',run,bpm,t0});}}
 function djNode(k){if(!DJ_ON)return null;const D=DJ.d[k];if(D.node)return D.node;if(!ctx||!LIVE)return null;const c=LIVE.c;
  const nd=new AudioWorkletNode(c,'tb-deck',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit',channelInterpretation:'discrete'});
  const vg=c.createGain(),xg=c.createGain(),th=c.createGain();th.gain.value=0;nd.connect(vg);th.connect(vg);vg.connect(xg);const dry=c.createGain(),fxs=c.createGain();fxs.gain.value=0;xg.connect(dry);dry.connect(LIVE.djb||LIVE.sum);xg.connect(fxs);if(LIVE.djfxIn)fxs.connect(LIVE.djfxIn);D.thru=th;D.dry=dry;D.fxs=fxs;
@@ -1047,7 +1081,7 @@ async function djLoad(k,ab,name,opt){if(!DJ_ON)return null;await init();const D=
  const L=new Float32Array(buf.getChannelData(0)),R=buf.numberOfChannels>1?new Float32Array(buf.getChannelData(1)):null;
  djNode(k);if(D.node)D.node.port.postMessage({y:'load',L,R,sr:buf.sampleRate},R?[L.buffer,R.buffer]:[L.buffer]);
  Object.assign(D,{name:name||'',sr:buf.sampleRate,n:buf.length,dur:buf.duration,bpm:A.bpm,b0:A.b0,b0a:A.b0,bpa:A.bpm,bara:A.bar||0,confa:A.conf||0,
-  bar:A.bar||0,barConf:A.barConf||0,conf:A.conf||0,alt:A.alt||null,wf:A.wf,pos:0,t:0,play:0,cue:A.b0,cues:Array(8).fill(null),loop:null,roll:null,ss:0,corr:1,rate:djRate(k),syncM:1,dq:null});
+  bar:A.bar||0,barConf:A.barConf||0,conf:A.conf||0,alt:A.alt||null,wf:A.wf,pos:0,t:0,play:0,cue:A.b0,cueP:0,cues:Array(8).fill(null),loop:null,roll:null,ss:0,corr:1,rate:djRate(k),syncM:1,dq:null,arm:0});
  djGridSend(k);djSyncSend(k);
  djSend(k,{play:0,rate:djRate(k)});
  if(opt.loop){D.loop={i:-1,a:0,b:buf.duration};D.node.port.postMessage({y:'loop',a:0,b:buf.length});}
@@ -1077,33 +1111,76 @@ async function djAnalyse(buf,sauteur){const sr=buf.sampleRate,L=buf.getChannelDa
 // ---- crossfader et volumes ----
 // courbe 0 = DOUCE (puissance constante) · 1 = SCRATCH (coupure franche dans les 3 derniers % de chaque côté)
 // sources : 0 MORCEAU (lecture interne), 1 VINYLE (timecode), 2 THRU (le son de l'entrée tel quel : un vrai disque), 3 TAMBOUR (le live)
-// HAMSTER : le crossfader est inversé. TAMBOUR sur une platine : son niveau suit le côté de cette platine et son volume.
+// HAMSTER : le crossfader est inversé.
+// [TAMBOUR] une platine en source TAMBOUR ne porte AUCUN son : le live de TAMBOUR sort par son propre chemin (mixage master),
+// son niveau ne dépend ni du crossfader ni du volume de la platine ; la platine n'affiche que sa forme d'onde. Ses deux gains
+// (vg = volume, xg = crossfader) sont donc fermés pour cette source : rien n'est réacheminé, rien n'est atténué.
 const djW=()=>.03+.97*(1-DJ.cut)*(1-DJ.cut);   // largeur de la coupure : 0,03 (SCRATCH, cut 1) à 1 (cut proche de 0)
 function djXf(){const x=clamp(DJ.ham?1-DJ.xf:DJ.xf),g=DJ.curve?[clamp((1-x)/djW()),clamp(x/djW())]:[Math.cos(x*Math.PI/2),Math.sin(x*Math.PI/2)],tc=DJ.curve?.0015:.01;
- let tm=1;DJ.d.forEach((D,k)=>{if(D.src===3)tm=g[k]*D.vl*D.vl;if(D.xg)sp(D.xg.gain,D.src===3?0:g[k],tc);if(D.vg)sp(D.vg.gain,D.vl*D.vl,.01);if(D.thru)sp(D.thru.gain,D.src===2?1:0,.01);});
- DJ.d.forEach(D=>{if(D.dry){sp(D.dry.gain,D.fx?0:1,.01);sp(D.fxs.gain,D.fx?1:0,.01);}});
- if(LIVE&&LIVE.tam){sp(LIVE.tam.gain,tm,tc);const tf=DJ.d.some(D=>D.src===3&&D.fx)?1:0;if(LIVE.tfx){sp(LIVE.tfx.gain,tf,.01);sp(LIVE.tdry.gain,1-tf,.01);}}}
-// bouton FX d'une platine : sa source (morceau, vinyle, THRU ou TAMBOUR) passe par les effets STRAWBERRY / VANILLA
-function djFx(k,on){const D=DJ.d[k];D.fx=on==null?(D.fx?0:1):(on?1:0);if(!D.node)djNode(k);djXf();emit({type:'dj',k});}
+ DJ.d.forEach((D,k)=>{if(D.xg)sp(D.xg.gain,D.src===3?0:g[k],tc);if(D.vg)sp(D.vg.gain,D.vl*D.vl,.01);if(D.thru)sp(D.thru.gain,D.src===2?1:0,.01);});
+ DJ.d.forEach(D=>{if(D.dry){sp(D.dry.gain,D.fx?0:1,.01);sp(D.fxs.gain,D.fx?1:0,.01);}});}
+// bouton FX d'une platine : le son de la platine (morceau, vinyle, THRU) passe par les effets STRAWBERRY / VANILLA.
+// Une platine en source TAMBOUR n'a pas de son à traiter : le FX ne fait rien (le routage du live ne doit pas changer).
+function djFx(k,on){const D=DJ.d[k];if(D.src===3)return;D.fx=on==null?(D.fx?0:1):(on?1:0);if(!D.node)djNode(k);djXf();emit({type:'dj',k});}
 // ---- transport de chaque platine ----
 // q = 1 : le point d'arrivée est aimanté sur la grille (quantisation) ; q = 0 : au doigt, exactement (glissé sur la forme d'onde)
 function djSeek(k,sec,q){const D=DJ.d[k];if(!D.n)return;sec=clamp(sec,0,D.dur);if(q)sec=djAimant(k,sec);D.pos=sec*D.sr;D.t=ctx?ctx.currentTime:0;if(D.node)D.node.port.postMessage({y:'seek',p:sec*D.sr});}
-function djPlay(k,on){const D=DJ.d[k];if(!D.n)return;D.play=on==null?(D.play?0:1):(on?1:0);djSend(k,{play:D.play,rate:djRate(k)});djSyncSend(k);emit({type:'dj',k});}
-// CUE : à l'arrêt, pose le point de cue ici (aimanté sur la grille) ; en lecture (ou au vinyle), revient au point de cue
-function djCue(k){const D=DJ.d[k];if(!D.n)return;
- // vinyle : le disque ne se déplace pas par logiciel, CUE pose le point à la position de l'aiguille
- if(D.src===1){D.cue=djAimant(k,djNow(D));}
- else if(D.src===0&&!D.play){D.cue=djAimant(k,djNow(D));}else{djSeek(k,D.cue);if(D.src===0)djPlay(k,0);}emit({type:'dj',k});}
-function djSrc(k,s){const D=DJ.d[k];s=clamp(s|0,0,3);if(s===3)DJ.d.forEach((E,j)=>{if(j!==k&&E.src===3)E.src=0;});D.src=s;if(D.src)D.play=0;if(s===3&&D.pm<3)D.pm=3;if(!D.node)djNode(k);
+// départ CALÉ d'un esclave : la tête se pose en phase (djAlign) ET la platine part à sa vitesse tout de suite — sans la
+// montée en régime de 120 ms, le premier temps tomberait en retard d'un dixième de temps et le calage serait faux.
+function djStartSync(k){const D=DJ.d[k];if(!D.n)return;
+ djSeek(k,djAlign(k,D.pos/D.sr),0);D.play=1;D.arm=0;
+ djSend(k,{play:1,rate:djRate(k),jump:1});djSyncSend(k);emit({type:'dj',k});}
+// ▶ DÉPART / PAUSE. Esclave d'un maître à l'arrêt : la platine s'ARMÉ (elle ne joue pas) et partira au départ du maître.
+// Esclave d'un maître qui tourne : le départ est CALÉ sur le temps du maître (position posée en phase), sans rien à rattraper.
+function djPlay(k,on){const D=DJ.d[k];if(!D.n||D.src>=2)return;
+ if(on==null&&D.arm){D.arm=0;emit({type:'dj',k});return;}   // ▶ sur une platine ARMÉE : on annule l'attente du maître
+ on=on==null?(D.play?0:1):(on?1:0);
+ if(on){
+  if(djSlave(k)&&!djMasterRun()){D.arm=1;D.play=0;djSend(k,{play:0});emit({type:'dj',k});return;}
+  if(djSlave(k)){djStartSync(k);return;}               // départ sync : posé en phase, à pleine vitesse
+  D.arm=0;
+ }else D.arm=0;
+ D.play=on;djSend(k,{play:D.play,rate:djRate(k)});djSyncSend(k);emit({type:'dj',k});}
+// CUE (POINT) : RAMÈNE le morceau au point sélectionné et met en pause — c'est un retour, pas une pose.
+// Le point se pose par un APPUI LONG (djCueSet) ; HOT CUE, lui, démarre la lecture.
+// Au vinyle, le disque ne se déplace pas par logiciel : CUE pose le point à la position de l'aiguille.
+function djCue(k){const D=DJ.d[k];if(!D.n||D.src>=2)return;
+ if(D.src===1){D.cue=djAimant(k,djNow(D));D.cueP=1;emit({type:'dj',k});return;}
+ djSeek(k,djSlave(k)?djAlign(k,D.cue):D.cue,0);
+ if(D.src===0)djPlay(k,0);emit({type:'dj',k});}
+// pose du point de cue à la position courante (aimantée sur la grille) : APPUI LONG sur CUE, ou action djsetpoint
+function djCueSet(k){const D=DJ.d[k];if(!D.n||D.src>=2)return;D.cue=djAimant(k,djNow(D));D.cueP=1;emit({type:'dj',k});}
+// RETOUR AU DÉBUT : la tête repart du premier échantillon (posée en phase si la platine est esclave) ; la lecture continue
+// si elle tournait — c'est le geste qui relance un morceau sans perdre la synchro.
+function djHome(k){const D=DJ.d[k];if(!D.n||D.src>=2)return;djSeek(k,djSlave(k)&&djMasterRun()?djAlign(k,0):0,0);emit({type:'dj',k});}
+function djSrc(k,s){const D=DJ.d[k];s=clamp(s|0,0,3);const was=D.src;if(s===3)DJ.d.forEach((E,j)=>{if(j!==k&&E.src===3)E.src=0;});D.src=s;D.arm=0;if(D.src)D.play=0;
+ // [TAMBOUR] une platine qui affiche le live n'est jamais un maître de platine (c'est le TAMBOUR lui-même : il commande le
+ // départ et l'arrêt par son transport) et elle ne peut pas être esclave. C'est le seul aiguillage modifié — rien du son de
+ // TAMBOUR ne passe par elle (voir djXf).
+ if(s===3){if(D.sync)djSync(k,0);if(djIsMaster(k))djFollow(-1);if(D.pm<3)D.pm=3;}
+ else if(was===3&&djIsMaster(k))djFollow(-1);      // on quitte le live : le maître repasse à TAMBOUR
+ if(!D.node)djNode(k);
  if(D.sync&&D.bpm){const M=djMatch(D);D.syncM=M.mult;if(s===1)D.corr=M.ratio;else D.corr=1;}else D.corr=1;
  djSend(k,{src:D.src===1?1:0,play:D.play,rate:djRate(k),corr:D.corr});djGridSend(k);djSyncSend(k);djXf();emit({type:'dj',k});djAuto();}
 function djHam(on){DJ.ham=on==null?(DJ.ham?0:1):(on?1:0);djXf();emit({type:'dj'});}
 function djPitch(k,p){const D=DJ.d[k];D.pitch=clamp(p,-DJ.range,DJ.range);djSend(k,{rate:djRate(k)});}
-function djSync(k,on){const D=DJ.d[k];D.sync=on==null?(D.sync?0:1):(on?1:0);if(D.sync&&DJ.follow===k)DJ.follow=-1;
+// SYNC = SUIVRE LE MAÎTRE (une platine ne suit pas TAMBOUR en particulier : elle suit le maître, quel qu'il soit).
+// Une platine qui était le maître redevient un simple esclave : le maître repasse à TAMBOUR (une seule autorité).
+function djSync(k,on){const D=DJ.d[k];
+ on=on==null?(D.sync?0:1):(on?1:0);
+ if(on&&D.src>=2)on=0;              // TAMBOUR ou THRU : pas de morceau à caler, la platine ne peut pas être esclave
+ if(on&&djIsMaster(k))djFollow(-1);
+ D.sync=on;D.arm=0;
  if(D.sync&&D.bpm){const M=djMatch(D);D.syncM=M.mult;if(D.src===1)D.corr=M.ratio;}
  if(!D.sync){D.corr=1;D.syncM=1;djSend(k,{corr:1});}
  djSend(k,{rate:djRate(k)});djGridSend(k);djSyncSend(k);emit({type:'dj',k});}
-function djFollow(k){DJ.follow=k===DJ.follow||k==null||k<0?-1:k;if(DJ.follow>=0&&DJ.d[DJ.follow].sync)djSync(DJ.follow,0);emit({type:'dj',k:DJ.follow});}
+// MAÎTRE (ancien « TAMBOUR SUIT ») : −1 = TAMBOUR, 0 = platine A, 1 = platine B. Le maître donne le tempo et commande le
+// départ et l'arrêt des esclaves. Un maître ne peut pas être son propre esclave : sa platine est dégagée du SYNC.
+// Une platine en source TAMBOUR n'est pas un maître : elle ne fait que MONTRER le live, le maître reste TAMBOUR.
+function djFollow(k){k=(k==null||k<0)?-1:clamp(k|0,0,1);if(k>=0&&DJ.d[k].src===3)k=-1;
+ if(k===DJ.follow)return;
+ DJ.follow=k;if(k>=0&&DJ.d[k].sync)djSync(k,0);
+ emit({type:'dj',k:DJ.follow});}   // DJ.run n'est PAS touché : le prochain tour voit le changement de maître et agit
 // ---- grille et quantisation ----
 // quantisation (DJ_QUANTS) : 0 NON · 1 UN TEMPS · 2 UNE MESURE · 3 DEUX MESURES · 4 QUATRE MESURES
 function djQuant(k,i){const D=DJ.d[k];i=clamp(i|0,0,4);D.quant=DJ_QUANTS[i];emit({type:'dj',k});}
@@ -1134,12 +1211,12 @@ function djPadT(k,i,on){const D=DJ.d[k];if(i<0||i>15)return;
  emit({type:'dj',k});}
 function djPad(k,i,on){const D=DJ.d[k];if(D.pm===6)return;if(D.pm>=3){djPadT(k,i,on);return;}if(!D.n||i<0||i>7)return;const now=djNow(D),bt=djBeat(D);
  if(D.pm===0){if(on===false)return;
-  // hot cue : posé aimanté sur la grille (si QUANT n'est pas NON) ; saut immédiat au doigt.
-  // Avec SYNC, on saute sur le temps de la grille qui EST EN PHASE avec TAMBOUR (comme Serato) : la platine reste calée,
-  // au lieu de laisser la PLL rattraper pendant plusieurs secondes.
-  if(D.cues[i]==null)D.cues[i]=djAimant(k,now);
-  else{let t=D.cues[i];if(D.sync&&D.bpm&&playing&&ctx){const g0=master.next-master.tick*base16(),tb=4*base16(),phT=(ctx.currentTime-g0)/tb,bt=djBeat(D),m=djMult(D);
-    const base=D.b0+(((phT/m)%1+1)%1)*bt;t=base+Math.round((t-base)/bt)*bt;}
+  // HOT CUE : un pad VIDE pose le point ici (aimanté sur la grille) et démarre la lecture depuis ce point ; un pad PLEIN
+  // saute à son point et DÉMARRE le son (geste du hot cue : il joue, il ne met pas en pause).
+  // En SYNC, le saut se pose sur le temps du maître qui EST EN PHASE (comme Serato) : la platine part calée au lieu de
+  // laisser la PLL rattraper pendant plusieurs secondes. Maître à l'arrêt : la platine s'arme (voir djPlay).
+  if(D.cues[i]==null){D.cues[i]=djAimant(k,now);if(!D.play){djSeek(k,D.cues[i],0);if(D.src===0)djPlay(k,1);}}
+  else{const t=djSlave(k)?djAlign(k,D.cues[i]):D.cues[i];
    djSeek(k,t);if(D.src===0&&!D.play)djPlay(k,1);if(D.src===0)djSyncSend(k);emit({type:'dj',k});}}
  else if(D.pm===1){if(on===false)return;
   if(D.loop&&D.loop.i===i){D.loop=null;D.node.port.postMessage({y:'loop'});}
@@ -1166,10 +1243,11 @@ function djTap(k){const D=DJ.d[k];if(!D.n)return;const t=performance.now()/1000,
  djSend(k,{rate:djRate(k),corr:D.corr});djGridSend(k);djSyncSend(k);emit({type:'dj',k});}
 // flèches ◀ ▶ : retenir ou pousser le disque, comme la main sur le plateau. Tant qu'on appuie, la platine ralentit ou accélère
 // (2 % tout de suite, jusqu'à 8 % en gardant appuyé) ; au relâché, elle reprend sa vitesse. La PLL de phase est suspendue pendant
-// le geste (elle ne doit pas annuler le calage à la main) et reprend ensuite. Avec SYNC, le calage obtenu devient la référence.
+// le geste (elle ne doit pas annuler le calage à la main) ; au relâché, le calage obtenu devient la référence de la grille.
 function djBend(k,s){const D=DJ.d[k];if(!D)return;s=s<0?-1:s>0?1:0;if(s===(D.bendS||0))return;
  if(s){D.bendT=ctx?ctx.currentTime:0;D.bend=s*.02;}
- else{if(D.sync&&D.bpm&&playing&&ctx){const g0=master.next-master.tick*base16(),phT=(ctx.currentTime-g0)/(4*base16()),phD=(djNow(D)-D.b0)/djBeat(D);D.b0+=TB_SYNC.wrap(phD-phT/djMult(D))*djBeat(D);if(D.b0<0)D.b0=((D.b0%djBeat(D))+djBeat(D))%djBeat(D);djGridSend(k);}D.bend=0;}
+ else{if(djSlave(k)&&D.bpm){const ph=djMasterPhase(),bt=djBeat(D);
+   if(ph!=null){D.b0+=TB_SYNC.wrap((djNow(D)-D.b0)/bt-ph/djMult(D))*bt;if(D.b0<0)D.b0=((D.b0%bt)+bt)%bt;djGridSend(k);}}D.bend=0;}
  D.bendS=s;if(D.node){D.rate=djRate(k);djSend(k,{rate:D.rate});if(D.src===1)djSend(k,{corr:(D.corr||1)*(1+D.bend)});}djSyncSend(k);emit({type:'dj',k});}
 function djNudge(k,s){const D=DJ.d[k];if(!D.n)return;const d=s*.005;if(D.sync&&D.bpm){D.b0+=d;djGridSend(k);}else if(D.node)D.node.port.postMessage({y:'shift',d:d*D.sr});emit({type:'dj',k});}
 // ---- SYNC dans les deux sens (toutes les 25 ms) ----
@@ -1188,6 +1266,14 @@ function djTick(){if(!ctx)return;const now=ctx.currentTime;
      if(bon){DJ.f0=Math.abs(f);if(!DJ.dirLock&&C.st>4)DJ.dir=f<0?-1:1;
        for(let j=0;j<2;j++)djSend(j,{f0:DJ.f0,dir:DJ.dir});djNatSet();emit({type:'dj',cal:1,f0:DJ.f0,dir:DJ.dir});}
      else emit({type:'dj',cal:0,f:f,ecart:ecart});}}
+ // [MAÎTRE / ESCLAVE] le maître commande le DÉPART et l'ARRÊT : un esclave armé part calé dès que le maître lance, et un
+ // esclave qui joue s'arrête avec lui (sa position est gardée : ▶ le relance calé). Le maître est TAMBOUR (son transport) ou
+ // une platine (sa lecture), voir djMasterRun.
+ {const run=djMasterRun();
+  if(run!==DJ.run){DJ.run=run;
+   for(let k=0;k<2;k++){const D=DJ.d[k];if(!djSlave(k)||!D.n||!D.node)continue;
+    if(run&&D.arm){djStartSync(k);}                                       // départ calé, à pleine vitesse
+    else if(!run&&(D.play||D.arm)){D.arm=0;D.play=0;djSend(k,{play:0});emit({type:'dj',k});}}}}
  const g0=master.next-master.tick*base16(),tb=4*base16(),phT=(now-g0)/tb;
  for(let k=0;k<2;k++){const D=DJ.d[k];if(!D.node||!D.n)continue;
   // vitesse « à la main » (sans la correction du SYNC), lissée ~0,3 s ; stable = pas de scratch en cours
@@ -1212,12 +1298,48 @@ function djTick(){if(!ctx)return;const now=ctx.currentTime;
    if(playing){const lb=D.loop?(D.loop.b-D.loop.a)/djBeat(D):1,entier=Math.abs(lb-Math.round(lb))<.01;
     if(entier){const d=TB_SYNC.wrap(phT-djMult(D)*((djNow(D)-D.b0)/djBeat(D)));
      if(Math.abs(d)>.004)djShiftTransport(clamp(d*tb*.25,-.0015,.0015));}}}}
+ // [MAÎTRE / ESCLAVE] maître = platine : c'est SA grille qui sert d'horloge aux esclaves (le fil audio extrapole entre deux
+ // envois, 10 par seconde suffisent ; postClk() envoie déjà l'horloge à chaque changement de tempo ou de transport).
+ if(DJ.follow>=0&&now-(DJ.clkT||0)>.1){DJ.clkT=now;postClkDj();}
+ // [TAMBOUR] forme d'onde du live : lecture de l'analyseur déjà posé sur la sortie master (aucun réacheminement)
+ djLiveTick();
 }
-// écart avec TAMBOUR, pour aider à caler la platine à l'oreille : tempo réel (interprétation comprise) et phase (temps, + = la platine avance)
-function djInfo(k){const D=DJ.d[k];if(!D.n)return null;const now=ctx?ctx.currentTime:0,g0=master.next-master.tick*base16(),tb=4*base16(),bt=djBeat(D);
- const tempo=djTempo(D),dPh=playing&&D.bpm?(D.sync&&D.dq!=null&&!D.bendS?D.dq:TB_SYNC.wrap((djNow(D)-D.b0)/bt-(now-g0)/tb)):null;
+// écart avec le maître, pour aider à caler la platine à l'oreille : tempo réel (interprétation comprise) et phase (temps, + = la platine avance)
+function djInfo(k){const D=DJ.d[k];if(!D.n)return null;const bt=djBeat(D);
+ const tempo=djTempo(D),phM=djMasterPhase();
+ const dPh=D.bpm?(D.sync&&D.dq!=null&&!D.bendS?D.dq:(phM==null?null:TB_SYNC.wrap((djNow(D)-D.b0)/bt-phM/djMult(D)))):null;
  return{bpm:D.bpm,tempo,pos:djNow(D),dur:D.dur,speed:D.src===1?(D.ss||0)*(D.corr||1):D.sp,ss:D.ss,corr:D.corr,pitch:D.pitch,
-  dBpm:tempo-S.bpm,dPh,mult:djMult(D),quant:D.quant,conf:D.conf,bar:D.bar,barConf:D.barConf,alt:D.alt,debut:djDebut(D),pll:djPll(D)};}
+  dBpm:tempo-djMasterTempo(),dPh,mult:djMult(D),quant:D.quant,conf:D.conf,bar:D.bar,barConf:D.barConf,alt:D.alt,debut:djDebut(D),pll:djPll(D),cue:D.cue,arm:D.arm||0};}
+// ---- [TAMBOUR] forme d'onde du live, SANS TOUCHER AU ROUTAGE ----
+// Le son de TAMBOUR ne passe pas par les platines : il sort par son propre chemin (mixage master). Pour l'afficher, on ne
+// fait que LIRE l'analyseur déjà posé sur cette sortie (G.an = master.vu, un passe-plat traversé par le signal) : aucun
+// nœud n'est ajouté au chemin du son, aucun gain n'est touché, le son sort exactement comme avant.
+// Un anneau de colonnes (DJ_BPS par seconde, 32 s) reçoit graves / médiums / aigus comme les formes d'onde des morceaux ;
+// l'interface le fait défiler sous la tête de lecture, calé sur la grille du séquenceur.
+const DJL={n:DJ_BPS*32,lo:null,mi:null,hi:null,a:null,buf:null,z1:0,z2:0,pk:.05,k:-1e9,t:0,
+ bl:new Float32Array(64),bm:new Float32Array(64),bh:new Float32Array(64),bn:new Float32Array(64)};
+function djLiveBuf(){if(DJL.lo)return DJL;const n=DJL.n,m=()=>new Uint8Array(n);DJL.lo=m();DJL.mi=m();DJL.hi=m();DJL.a=m();if(!DJL.buf)DJL.buf=new Float32Array(2048);return DJL;}
+// ce que l'interface lit pour dessiner la platine TAMBOUR (k = dernière colonne écrite, t = instant de capture).
+// La lecture pousse la capture au besoin (toutes les 25 ms au plus) : le graphe vit même si aucun moteur de platine
+// n'est encore créé (écran DJ ouvert, son lancé après coup).
+function djLive(){const L=djLiveBuf();if(ctx&&G&&G.an&&(!L.t||ctx.currentTime-L.t>.024))djLiveTick();
+ return{n:L.n,lo:L.lo,mi:L.mi,hi:L.hi,a:L.a,k:L.k,t:L.t,bps:DJ_BPS};}
+function djLiveTick(){if(!ctx||!G||!G.an)return;const an=G.an,L=djLiveBuf();
+ // l'analyseur ne renvoie que sa dernière fenêtre : on l'élargit à 2048 échantillons (43 ms) pour couvrir les 25 ms du tour
+ if(an.fftSize<2048)try{an.fftSize=2048;}catch(e){}
+ if(L.buf.length!==an.fftSize)L.buf=new Float32Array(an.fftSize);
+ const x=L.buf;an.getFloatTimeDomainData(x);
+ const n=x.length,sr=SR||48000,t1=ctx.currentTime,t0=t1-n/sr,c0=Math.floor(t0*DJ_BPS),c1=Math.floor(t1*DJ_BPS);
+ let nc=c1-c0;if(!(nc>0))return;if(nc>64)nc=64;
+ const a1=1-Math.exp(-2*Math.PI*200/sr),a2=1-Math.exp(-2*Math.PI*2500/sr);
+ const bl=L.bl,bm=L.bm,bh=L.bh,bn=L.bn;bl.fill(0,0,nc);bm.fill(0,0,nc);bh.fill(0,0,nc);bn.fill(0,0,nc);let pk=0;
+ for(let i=0;i<n;i++){const v=x[i];L.z1+=a1*(v-L.z1);L.z2+=a2*(v-L.z2);const md=L.z2-L.z1,hi=v-L.z2;
+  const j=Math.floor((t0+i/sr)*DJ_BPS)-c0;if(j>=0&&j<nc){bl[j]+=L.z1*L.z1;bm[j]+=md*md;bh[j]+=hi*hi;bn[j]++;}
+  const av=v<0?-v:v;if(av>pk)pk=av;}
+ L.pk=Math.max(pk,L.pk*.9995);const g=255/Math.max(1e-4,L.pk);
+ for(let j=0;j<nc;j++){const ix=((c0+j)%L.n+L.n)%L.n,r=Math.sqrt(1/Math.max(1,bn[j]))*g,u=(s)=>Math.min(255,Math.round(Math.sqrt(s)*r));
+  L.lo[ix]=u(bl[j]);L.mi[ix]=u(bm[j]);L.hi[ix]=u(bh[j]);L.a[ix]=u(bl[j]+bm[j]+bh[j]);}
+ L.k=c1;L.t=t1;}
 // ---- entrée audio (platine USB, carte son) et calibrage du timecode ----
 async function djDevices(){try{const L=await navigator.mediaDevices.enumerateDevices();return L.filter(d=>d.kind==='audioinput').map(d=>({id:d.deviceId,label:d.label||'Entrée audio'}));}catch(e){return[];}}
 // [VINYLE] iOS : la page tourne en session « playback » (son gardé en mode silencieux), qui interdit l'enregistrement.
@@ -1492,6 +1614,9 @@ return{get S(){return S},get ctx(){return ctx},get playing(){return playing},NAM
   // [GRILLE] quantisation, marqueur de début, temps fort, interprétation ½/×2 : la grille de chaque platine, éditable
   QUANTS:DJ_QUANTS,QN:DJ_QN,quant:k=>DJ.d[k].quant,setQuant:djQuant,grid:djGrid,startMarker:djStart,bar:djSetBar,gridReset:djGridReset,tempoX:djTempoX,
   seekQ:(k,t)=>djSeek(k,t,1),mult:k=>djMult(DJ.d[k]),get tmps(){return DJ.d.map(djTempo)},get owner(){return synOwner()},
+  // [MAÎTRE / ESCLAVE] le maître (−1 TAMBOUR, 0 A, 1 B) commande tempo, départ et arrêt ; chaque platine suit ou ne suit pas
+  master:djFollow,get masterAt(){return DJ.follow},slave:djSlave,masterRun:djMasterRun,masterTempo:djMasterTempo,
+  armed:k=>!!DJ.d[k].arm,align:djAlign,home:djHome,cueSet:djCueSet,live:djLive,
   get xf(){return DJ.xf},setXf:x=>{DJ.xf=clamp(x);djXf();},get curve(){return DJ.curve},setCurve:c=>{DJ.curve=c?1:0;DJ.cut=c?(DJ.cut||1):0;djXf();},get cut(){return DJ.cut},setCut:k=>{DJ.cut=Math.max(0,Math.min(1,+k||0));DJ.curve=DJ.cut>0?1:0;djXf();},get range(){return DJ.range},setRange:r=>{DJ.range=r;},
   get followed(){return DJ.follow},input:djInput,autoInput:djAuto,inputNode:djInputNode,devices:djDevices,get inputOn(){return !!DJ.inp||!!DJ.natOn},get inputNative(){return !!DJ.natOn},get instant(){return DJ.inst==null?1:DJ.inst},setInstant:djInstant,setUsbOut:djUsbOut,sessionType:()=>djSessType(!!(DJ.natOn||DJ.stream)),useNative:djNative,ext:djExt,extErr:djExtErr,get inputLabel(){return DJ.label||""},get inputOpening(){return !!DJ.opening},get inputCh(){return DJ.ch},
   calibrate:djCalibrate,get calibrating(){return !!DJ.cal},carrier:djCarrier,get f0(){return DJ.f0},get dir(){return DJ.dir}},

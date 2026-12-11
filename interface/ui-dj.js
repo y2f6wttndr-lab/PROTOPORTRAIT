@@ -85,13 +85,25 @@ const DJUI = (() => {
       L.slice(0, 24).forEach((b) => row.append(pbtn(b.name, async () => { UI.closePop(); const r = await TB.boucles.toDeck(k, b.id); if (r) toast('PLATINE ' + AB[k] + ' · ' + b.name); })));
     }) });
     const srcBox = h('div', { class: 'dj-src' });
-    const play = key(52, 40, 'k_sel', 'k_sel_on', '▶', { icon: true, aria: 'Lecture platine ' + AB[k] }), cue = key(52, 40, 'k_sel', 'k_sel_on', 'CUE', { aria: 'Cue platine ' + AB[k] }),
-      syn = key(60, 40, 'k_sel', 'k_sel_on', 'SYNC', { aria: 'SYNC : la platine ' + AB[k] + ' suit le tempo et les temps de TAMBOUR' }),
+    // [MAÎTRE / ESCLAVE] trois touches de transport, sans ambiguïté :
+    //   ▶  LECTURE / PAUSE — en SYNC le départ est CALÉ sur le maître (et différé s'il ne tourne pas encore)
+    //   CUE  RETOUR AU POINT — ramène le morceau au point sélectionné et met en pause ; APPUI LONG = poser le point ici
+    //   ⟲   RETOUR AU DÉBUT — la tête repart du début (calée si la platine est esclave), la lecture continue
+    const play = key(52, 40, 'k_sel', 'k_sel_on', '▶', { icon: true, aria: 'Lecture / pause platine ' + AB[k] + ' : en SYNC, le départ est calé sur le maître' }),
+      cue = key(52, 40, 'k_sel', 'k_sel_on', 'CUE', { aria: 'Retour au point de cue de la platine ' + AB[k] + ' (appui long : poser le point ici)' }),
+      hom = key(44, 40, 'k_sel', 'k_sel_on', '⟲', { icon: true, aria: 'Retour au début du morceau, platine ' + AB[k] }),
+      syn = key(60, 40, 'k_sel', 'k_sel_on', 'SYNC', { aria: 'SYNC : la platine ' + AB[k] + ' suit le maître (TAMBOUR, ou l’autre platine)' }),
       fxk = key(48, 40, 'k_sel', 'k_sel_on', 'FX', { aria: 'Envoyer la platine ' + AB[k] + ' dans les effets STRAWBERRY / VANILLA' });
-    press(fxk, { tap: () => { TB.dj.fx(k); toast('PLATINE ' + AB[k] + (TB.dj.deck(k).fx ? ' → EFFETS STRAWBERRY / VANILLA' : ' : SANS EFFETS')); } });
-    press(play, { tap: () => CTRL.fire('djplay:' + k), id: 'djplay:' + k }); press(cue, { tap: () => CTRL.fire('djcue:' + k), id: 'djcue:' + k }); press(syn, { tap: () => CTRL.fire('djsync:' + k), id: 'djsync:' + k });
-    // [GRILLE] ×1 / ×2 / ½ de l'interprétation en cours, dans le coin de la touche SYNC (info.mult)
-    const synM = h('i', { class: 'dj-kmult' }, ''); syn.append(synM);
+    press(fxk, { tap: () => {
+      if (D().src === 3) { toast('PLATINE ' + AB[k] + ' = TAMBOUR : SON AUDIO NE PASSE PAS PAR ELLE · FX SANS EFFET'); return; }
+      TB.dj.fx(k); toast('PLATINE ' + AB[k] + (TB.dj.deck(k).fx ? ' → EFFETS STRAWBERRY / VANILLA' : ' : SANS EFFETS')); } });
+    press(play, { tap: () => CTRL.fire('djplay:' + k), id: 'djplay:' + k });
+    press(cue, { tap: () => CTRL.fire('djcue:' + k), long: () => CTRL.fire('djsetpoint:' + k), id: 'djcue:' + k });
+    press(hom, { tap: () => CTRL.fire('djhome:' + k), id: 'djhome:' + k });
+    press(syn, { tap: () => CTRL.fire('djsync:' + k), id: 'djsync:' + k });
+    // [GRILLE] ×1 / ×2 / ½ de l'interprétation en cours (info.mult) ou « M » quand la platine EST le maître, dans le coin de SYNC
+    const synM = h('i', { class: 'dj-kmult' }, '');
+    syn.append(synM);
     const kp = knob('dj:pitch:' + k, 'PITCH'), kv = knob('dj:vol:' + k, 'VOLUME');
     const modeBox = h('div', { class: 'dj-pm' });
     const pads = [], padBox = h('div', { class: 'dj-pads' }); let padConf = -1;
@@ -137,7 +149,7 @@ const DJUI = (() => {
       ab('+.01', 'djbpm:' + k + ':0.01'), ab('+.1', 'djbpm:' + k + ':0.1'), ab('TAP', 'djtap:' + k, 'TAP : le tempo au rythme des appuis'),
       nud('◀', -1, 'Retenir le disque (tenir)'), nud('▶', 1, 'Pousser le disque (tenir)'), bwarn);
     const el = h('div', { class: 'dj-deck kb-scr' }, h('div', { class: 'dj-hd' }, h('span', { class: 'dj-l' }, AB[k]), h('div', { class: 'dj-id' }, nm, sub), bpm, load), ovRow,
-      h('div', { class: 'dj-ctl' }, play, cue, syn, fxk, kp, kv), bpmRow, h('div', { class: 'dj-modes' }, srcBox, modeBox), padBox, layBox, file, h('div', { class: 'rglass' }));
+      h('div', { class: 'dj-ctl' }, play, cue, hom, syn, fxk, kp, kv), bpmRow, h('div', { class: 'dj-modes' }, srcBox, modeBox), padBox, layBox, file, h('div', { class: 'rglass' }));
     let sig = '';
     // [GRILLE] la grille de la vue d'ensemble (barres de mesure + marqueur de début) est dessinée à part et gardée en cache :
     // elle ne se refait que si la grille change (bpm, b0, temps fort, durée), pas à chaque image
@@ -210,12 +222,12 @@ const DJUI = (() => {
     return {
       el,
       sync() {
-        const d = D(), I = TB.dj.info(k);
-        const s = [d.n, d.name, d.src, d.pm, d.sync, TB.bank.slot, TB.bank.pending, TB.bank.list.map((x) => (x ? 1 : 0)).join(''), TB.pfx ? TB.pfx.on.join('') : '', TB.dj.kbTrack, Math.floor(performance.now() / 250) % 2, d.cues.map((c) => (c == null ? 0 : 1)).join(''), d.loop ? d.loop.i + ':' + (d.loop.roll ? 1 : 0) : -1, TB.dj.followed].join('|');
+        const d = D(), I = TB.dj.info(k), isM = TB.dj.followed === k;
+        const s = [d.n, d.name, d.src, d.pm, d.sync, d.arm, d.cue, isM, TB.bank.slot, TB.bank.pending, TB.bank.list.map((x) => (x ? 1 : 0)).join(''), TB.pfx ? TB.pfx.on.join('') : '', TB.dj.kbTrack, Math.floor(performance.now() / 250) % 2, d.cues.map((c) => (c == null ? 0 : 1)).join(''), d.loop ? d.loop.i + ':' + (d.loop.roll ? 1 : 0) : -1, TB.dj.followed].join('|');
         if (s !== sig) {
           sig = s;
           nm.textContent = d.n ? d.name.toUpperCase() : 'PLATINE ' + AB[k] + ' · VIDE';
-          srcBox.textContent = ''; srcBox.append(seg(SRCS, d.src, (v) => { TB.dj.src(k, v); if ((v === 1 || v === 2) && !TB.dj.inputOn) { toast(SRCS[v] + ' : OUVERTURE DE L’ENTRÉE USB…'); TB.dj.autoInput().then((r) => toast(r.ok ? 'ENTRÉE : ' + (r.label || 'PAR DÉFAUT').toUpperCase() + (r.ch === 1 ? ' · MONO : LE TIMECODE DEMANDE LA STÉRÉO' : '') : 'ENTRÉE REFUSÉE (' + r.err + ') · BRANCHEZ LA PLATINE EN USB ET AUTORISEZ LE MICRO')); } if (v === 3) toast('PLATINE ' + AB[k] + ' = TAMBOUR EN DIRECT · LE CROSSFADER RÈGLE SON NIVEAU · PADS = LES 16 PATTERNS'); }));
+          srcBox.textContent = ''; srcBox.append(seg(SRCS, d.src, (v) => { TB.dj.src(k, v); if ((v === 1 || v === 2) && !TB.dj.inputOn) { toast(SRCS[v] + ' : OUVERTURE DE L’ENTRÉE USB…'); TB.dj.autoInput().then((r) => toast(r.ok ? 'ENTRÉE : ' + (r.label || 'PAR DÉFAUT').toUpperCase() + (r.ch === 1 ? ' · MONO : LE TIMECODE DEMANDE LA STÉRÉO' : '') : 'ENTRÉE REFUSÉE (' + r.err + ') · BRANCHEZ LA PLATINE EN USB ET AUTORISEZ LE MICRO')); } if (v === 3) toast('PLATINE ' + AB[k] + ' = TAMBOUR EN DIRECT · LE SON NE PASSE PAS PAR ELLE (AUCUN ROUTAGE CHANGÉ) · LE GRAPHE DU TAMBOUR S’AFFICHE · PADS = LES 16 PATTERNS'); }));
           modeBox.textContent = ''; modeBox.append(seg(PMODES, d.pm, (v) => CTRL.fire('djmode:' + k + ':' + v)));
           if (d.pm === 4) modeBox.append(seg([...Array(8)].map((_, j) => ({ n: 'T' + (j + 1), v: j })), TB.dj.kbTrack, (v) => { TB.dj.setKbTrack(v); sig = ''; }));
           padBox.classList.toggle('p16', d.pm >= 3); padBox.style.display = d.pm === 6 ? 'none' : ''; layBox.style.display = d.pm === 6 ? '' : 'none';
@@ -237,19 +249,22 @@ const DJUI = (() => {
         // [GRILLE] la vue d'ensemble se redessine dès que la grille change (bpm, b0, temps fort, confiance), hors du bloc
         // ci-dessus : un décalage de temps fort doit se voir tout de suite, pas au prochain clignotement
         if (d.wf) { const os = [d.name, d.n, d.bpm, d.b0, d.bar, d.conf].join('|'); if (ovSig !== os) { ovSig = os; drawOv(d); } }
-        syn.setOn(!!d.sync); play.setOn(!!d.play); fxk.setOn(!!d.fx);
-        { const mt = I ? (I.mult === 2 ? '×2' : I.mult === 0.5 ? '½' : '×1') : ''; if (synM.textContent !== mt) synM.textContent = mt; }
+        syn.setOn(!!d.sync && !isM); play.setOn(!!d.play || !!(d.arm && Math.floor(performance.now() / 250) % 2)); fxk.setOn(!!d.fx);
+        syn.style.opacity = d.src >= 2 ? 0.45 : 1;   // TAMBOUR / THRU : rien à caler, la platine ne peut pas suivre
+        cue.setOn(!!d.cueP);   // allumé seulement quand le point a été POSÉ (pas au chargement)
+        { const mt = isM ? 'M' : I ? (I.mult === 2 ? '×2' : I.mult === 0.5 ? '½' : '×1') : ''; if (synM.textContent !== mt) synM.textContent = mt; }
         if (d.pm === 6) { const A = TB.couches.all(), bl = Math.floor(performance.now() / 250) % 2;
           lays.forEach((b, j) => { const L = A[j >> 3][j & 7], q = j & 7, has = q === 0 || TB.couches.has(j >> 3, q), on = has && (L.at ? !!bl : !!L.want);
             if (b._s !== on + '' + has) { b._s = on + '' + has; b.classList.toggle('on', on); b.classList.toggle('has', has); } }); }
-        // [GRILLE] BPM réellement entendu + confiance de l'analyse ; « BPM ? » et nombre grisé quand le tempo est inconnu
-        { const conf = I ? (I.conf || 0) : 0, bpmNow = I ? (I.bpm || 0) : 0, okBpm = bpmNow > 0 && conf >= 0.2;
-          const num = okBpm ? fr(I.tempo > 0 ? I.tempo : bpmNow, 1) : 'BPM ?';
+        // [GRILLE] BPM réellement entendu + confiance de l'analyse ; « BPM ? » et nombre grisé quand le tempo est inconnu.
+        // [TAMBOUR] une platine en direct affiche le tempo du séquenceur, sans confiance à montrer : c'est lui qui joue.
+        { const live3 = d.src === 3, conf = I ? (I.conf || 0) : 0, bpmNow = I ? (I.bpm || 0) : 0, okBpm = live3 || (bpmNow > 0 && conf >= 0.2);
+          const num = live3 ? fr(TB.S.bpm, 1) : okBpm ? fr(I.tempo > 0 ? I.tempo : bpmNow, 1) : 'BPM ?';
           if (bpmN.textContent !== num) bpmN.textContent = num;
           const cl = 'dj-bpm lcd' + (okBpm ? '' : ' unk'); if (bpm.className !== cl) bpm.className = cl;
-          const pct = okBpm ? Math.round(conf * 100) + ' %' + (conf >= 0.7 ? ' ANALYSÉ' : '') : 'TEMPO ?';
+          const pct = live3 ? 'TAMBOUR · LIVE' : okBpm ? Math.round(conf * 100) + ' %' + (conf >= 0.7 ? ' ANALYSÉ' : '') : 'TEMPO ?';
           if (bpmPct.textContent !== pct) bpmPct.textContent = pct;
-          const cd = 'dj-cdot ' + (!okBpm ? 'off' : conf >= 0.7 ? 'ok' : conf >= 0.45 ? 'warn' : 'bad'); if (bpmDot.className !== cd) bpmDot.className = cd;
+          const cd = 'dj-cdot ' + (live3 ? 'ok' : !okBpm ? 'off' : conf >= 0.7 ? 'ok' : conf >= 0.45 ? 'warn' : 'bad'); if (bpmDot.className !== cd) bpmDot.className = cd;
           // ½ / ×2 seulement quand l'analyse a trouvé une alternative (alt) et que la platine a un tempo
           const hasAlt = !!(d.alt && d.n && d.bpm > 0), disp = hasAlt ? '' : 'none';
           if (altH.style.display !== disp) { altH.style.display = disp; altD.style.display = disp; }
@@ -257,12 +272,14 @@ const DJUI = (() => {
           const qi = TB.dj.QUANTS.indexOf(d.quant | 0), qTxt = ['Q–', 'Q1', 'Q4', 'Q8', 'Q16'][qi < 0 ? 0 : qi];
           if (gridQ.textContent !== qTxt) gridQ.textContent = qTxt;
         }
-        const st = d.src === 3 ? 'PATTERN ' + (TB.bank.slot >= 0 ? TB.bank.slot + 1 : '–') + (TB.bank.pending >= 0 ? ' → ' + (TB.bank.pending + 1) : '') + ' · ' + Math.round(TB.S.bpm * 10) / 10 + ' BPM · LANCEMENT ' + TB.dj.LAUNCH[TB.dj.launch] : d.src === 2 ? (TB.dj.inputOn ? 'ENTRÉE BRANCHÉE · VOLUME ET CROSSFADER ACTIFS' : (TB.dj.inputOpening ? 'OUVERTURE DE L’ENTRÉE USB…' : 'ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB')) : d.src === 1 && !TB.dj.inputOn ? (TB.dj.inputOpening ? 'OUVERTURE DE L’ENTRÉE USB…' : 'ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB') : I ? fmtT(I.pos) + ' / ' + fmtT(I.dur) + ' · ' + (d.bpm ? fr(d.bpm, 2) + ' BPM' : 'TEMPO ?') + ' · ' + (d.src ? 'VIT. ' + fr(I.speed * 100, 1) + ' %' : 'PITCH ' + (d.pitch >= 0 ? '+' : '') + fr(d.pitch * 100, 1) + ' %') : 'CHARGER UN MORCEAU';
+        // [MAÎTRE / ESCLAVE] l'état du transport passe avant la position : armé (le maître ne tourne pas encore), ou
+        // maître/esclave, puis la source. En TAMBOUR : le graphe du live, sans un mot sur un routage qui ne change pas.
+        const st = d.arm ? 'ARMÉ · PART AU DÉPART DU MAÎTRE, CALÉ SUR SON TEMPS' : d.src === 3 ? 'MAÎTRE · TAMBOUR EN DIRECT · ' + Math.round(TB.S.bpm * 10) / 10 + ' BPM · PATTERN ' + (TB.bank.slot >= 0 ? TB.bank.slot + 1 : '–') + (TB.bank.pending >= 0 ? ' → ' + (TB.bank.pending + 1) : '') + ' · GRAPHE DU LIVE · SON INCHANGÉ' : isM ? 'MAÎTRE · COMMANDE LE DÉPART, L’ARRÊT ET LE TEMPO DES PLATINES EN SYNC' : d.src === 2 ? (TB.dj.inputOn ? 'ENTRÉE BRANCHÉE · VOLUME ET CROSSFADER ACTIFS' : (TB.dj.inputOpening ? 'OUVERTURE DE L’ENTRÉE USB…' : 'ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB')) : d.src === 1 && !TB.dj.inputOn ? (TB.dj.inputOpening ? 'OUVERTURE DE L’ENTRÉE USB…' : 'ENTRÉE FERMÉE · BRANCHEZ LA PLATINE EN USB') : I ? (d.sync ? 'ESCLAVE DU MAÎTRE · ' : '') + fmtT(I.pos) + ' / ' + fmtT(I.dur) + ' · ' + (d.bpm ? fr(d.bpm, 2) + ' BPM' : 'TEMPO ?') + ' · ' + (d.src ? 'VIT. ' + fr(I.speed * 100, 1) + ' %' : 'PITCH ' + (d.pitch >= 0 ? '+' : '') + fr(d.pitch * 100, 1) + ' %') : 'CHARGER UN MORCEAU';
         if (sub.textContent !== st) sub.textContent = st;
         kp.sync(); kv.sync();
         { const bd = D(); const bt2 = bd.bpm ? bd.bpm.toFixed(2) : '—'; if (bv.textContent !== bt2) bv.textContent = bt2; const wv2 = bd.n && !bd.bpm ? '' : 'none'; if (bwarn.style.display !== wv2) bwarn.style.display = wv2; }
         // position sur le morceau entier + grille (barres de mesure, marqueur de début) dessinée en cache
-        if (ovImg) { ovx.putImageData(ovImg, 0, 0); if (ovGrid) ovx.drawImage(ovGrid, 0, 0); if (I) { const x = I.pos / I.dur * ov.width; ovx.fillStyle = '#fff'; ovx.fillRect(x - 1, 0, 2, ov.height); d.cues.forEach((c, i) => { if (c != null) { ovx.fillStyle = COLS[i]; ovx.fillRect(c / I.dur * ov.width, 0, 2, 7); } }); } }
+        if (ovImg) { ovx.putImageData(ovImg, 0, 0); if (ovGrid) ovx.drawImage(ovGrid, 0, 0); if (I) { const x = I.pos / I.dur * ov.width; ovx.fillStyle = '#fff'; ovx.fillRect(x - 1, 0, 2, ov.height); d.cues.forEach((c, i) => { if (c != null) { ovx.fillStyle = COLS[i]; ovx.fillRect(c / I.dur * ov.width, 0, 2, 7); } }); if (d.cue != null) { ovx.fillStyle = '#46C35A'; ovx.fillRect(d.cue / I.dur * ov.width - 1, 0, 3, ov.height); } } }
       }
     };
   }
@@ -275,7 +292,7 @@ const DJUI = (() => {
     const geo = [null, null];   // position de chaque platine dans la grande forme d'onde (mise à jour à chaque dessin)
     let drag = null, lblFont = '';
     const police = () => lblFont || (lblFont = getComputedStyle(document.body).getPropertyValue('--lbl'));
-    const toT = (e) => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height, k = y < LH + 7 ? 0 : 1, g = geo[k]; return g ? { k, x, t: g.t0 + x / g.pps, pos: g.I.pos, pps: g.pps } : null; };
+    const toT = (e) => { const r = cv.getBoundingClientRect(), x = (e.clientX - r.left) * W / r.width, y = (e.clientY - r.top) * H / r.height, k = y < LH + 7 ? 0 : 1, g = geo[k]; return g && !g.live ? { k, x, t: g.t0 + x / g.pps, pos: g.I.pos, pps: g.pps } : null; };
     // toucher la grande forme d'onde : un APPUI va à cet endroit, aimanté sur la grille (seekQ) ; un GLISSÉ déplace la platine
     // comme un doigt sur le disque (seek brut, sans aimantation : le scratch doit rester libre)
     cv.addEventListener('pointerdown', (e) => { const p = toT(e); if (!p) return; e.preventDefault(); drag = { k: p.k, x0: p.x, pos0: p.pos, pps: p.pps, moved: false }; try { cv.setPointerCapture(e.pointerId); } catch (x) { /* rien */ } });
@@ -286,6 +303,7 @@ const DJUI = (() => {
     function lane(k, y0) {
       const d = TB.dj.deck(k), I = TB.dj.info(k), cy = y0 + LH / 2, bg = 0xFF0E0A07;
       for (let y = y0; y < y0 + LH; y++) px.fill(bg, y * W, y * W + W);
+      if (d.src === 3) return laneLive(k, y0, cy);   // [TAMBOUR] le graphe du live : lecture seule, aucune interaction
       if (!d.wf || !I) return null;
       const wf = d.wf, bps = TB.dj.BPS, pps = W / zoom, t0 = I.pos - W / 2 / pps;
       for (let x = 0; x < W; x++) {
@@ -296,6 +314,49 @@ const DJUI = (() => {
         for (let y = cy - hg; y <= cy + hg; y++) px[y * W + x] = c;
       }
       return { d, I, pps, t0, cy, y0 };
+    }
+    // [TAMBOUR] forme d'onde du LIVE : les mêmes colonnes que les morceaux (graves rouges, médiums verts, aigus bleus),
+    // défilées sous la tête de lecture. Elle vient de l'analyseur de la sortie master (TB.dj.live) : le son de TAMBOUR n'est
+    // ni atténué, ni réacheminé par la platine — on ne fait QUE le regarder. La grille est celle du séquenceur.
+    function laneLive(k, y0, cy) {
+      const L = TB.dj.live ? TB.dj.live() : null, pps = W / zoom, t0 = L ? L.t - W / 2 / pps : 0;
+      if (L && L.k > -1e8) for (let x = 0; x < W; x++) {
+        const c = Math.round((t0 + x / pps) * L.bps); if (c > L.k || c <= L.k - L.n) continue;
+        const ix = ((c % L.n) + L.n) % L.n, l = L.lo[ix], m = L.mi[ix], hh = L.hi[ix], mx = Math.max(l, m, hh, 1), a = L.a[ix] / 255;
+        const past = x < W / 2 ? 0.55 : 1, r = Math.round(l / mx * 255 * past), g = Math.round(m / mx * 210 * past), bl = Math.round(hh / mx * 255 * past);
+        const col = (255 << 24) | (bl << 16) | (g << 8) | r, hg = Math.round(a * (LH / 2 - 4));
+        for (let y = cy - hg; y <= cy + hg; y++) px[y * W + x] = col;
+      }
+      return { d: TB.dj.deck(k), I: null, pps, t0, cy, y0, live: 1 };
+    }
+    // grille du séquenceur sur la forme d'onde du live : temps, débuts de mesure, numéros de mesure
+    function marksLive(L, k) {
+      const { pps, y0 } = L, now = TB.transport && TB.transport.beat ? TB.transport.beat() : null;
+      const bt = TB.S.bpm > 0 ? 60 / TB.S.bpm : 0;
+      if (bt > 0 && now != null) {
+        const sp = W / 2 / pps / bt, n0 = Math.ceil(now - sp) - 1, n1 = Math.floor(now + sp) + 1;
+        for (let n = n0; n <= n1; n++) {
+          const x = W / 2 + (n - now) * bt * pps; if (x < -2 || x > W + 2) continue;
+          const pos = ((n % 4) + 4) % 4;
+          if (pos === 0) { cx.fillStyle = 'rgba(255,255,255,.55)'; cx.fillRect(x, y0, 2, LH); }
+          else if (pos === 2) { cx.fillStyle = 'rgba(255,255,255,.34)'; cx.fillRect(x, y0, 1, 16); cx.fillRect(x, y0 + LH - 16, 1, 16); }
+          else { cx.fillStyle = 'rgba(255,255,255,.2)'; cx.fillRect(x, y0, 1, 8); cx.fillRect(x, y0 + LH - 8, 1, 8); }
+        }
+        if (4 * bt * pps >= 34) {
+          cx.font = '700 10px ' + police(); cx.fillStyle = 'rgba(255,236,200,.78)';
+          const m0 = Math.floor((now - sp) / 4) - 1, m1 = Math.ceil((now + sp) / 4) + 1;
+          for (let m = m0; m <= m1; m++) {
+            const x = W / 2 + (4 * m - now) * bt * pps; if (x < 30 || x > W - 8) continue;
+            cx.strokeStyle = 'rgba(0,0,0,.85)'; cx.lineWidth = 3; cx.strokeText('M' + (m + 1), x + 4, y0 + 25);
+            cx.fillText('M' + (m + 1), x + 4, y0 + 25);
+          }
+        }
+      }
+      // badge LIVE + libellé : on dit clairement que c'est le graphe du TAMBOUR, pas une source audio de la platine
+      cx.fillStyle = 'rgba(232,52,59,.85)'; cx.fillRect(8, y0 + 6, 34, 12);
+      cx.fillStyle = '#fff'; cx.font = '800 9px ' + police(); cx.fillText('LIVE', 13, y0 + 15);
+      cx.fillStyle = CTRL.rgba('.9'); cx.font = '800 13px ' + police();
+      cx.fillText(AB[k] + ' · TAMBOUR EN DIRECT · ' + Math.round(TB.S.bpm * 10) / 10 + ' BPM · LE SON NE PASSE PAS PAR LA PLATINE', 8, y0 + LH - 12);
     }
     function marks(L, k) {
       if (!L) return;
@@ -331,6 +392,10 @@ const DJUI = (() => {
         }
       }
       if (d.loop) { cx.fillStyle = d.loop.roll ? 'rgba(242,140,40,.22)' : 'rgba(51,200,216,.2)'; const a = X(d.loop.a), b = X(d.loop.b); cx.fillRect(a, y0, b - a, LH); cx.fillStyle = d.loop.roll ? '#F28C28' : '#33C8D8'; cx.fillRect(a, y0, 2, LH); cx.fillRect(b - 2, y0, 2, LH); }
+      // [CUE] le POINT DE RETOUR (touche CUE) : un fanion vert sur la forme d'onde — il était mémorisé mais invisible
+      if (d.cue != null) { const x = X(d.cue); if (x >= -20 && x <= W + 20) {
+        cx.fillStyle = '#46C35A'; cx.fillRect(x, y0, 2, LH); cx.fillRect(x - 14, y0, 14, 13);
+        cx.fillStyle = '#0e0a07'; cx.font = '800 11px ' + police(); cx.fillText('C', x - 11, y0 + 11); } }
       d.cues.forEach((c, i) => { if (c == null) return; const x = X(c); if (x < -20 || x > W + 20) return; cx.fillStyle = COLS[i]; cx.fillRect(x, y0, 2, LH); cx.fillRect(x, y0, 16, 14); cx.fillStyle = '#111'; cx.font = '700 11px ' + police(); cx.fillText(String(i + 1), x + 4, y0 + 11); });
       cx.fillStyle = CTRL.rgba('.9'); cx.font = '800 13px ' + police(); cx.fillText(AB[k] + (d.n ? ' · ' + d.name.toUpperCase().slice(0, 48) : ' · CHARGER UN MORCEAU'), 8, y0 + LH - 12);
     }
@@ -338,13 +403,17 @@ const DJUI = (() => {
       el: cv, sig: '',
       draw() {
         // la signature comprend la grille (bpm, b0, temps fort, confiance) : elle se redessine quand la grille change,
-        // et pas à chaque image quand rien ne bouge (la position, elle, suffit quand ça joue)
-        const s = [0, 1].map((k) => { const d = TB.dj.deck(k), I = TB.dj.info(k); return I ? [I.pos.toFixed(3), d.n, d.name, d.cues.join(), d.loop ? d.loop.a + ':' + d.loop.b : '', d.bpm, d.b0, d.bar, d.conf].join('|') : '-'; }).join('|') + zoom;
+        // et pas à chaque image quand rien ne bouge (la position, elle, suffit quand ça joue). Une platine en TAMBOUR suit
+        // la dernière colonne écrite dans l'anneau du live : elle défile donc toute seule, que le morceau joue ou non.
+        const s = [0, 1].map((k) => { const d = TB.dj.deck(k), I = TB.dj.info(k), lv = d.src === 3 && TB.dj.live ? TB.dj.live().k : -1;
+          return [I ? I.pos.toFixed(3) : '-', d.n, d.src, d.name, d.cue, d.cues.join(), d.loop ? d.loop.a + ':' + d.loop.b : '', d.bpm, d.b0, d.bar, d.conf, lv].join('|'); }).join('|') + zoom;
         if (s === this.sig) return; this.sig = s;
         const A = lane(0, 0), B = lane(1, LH + 14);
         geo[0] = A; geo[1] = B;
         for (let y = LH; y < LH + 14; y++) px.fill(0xFF050403, y * W, y * W + W);
-        cx.putImageData(img, 0, 0); marks(A, 0); marks(B, 1);
+        cx.putImageData(img, 0, 0);
+        if (A && A.live) marksLive(A, 0); else marks(A, 0);
+        if (B && B.live) marksLive(B, 1); else marks(B, 1);
         cx.fillStyle = '#fff'; cx.fillRect(W / 2 - 1, 0, 2, H); cx.fillStyle = 'rgba(255,60,40,.9)'; cx.fillRect(W / 2 - 1, 0, 2, 6); cx.fillRect(W / 2 - 1, H - 6, 2, 6);
       }
     };
@@ -432,10 +501,21 @@ const DJUI = (() => {
     const wbox = h('div', { class: 'kb-scr dj-wbox' }, wv.el, fp.el, h('div', { class: 'rglass' }));
     const fxV = key(96, 40, 'k_sel', 'k_sel_on', 'EFFETS', { aria: 'Afficher les effets STRAWBERRY / VANILLA à la place des formes d’onde' });
     press(fxV, { tap: () => { fxView = !fxView; fp.el.style.display = fxView ? '' : 'none'; wv.el.style.display = fxView ? 'none' : ''; fxV.setOn(fxView); } });
-    // centre : TAMBOUR SUIT, écarts, crossfader, entrée
-    // [GRILLE] sous TAMBOUR SUIT : qui commande le tempo (TAMBOUR, LINK ou l'horloge MIDI) ; les platines montrent leur tempo
-    // réel, leur interprétation ×1 / ×2 / ½, leur % de vitesse et leur phase (dPh, du fil audio quand la PLL est active)
-    const folBox = h('div', { class: 'dj-fol' }), folOwner = h('div', { class: 'dj-fowner' }, 'TEMPO : TAMBOUR');
+    // centre : MAÎTRE / SYNC, écarts, crossfader, entrée
+    // [MAÎTRE / ESCLAVE] le bouton SYNC du milieu CHOISIT LE MAÎTRE (TAMBOUR, A ou B) : appui = maître suivant, appui long =
+    // menu clair. Les SYNC des platines, eux, ne font qu'une chose : suivre le maître (ou non). Une seule autorité à la fois.
+    const folBox = h('div', { class: 'dj-fol' }), folOwner = h('div', { class: 'dj-fowner' }, 'MAÎTRE : TAMBOUR');
+    const MN = (v) => (v < 0 ? 'TAMBOUR' : 'PLATINE ' + AB[v]);
+    const syncK = key(96, 34, 'k_sel', 'k_sel_on', 'SYNC', { aria: 'SYNC : choisir le maître — TAMBOUR, platine A ou platine B' });
+    const syncM = h('i', { class: 'dj-kmult' }, 'T'); syncK.append(syncM); folBox.append(syncK);
+    const sayMaster = (v) => toast('MAÎTRE : ' + MN(v) + (v < 0 ? ' · LES PLATINES EN SYNC LE SUIVENT (TEMPO, DÉPART, ARRÊT)' : ' · TAMBOUR ET L’AUTRE PLATINE LE SUIVENT'));
+    press(syncK, { tap: () => { const c = TB.dj.followed, nx = c < 0 ? 0 : c === 0 ? 1 : -1; CTRL.fire('djmaster:' + nx); sayMaster(nx); }, long: () => pop(syncK, (p) => {
+      p.classList.add('wide'); p.append(h('div', { class: 'pop-t' }, 'SYNC · LE MAÎTRE'),
+        h('div', { class: 'pop-v' }, 'Le maître donne le TEMPO et commande le DÉPART et l’ARRÊT. Une platine en SYNC ne joue pas tant qu’il ne tourne pas : elle s’arme, puis part calée sur son temps.'));
+      const r = h('div', { class: 'pop-row' });
+      [-1, 0, 1].forEach((v) => r.append(pbtn(MN(v), () => { UI.closePop(); CTRL.fire('djmaster:' + v); sayMaster(v); }, TB.dj.followed === v ? 'on' : '')));
+      p.append(r);
+    }) });
     const meters = [0, 1].map((k) => h('div', { class: 'dj-m' }, h('b', {}, AB[k]), h('span', { class: 'dj-mt' }, '—'), h('i', { class: 'dj-mb' }, h('u')), h('span', { class: 'dj-mx' }, '')));
     const xfT = h('div', { class: 'dj-xft' }), xfK = h('div', { class: 'dj-xfk' }), xf = h('div', { class: 'dj-xf', role: 'slider', 'aria-label': 'Crossfader' }, xfT, xfK);
     xf._tip = 'CROSSFADER · LEARN puis bougez le Mixfader (ou un fader du SMC) pour l’y brancher';
@@ -480,7 +560,7 @@ const DJUI = (() => {
     } });
     const inK = key(96, 40, 'k_sel', 'k_sel_on', 'ENTRÉE', { aria: 'Entrée audio et timecode' });
     press(inK, { tap: () => inputPop(inK) });
-    const mid = h('div', { class: 'dj-mid kb-scr' }, h('div', { class: 'kb-t' }, 'TAMBOUR SUIT'), folOwner, folBox, ...meters,
+    const mid = h('div', { class: 'dj-mid kb-scr' }, h('div', { class: 'kb-t' }, 'MAÎTRE · SYNC'), folOwner, folBox, ...meters,
       h('div', { class: 'kb-t' }, 'CROSSFADER'), xf, cv, h('div', { class: 'dj-xfk2' }, hamK, mfK),
       h('div', { class: 'dj-lnrow' }, h('span', { class: 'kb-t' }, 'LANCEMENT'), lnBox), fxV, inK, h('div', { class: 'rglass' }));
     const el = h('section', { class: 'scr dj hidden' }, wbox, h('div', { class: 'dj-row' }, A.el, mid, B.el));
@@ -489,19 +569,16 @@ const DJUI = (() => {
       el,
       frame() {
         if (fxView) fp.sync(); else wv.draw(); A.sync(); B.sync();
-        const s = TB.dj.followed + '|' + TB.dj.inputOn + '|' + TB.dj.hamster + '|' + TB.dj.launch + '|' + (TB.sync ? TB.sync.owner : '');
+        const s = TB.dj.followed + '|' + TB.dj.inputOn + '|' + TB.dj.hamster + '|' + TB.dj.launch + '|' + (TB.sync ? TB.sync.owner : '') + '|' + TB.dj.masterRun();
         if (s !== cSig) {
           cSig = s;
-          // [GRILLE] autorité du tempo : LINK ou l'horloge MIDI commande → le moteur ignore TAMBOUR SUIT (le segment reste visible)
-          const ow = (TB.sync && TB.sync.owner) || '';
-          const ot = 'TEMPO : ' + (ow ? ow.toUpperCase() : 'TAMBOUR');
+          // [MAÎTRE / ESCLAVE] qui commande : le maître choisi (TAMBOUR, A, B) et, s'il y a lieu, l'autorité extérieure
+          const ow = (TB.sync && TB.sync.owner) || '', mv = TB.dj.followed;
+          const ot = ow ? 'TEMPO : ' + ow.toUpperCase() : 'MAÎTRE : ' + MN(mv) + (TB.dj.masterRun() ? ' · EN LECTURE' : ' · À L’ARRÊT');
           if (folOwner.textContent !== ot) folOwner.textContent = ot;
           folOwner.classList.toggle('ext', !!ow); folBox.classList.toggle('ext', !!ow);
-          folBox.textContent = ''; folBox.append(seg([{ n: 'NON', v: -1 }, { n: 'A', v: 0 }, { n: 'B', v: 1 }], TB.dj.followed, (v) => {
-            const own = (TB.sync && TB.sync.owner) || '';
-            if (own) { toast((own === 'link' ? 'LINK' : 'MIDI') + ' COMMANDE LE TEMPO · TAMBOUR SUIT IGNORÉ'); return; }
-            TB.dj.follow(v); if (v >= 0) toast('TAMBOUR SUIT LA PLATINE ' + AB[v] + ' : TEMPO ET TEMPS (LANCEZ ▶ POUR CALER LES TEMPS)');
-          }));
+          { const t = mv < 0 ? 'T' : AB[mv]; if (syncM.textContent !== t) syncM.textContent = t; }
+          syncK.setOn(mv >= 0);
           inK.setOn(TB.dj.inputOn); hamK.setOn(!!TB.dj.hamster);
           lnBox.textContent = ''; const ln = h('select', { class: 'dj-sel', 'aria-label': 'Lancement des patterns' }, ...TB.dj.LAUNCH.map((n, j) => h('option', { value: j }, n))); ln.value = TB.dj.launch; ln.addEventListener('change', () => { TB.dj.setLaunch(+ln.value); toast('LANCEMENT DES PATTERNS : ' + TB.dj.LAUNCH[+ln.value]); }); lnBox.append(ln);
         }
@@ -517,8 +594,9 @@ const DJUI = (() => {
           let t = '—', x = '';
           if (I) {
             const mult = I.mult === 2 ? '×2' : I.mult === 0.5 ? '½' : '×1';
-            t = (ds.sync ? 'SYNC ' : '') + (I.tempo > 0 ? fr(I.tempo, 1) + ' BPM' : '—') + ' ' + mult;
-            x = 'VIT. ' + fr((I.speed || 0) * 100, 1) + ' %' + (I.dPh != null ? ' · PH ' + (I.dPh >= 0 ? '+' : '') + fr(I.dPh, 2) + ' T' : '');
+            // [MAÎTRE / ESCLAVE] « MAÎTRE », « SUIT » ou rien (platine libre), puis le tempo réellement entendu
+            t = (TB.dj.followed === k ? 'MAÎTRE ' : ds.arm ? 'ARMÉ ' : ds.sync ? 'SUIT ' : '') + (I.tempo > 0 ? fr(I.tempo, 1) + ' BPM' : '—') + ' ' + mult;
+            x = 'VIT. ' + fr((I.speed || 0) * 100, 1) + ' %' + (I.dPh != null ? ' · PH ' + (I.dPh >= 0 ? '+' : '') + fr(I.dPh, 2) + ' T' : '') + (ds.arm ? ' · ATTENTE MAÎTRE' : '');
           }
           if (m.children[1].textContent !== t) m.children[1].textContent = t;
           if (m.children[3].textContent !== x) m.children[3].textContent = x;
