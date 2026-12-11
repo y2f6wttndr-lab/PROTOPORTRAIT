@@ -15,7 +15,7 @@ const ST = {
   tab: 'pistes', sel: 5, smc: 'ecran', page: 0, fxMode: false,
   userMute: [0, 0, 0, 0, 0, 0, 0, 0], solo: [0, 0, 0, 0, 0, 0, 0, 0], arm: [0, 0, 0, 0, 0, 0, 0, 0],
   rec: 0, recHold: 0, shift: 0, layer: 'mix', fxView: 'bars', fxEng: 0, barBas: true, stepLast: -1, pfxPage: 0, pfxHold: false, ctrls: {}, ledMode: 'notes', ledHold: 150, stepRow: 0, metro: { mode: 0, vol: 0.6, pref: 1 },
-  mpage: 'mix', mixBank: 0, learnMode: false, tips: false, p4mode: 'auto',   // [ROTATION] AUTO = suit l'iPad (portrait debout, paysage tourné)
+  mpage: 'mix', mixBank: 0, learnMode: false, tips: false, p4mode: 'auto', padMirror: false,   // [ROTATION] AUTO = suit l'iPad (portrait debout, paysage tourné) · [PAD K16-N3] padMirror = gestes du miroir (coupés : le pad est un contrôleur)
   kbZone: 1, kbPin: 0, auTool: 0, auView: [0, 0, 0, 0, 0, 0, 0, 0], auLane: [null, null, null, null, null, null, null, null],
   styles: [], chars: [], smcNames: {}, light: false, autoSmc: true, smcProfile: true, smcSwap: false, clockIn: 0, clockOut: false,
   pos: [-1, -1, -1, -1, -1, -1, -1, -1], flash: [0, 0, 0, 0, 0, 0, 0, 0], regSection: 'role',
@@ -397,7 +397,7 @@ const CTRL = (() => {
     try {
       const o = { sel: ST.sel, smc: ST.smc, smcNames: ST.smcNames, styles: ST.styles, chars: ST.chars, light: ST.light, autoSmc: ST.autoSmc, smcProfile: ST.smcProfile, smcSwap: ST.smcSwap,
         clockIn: ST.clockIn, clockOut: ST.clockOut, userMute: ST.userMute, kbZone: ST.kbZone, kbPin: ST.kbPin, auView: ST.auView, ctrls: ST.ctrls, ledMode: ST.ledMode, ledHold: ST.ledHold, pfxPage: ST.pfxPage, metro: ST.metro,
-        mpage: ST.mpage, mixBank: ST.mixBank, tips: ST.tips, barBas: ST.barBas, hideT: ST.hideT, projet: ST.projet, ecran: ST.ecran, grille: ST.grille, onde: ST.onde, fxView: ST.fxView, fxEng: ST.fxEng, netIn: ST.netIn, netOut: ST.netOut, persoId: ST.persoId, knobXY: ST.knobXY, xyA: ST.xyA, xyHold: ST.xyHold, p4mode: ST.p4mode, p4b: ST.p4b, ecranStyle: ST.ecranStyle, ech: ST.ech, kbOct: ST.kbOct, jeu: ST.jeu, netMode: ST.netMode, quatreAuto: ST.quatreAuto,
+        mpage: ST.mpage, mixBank: ST.mixBank, tips: ST.tips, barBas: ST.barBas, hideT: ST.hideT, projet: ST.projet, ecran: ST.ecran, grille: ST.grille, onde: ST.onde, fxView: ST.fxView, fxEng: ST.fxEng, netIn: ST.netIn, netOut: ST.netOut, persoId: ST.persoId, knobXY: ST.knobXY, xyA: ST.xyA, xyHold: ST.xyHold, p4mode: ST.p4mode, p4b: ST.p4b, ecranStyle: ST.ecranStyle, ech: ST.ech, kbOct: ST.kbOct, jeu: ST.jeu, netMode: ST.netMode, quatreAuto: ST.quatreAuto, padMirror: ST.padMirror,
         entrees: ST.entrees, veille: ST.veille, facade: ST.facade,   // options SANS MIDI, veille de l'iPad, couleur de façade
         fre: ST.fre,                                                  // FREDONNE : entrée micro choisie, rôle, gain, sons appris
         p4selAlt: ST.p4selAlt,
@@ -408,7 +408,7 @@ const CTRL = (() => {
   function loadUI() {
     try {
       const s = localStorage.getItem(KEY); if (!s) return false; const o = JSON.parse(s);
-      for (const k of ['sel', 'smc', 'smcNames', 'styles', 'chars', 'light', 'autoSmc', 'smcProfile', 'smcSwap', 'clockIn', 'clockOut', 'userMute', 'kbZone', 'kbPin', 'auView', 'ctrls', 'ledMode', 'ledHold', 'pfxPage', 'metro', 'mpage', 'mixBank', 'tips', 'barBas', 'hideT', 'projet', 'ecran', 'grille', 'onde', 'fxView', 'fxEng', 'netIn', 'netOut', 'persoId', 'knobXY', 'xyA', 'xyHold', 'p4mode', 'p4b', 'p4selAlt', 'ecranStyle', 'ech', 'kbOct', 'jeu', 'netMode', 'quatreAuto', 'entrees', 'veille', 'facade', 'fre']) if (o[k] != null) ST[k] = o[k];
+      for (const k of ['sel', 'smc', 'smcNames', 'styles', 'chars', 'light', 'autoSmc', 'smcProfile', 'smcSwap', 'clockIn', 'clockOut', 'userMute', 'kbZone', 'kbPin', 'auView', 'ctrls', 'ledMode', 'ledHold', 'pfxPage', 'metro', 'mpage', 'mixBank', 'tips', 'barBas', 'hideT', 'projet', 'ecran', 'grille', 'onde', 'fxView', 'fxEng', 'netIn', 'netOut', 'persoId', 'knobXY', 'xyA', 'xyHold', 'p4mode', 'p4b', 'p4selAlt', 'ecranStyle', 'ech', 'kbOct', 'jeu', 'netMode', 'quatreAuto', 'entrees', 'veille', 'facade', 'fre', 'padMirror']) if (o[k] != null) ST[k] = o[k];
       // [ROTATION] une seule fois : les copies installées avant la rotation automatique gardaient p4mode 'oui'
       // (portrait forcé, y compris à plat). On repasse ce réglage en AUTO pour que l'iPad puisse pivoter ;
       // ensuite le choix de l'utilisateur (AUTO / TOUJOURS / JAMAIS) reste tel quel.

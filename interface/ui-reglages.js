@@ -263,7 +263,7 @@ const REG = (() => {
           const c = MIDI.cfg(D.key), led = h('i', { class: 'led' });
           leds.push(() => led.classList.toggle('on', MIDI.active(D.key)));
           const redraw = () => { CTRL.saveSoon(); MIDI.bind(); pr = -1; };
-          const what = D.virtuel ? 'SANS MIDI · ' + D.port : D.smc ? 'SMC-MIXER · ' + (D.role === 'principal' ? 'SUIT LES PAGES DE L’ÉCRAN' : 'SECOND · SA PAGE : ' + PAGES.name(D.page)) + (D.outs ? '' : ' · AUCUNE SORTIE POUR LES VOYANTS') : 'CLAVIER / CONTRÔLEUR';
+          const what = D.virtuel ? (D.kind === 'keypad' ? 'KEYPAD USB · LU PAR WEBHID (PAS LE CLAVIER)' : 'SANS MIDI · ' + D.port) : D.smc ? 'SMC-MIXER · ' + (D.role === 'principal' ? 'SUIT LES PAGES DE L’ÉCRAN' : 'SECOND · SA PAGE : ' + PAGES.name(D.page)) + (D.outs ? '' : ' · AUCUNE SORTIE POUR LES VOYANTS') : 'CLAVIER / CONTRÔLEUR';
           const rows = [h('div', { class: 'port' }, led, h('span', { class: 'pn' }, D.name), seg(['ARRÊT', 'ACTIF'], c.on ? 1 : 0, (v) => { c.on = v; redraw(); }), h('span', { class: 'rk2' }, what))];
           // [ENTRÉES VIRTUELLES, SURFACES] nom choisi, export et import des affectations de cet appareil
           const nMaps = MIDI.maps.filter((m) => m.port === D.key).length;
@@ -300,7 +300,8 @@ const REG = (() => {
         line('MIDI RÉSEAU', net, h('span', { class: 'rnote' }, 'les autres iPad s’y connectent (Réglages audio-MIDI sur Mac, ou leur app MIDI) ; il apparaît alors dans MIDI')),
         // [ENTRÉES VIRTUELLES] appareils sans MIDI rendus apprenables (entrees.js)
         ...(typeof ENTREES !== 'undefined' ? [
-          line('CLAVIER USB', seg(['NON', 'OUI'], ENTREES.options.clavier ? 1 : 0, (v) => ENTREES.regler('clavier', v)), h('span', { class: 'rnote' }, 'les touches du pavé numérique (petit clavier USB à touches) deviennent un appareil à apprendre : notes 36 et plus')),
+          line('CLAVIER USB', seg(['NON', 'OUI'], ENTREES.options.clavier ? 1 : 0, (v) => ENTREES.regler('clavier', v)), h('span', { class: 'rnote' }, 'les touches du vrai clavier (pavé numérique, F13–F24) deviennent un appareil à apprendre : notes 36 et plus. LE PAD K16-N3, LUI, EST UN CONTRÔLEUR À PART : RÉGLAGES › MANETTES › PAD K16-N3 (WEBHID), SANS CONFLIT AVEC LE CLAVIER')),
+          line('PAD K16-N3', btn('CONNECTER / TESTER', () => { open('manettes'); }), h('span', { class: 'rnote' }, 'CONTRÔLEUR USB À PART (WEBHID, CHROME / EDGE / BRAVE SUR PC) : 16 TOUCHES, 3 ENCODEURS · ON LE CONNECTE ET ON VÉRIFIE CHAQUE TOUCHE DANS RÉGLAGES › MANETTES · IL APPARAÎT ICI, DANS APPAREILS, DÈS QU’IL EST CONNECTÉ')),
           line('MANETTES', seg(['NON', 'OUI'], ENTREES.options.manettes ? 1 : 0, (v) => ENTREES.regler('manettes', v)), h('span', { class: 'rnote' }, 'boutons = notes, sticks = CC 20 à 23, gâchettes = CC 28 et 29 ; appairez la manette dans les réglages Bluetooth de l’iPad, puis appuyez sur un bouton')),
           line('MOUVEMENT', seg(['NON', 'OUI'], ENTREES.options.mouvement ? 1 : 0, (v) => ENTREES.regler('mouvement', v)), h('span', { class: 'rnote' }, 'gyroscope et accéléromètre des manettes qui le donnent (manette Pro) : CC 24 à 31, 30 fois par seconde'))] : []),
         h('div', { class: 'rl col' }, h('span', { class: 'rk' }, 'APPAREILS'), ins),

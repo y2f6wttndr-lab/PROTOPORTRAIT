@@ -141,6 +141,7 @@ const MANETTES = (() => {
       ios: { manettes: R.natif, erreur: R.natifErreur || null, entrees: R.entrees.slice(-20), axesVus: R.axesVus, mouvement: R.mouvement, lecturesMouvement: R.nbMouvement },
       page: { apiGamepad: !!navigator.getGamepads, manettes: Object.values(R.pads) },
       clavier: R.touches,
+      padK16: typeof KEYPAD !== 'undefined' ? { connecte: KEYPAD.connected, touches: KEYPAD.touches, leds: KEYPAD.leds, etat: KEYPAD.status, vues: KEYPAD.seen, journal: KEYPAD.journal } : null,
       midi: { appareils: appareilsMidi(), derniers: typeof MIDI !== 'undefined' && MIDI.mon ? MIDI.mon.slice(-20) : [] },
       evenements: R.evenements
     }, null, 1);
@@ -173,6 +174,8 @@ const MANETTES = (() => {
     };
     const effacer = () => { R.entrees = []; R.axesVus = []; avant = {}; R.touches = []; R.evenements = []; R.pads = {}; R.mouvement = null; R.nbMouvement = 0; tRap.textContent = ''; };
     return [
+      // [PAD K16-N3] contrôleur WebHID à part entière : on le voit, on le teste et on l'apprend ici, avant les manettes
+      ...(typeof KEYPAD !== 'undefined' ? KEYPAD.panel(K) : []),
       h('p', { class: 'rpara' }, 'ÉTAPE 0 DU MODULE MANETTES ET CLAVIERS : ON REGARDE CE QUE L’APPAREIL VOIT, RIEN N’EST AFFECTÉ. À LA FIN, COPIEZ LE RAPPORT ET COLLEZ-LE DANS LA CONVERSATION.'),
       K.line('MANETTES iOS', K.btn('LISTER', () => { lister(); }),
         seg(['SUIVRE', 'ARRÊTER'], R.suivi ? 0 : 1, (x) => { suivre(x === 0).then((ok) => { if (!ok) toast(R.natifErreur || 'ÉCHEC'); }); }),
@@ -183,7 +186,7 @@ const MANETTES = (() => {
       K.line('MANETTES PAGE', h('span', { class: 'rnote' }, 'CE QUE VOIT LA PAGE (API GAMEPAD) : APPUYEZ SUR UN BOUTON DE LA MANETTE POUR LA RÉVEILLER')),
       tPad,
       K.line('CLAVIER', seg(['ÉCOUTER', 'ARRÊTER'], ecoute ? 0 : 1, (x) => { ecoute = x === 0; vu = performance.now(); }),
-        h('span', { class: 'rnote' }, 'BRANCHEZ LE CLAVIER EN USB-C, APPUYEZ UNE FOIS SUR CHAQUE TOUCHE, PUIS TOURNEZ CHAQUE BOUTON ROTATIF DANS LES DEUX SENS. PENDANT L’ÉCOUTE, LES TOUCHES NE COMMANDENT PLUS L’APP.')),
+        h('span', { class: 'rnote' }, 'CLAVIER PHYSIQUE SEULEMENT (PAVÉ NUMÉRIQUE, F13–F24) : LE PAD K16-N3 N’EST PAS UN CLAVIER, IL SE CONNECTE DANS LE BLOC « PAD K16-N3 » CI-DESSUS. BRANCHEZ LE CLAVIER EN USB-C, APPUYEZ UNE FOIS SUR CHAQUE TOUCHE, PUIS TOURNEZ CHAQUE BOUTON ROTATIF DANS LES DEUX SENS.')),
       tKey,
       K.line('MIDI', h('span', { class: 'rnote' }, 'SI LE CLAVIER EST UN APPAREIL MIDI, IL APPARAÎT ICI (ACTIVEZ D’ABORD LE MIDI DANS RÉGLAGES › MIDI)')),
       tMidi,

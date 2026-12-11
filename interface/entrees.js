@@ -33,6 +33,10 @@ const ENTREES = (() => {
     const t = e.target; if (t && (/INPUT|TEXTAREA|SELECT/.test(t.tagName) || t.isContentEditable)) return;
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const n = NOTE_CLAVIER(e.code); if (n < 0) return;
+    // [PAD K16-N3] le pad est lu par WebHID et a son propre appareil : s'il envoie AUSSI une touche clavier
+    // (ancien profil), on ignore ce doublon pendant 150 ms — le vrai clavier reste seul maître de « CLAVIER USB ».
+    // Seulement à l'APPUI : un relâchement clavier doit toujours passer, sinon la note resterait tenue.
+    if (e.type === 'keydown' && window.KEYPAD && window.KEYPAD.touches && performance.now() - (window.KEYPAD.lastAt || 0) < 150) return;
     e.preventDefault();
     if (e.type === 'keydown') { if (e.repeat || tenues.has(n)) return; tenues.add(n); MIDI.inject([0x90, n, 100], CLAVIER); vus.clavier = performance.now(); }
     else if (tenues.delete(n)) MIDI.inject([0x80, n, 0], CLAVIER);

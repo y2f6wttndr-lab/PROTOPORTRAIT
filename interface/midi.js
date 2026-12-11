@@ -130,6 +130,8 @@ const MIDI = (() => {
     log(nomDe(d), ch, st, d1, d2);
     if (!ev || !c.on) return;
     ev.pk = pk; ev.ch = ch; ev.smc = isSmc; ev.tg = c.target;
+    // [ENCODEUR RELATIF] l'appareil virtuel dit lui-même que son CC est relatif (PAD K16-N3) : le LEARN n'a pas à le deviner
+    if (x && x.rel) ev.rel = x.rel;
     const smcOn = isSmc && ST.smcProfile, page = smcOn ? pageOf(d) : null; ev.page = page;
     M.act[pk] = performance.now();
     if (TB.ctx && TB.ctx.state !== 'running') TB.ctx.resume().catch(() => {});
@@ -152,6 +154,22 @@ const MIDI = (() => {
     const d = dev(x), c = cfg(d.key);
     if (!d.virtuel) { d.virtuel = true; if (c.jouer == null) c.jouer = x.jouer ? 1 : 0; CTRL.emit('midi'); }
     onMsg(data, x);
+  }
+  // [CONTRÔLEUR SANS MIDI] déclarer l'appareil AVANT son premier geste (PAD K16-N3, manettes…) :
+  // il apparaît tout de suite dans RÉGLAGES › MIDI, avec son nom et sa ligne d'affectations (LEARN).
+  function virtual(x) {
+    if (!x || !x.key) return '';
+    const d = dev(x), c = cfg(d.key);
+    if (!d.virtuel) { d.virtuel = true; if (c.jouer == null) c.jouer = x.jouer ? 1 : 0; }
+    if (x.kind) d.kind = x.kind;
+    CTRL.emit('midi');
+    return d.key;
+  }
+  // débrancher un contrôleur virtuel : ses affectations restent (elles reviendront avec lui)
+  function removeVirtual(key) {
+    const d = devs.get(key);
+    if (!d || !d.virtuel) return false;
+    devs.delete(key); CTRL.emit('midi'); return true;
   }
 
   function perform(ev) {
@@ -310,6 +328,8 @@ const MIDI = (() => {
     M.learn = null;
     // molettes du SMC (CC 16–23) : toujours relatives
     if (ev.smc && ev.type === 'cc' && ev.num >= 16 && ev.num <= 23) { m.mode = 'rel1'; m.pickup = false; }
+    // encodeur qui se déclare relatif (PAD K16-N3) : mode posé tout de suite, pas de devinette après 700 ms
+    else if (ev.rel) { m.mode = ev.rel === 2 ? 'rel2' : 'rel1'; m.pickup = false; }
     else if (ev.type === 'cc') { M.tail = { map: m, vals: [ev.raw], until: performance.now() + 700 }; setTimeout(() => finishLearn(m), 720); }
     CTRL.emit('learn', target); CTRL.saveSoon();
     return true;
@@ -371,15 +391,16 @@ const MIDI = (() => {
   function dev(x) {
     const k = kOf(x); let d = devs.get(k);
     if (!d) {
-      d = { key: k, name: x.label || clean(x.name || k), ins: [], outs: [], smc: false, press: new Map(), leds: new Map(), own: new Map(), ledT: 0, meterT: 0,
+      d = { key: k, name: x.label || clean(x.name || k), kind: x.kind || '', ins: [], outs: [], smc: false, press: new Map(), leds: new Map(), own: new Map(), ledT: 0, meterT: 0,
         fpos: A8().fill(null), fT: A8().fill(-1e9), fsT: A8().fill(-1e9), fsV: A8().fill(-1), fsent: A8().fill(false) };
       devs.set(k, d);
     }
     if (x.label && !/^MIDI(IN|OUT)/i.test(x.name || '')) d.name = x.label;
+    if (x.kind) d.kind = x.kind;
     return d;
   }
   const nomDe = (d) => { const n = String(cfg(d.key).nom || '').trim(); return n || d.name; };
-  function devList() { return [...devs.values()].map((d) => { const smc = isSmcDev(d.key); return { key: d.key, name: nomDe(d), port: d.name, virtuel: !!d.virtuel, smc, role: smc ? roleOf(d.key) : null, page: smc ? pageOf(d.key) : null, ins: d.ins.length, outs: d.outs.length }; }); }
+  function devList() { return [...devs.values()].map((d) => { const smc = isSmcDev(d.key); return { key: d.key, name: nomDe(d), port: d.name, virtuel: !!d.virtuel, kind: d.kind || '', smc, role: smc ? roleOf(d.key) : null, page: smc ? pageOf(d.key) : null, ins: d.ins.length, outs: d.outs.length }; }); }
 
   // ---------- SMC-Mixer (protocole Mackie Control, mode DAW du boîtier) ----------
   // Table vérifiée sur deux relevés faits avec le boîtier (MIDI learn « M-Wave SMC-Mixer Broadcast Mapping » et
@@ -585,7 +606,7 @@ const MIDI = (() => {
   return {
     get status() { return M.status; }, get ok() { return M.ok; }, get ins() { return M.ins; }, get outs() { return M.outs; }, get maps() { return M.maps; },
     get learning() { return M.learn; }, get mon() { return M.mon; }, get monRev() { return M.monRev; }, get clock() { return M.clock; }, get smcSeen() { return M.smcSeen; },
-    enable, bind, route, retarget, panic, envoyer, inject, learnStart, learnCancel, forget, mapsFor, sigText, uncatch, ghost, keyOf, syncLeds, ledsOff, active,
+    enable, bind, route, retarget, panic, envoyer, inject, virtual, removeVirtual, learnStart, learnCancel, forget, mapsFor, sigText, uncatch, ghost, keyOf, syncLeds, ledsOff, active,
     cfg, isSmcDev, roleOf, pageOf, testMeter, unknownFaders, navLearnStart, navLearnSkip, get navLearn() { return M.navLearn; }, NAVNAMES, NAVLBL, NAVDEF, get devices() { return devList(); },
     zoneLearnStart() { M.zoneLearn = true; },
     exportMaps, importMaps, resetMaps() { M.maps = defaults(); CTRL.emit('learn'); CTRL.saveSoon(); },
