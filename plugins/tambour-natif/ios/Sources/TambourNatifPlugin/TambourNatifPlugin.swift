@@ -10,6 +10,7 @@ import Foundation
 import UIKit
 import CoreMIDI
 import AVFoundation
+import AudioToolbox
 import Capacitor
 import GameController
 import LinkKit
@@ -42,6 +43,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "entreeExterne", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "entreeChoisie", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "entreeEtat", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "micStart", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "micStop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "veille", returnType: CAPPluginReturnPromise)
     ]
 
@@ -63,6 +66,11 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     private var micNom: String?
     private var micType: String?
     private var micTimer: DispatchSourceTimer?
+    // [FREDONNE] enregistrement natif de la prise : WebKit ignore le dongle Lightning/Bluetooth (bug 211192),
+    // AVAudioRecorder enregistre le port verrouillé ; la page décode le WAV et l'analyse comme avant.
+    private var enregistreur: AVAudioRecorder?
+    private var enregistreurFichier: URL?
+    private var enregistreurNiveau: DispatchSourceTimer?
     private var tcLastStart = Date.distantPast
     private var wantedBuffer: Double = 0   // [TAMPON] secondes, demandé par la page (RÉGLAGES › AUDIO › LATENCE) ; 0 = laisser iOS
     private let tcDec = TCDecoder()
@@ -231,6 +239,10 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         return av.currentRoute.inputs.contains { $0.uid == port.uid }
     }
 
+    private func estExterne(_ type: AVAudioSession.Port) -> Bool {
+        type == .usbAudio || type == .bluetoothHFP || type == .bluetoothLE || type == .headsetMic || type == .lineIn
+    }
+
     private func portMicro(_ av: AVAudioSession) -> AVAudioSessionPortDescription? {
         let dispo = av.availableInputs ?? []
         if let nom = micNom {
@@ -239,13 +251,13 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             if let type = micType, let p = dispo.first(where: { $0.portType.rawValue == type }) { return p }
             // le libellé WebKit peut différer du portName iOS : s'il n'y a QU'UN appareil externe, c'est forcément lui.
             let bas = nom.lowercased(), interne = bas.contains("ipad") || bas.contains("iphone") || bas.contains("built-in") || bas.contains("intégr") || bas.contains("internal")
-            let externes = dispo.filter { $0.portType == .usbAudio || $0.portType == .bluetoothHFP || $0.portType == .headsetMic || $0.portType == .lineIn }
+            let externes = dispo.filter { $0.portType == .usbAudio || $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE || $0.portType == .headsetMic || $0.portType == .lineIn }
             if !interne && externes.count == 1 { return externes[0] }
             return nil   // choix précis : ne pas prendre un autre appareil à sa place
         }
         // AUTO : le dongle Lightning/Bluetooth (souvent USB, casque ou HFP) plutôt que le micro interne.
         return dispo.first(where: { $0.portType == .usbAudio })
-            ?? dispo.first(where: { $0.portType == .bluetoothHFP || $0.portType == .headsetMic || $0.portType == .lineIn })
+            ?? dispo.first(where: { $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE || $0.portType == .headsetMic || $0.portType == .lineIn })
     }
 
     private func micRouteOk() -> Bool {
@@ -257,8 +269,106 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             return av.currentRoute.inputs.contains { $0.uid == p.uid }
         }
         return av.currentRoute.inputs.contains {
-            $0.portType == .usbAudio || $0.portType == .bluetoothHFP || $0.portType == .headsetMic || $0.portType == .lineIn
+            $0.portType == .usbAudio || $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE || $0.portType == .headsetMic || $0.portType == .lineIn
         }
+    }
+
+    // ============ [FREDONNE] ENREGISTREMENT NATIF DE LA PRISE ============
+    // WebKit peut annoncer le bon micro et capturer celui de l'iPad (bug 211192, toujours ouvert sur iPadOS 18) :
+    // la prise est donc enregistrée par AVAudioRecorder sur le port verrouillé, puis renvoyée en WAV à la page.
+    @objc func micStart(_ call: CAPPluginCall) {
+        let nom = (call.getString("nom") ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let auto = call.getBool("auto") ?? false
+        let sec = max(0.5, min(60, call.getDouble("sec") ?? 10))
+        DispatchQueue.main.async {
+            self.micActif = true
+            self.micNom = (!auto && !nom.isEmpty) ? nom : nil
+            self.micType = nil
+            self.micExterne = true
+            self.armerMicro()
+            let session = AVAudioSession.sharedInstance()
+            let courantExterne = session.currentRoute.inputs.contains { self.estExterne($0.portType) }
+            guard self.micRouteOk() || courantExterne else {
+                let dispo = (session.availableInputs ?? []).map { $0.portName + " (" + $0.portType.rawValue + ")" }.joined(separator: " · ")
+                call.reject("MICRO EXTERNE NON TROUVÉ PAR iOS" + (dispo.isEmpty ? "" : " · DISPO : " + dispo)); return
+            }
+            self.enregistreur?.stop()
+            self.enregistreur = nil
+            self.arreterNiveauMicro()
+            self.enregistreurFichier = nil
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("fredonne-\(UUID().uuidString).wav")
+            guard let r = self.nouvelEnregistreur(url) else {
+                call.reject("ENREGISTREMENT NATIF IMPOSSIBLE"); return
+            }
+            self.enregistreur = r
+            self.enregistreurFichier = url
+            self.demarrerNiveauMicro()
+            // la prise s'arrête seule à la fin ; la page lit le fichier un peu après (micStop)
+            DispatchQueue.main.asyncAfter(deadline: .now() + sec) { [weak self] in
+                guard let self = self, self.enregistreur === r else { return }
+                r.stop()
+                self.enregistreur = nil
+                self.arreterNiveauMicro()
+                self.notifyListeners("micFini", data: ["ok": true])
+            }
+            call.resolve(["ok": true, "sr": 24000, "sec": sec])
+        }
+    }
+
+    private func nouvelEnregistreur(_ url: URL) -> AVAudioRecorder? {
+        // 24 kHz mono 16 bits : suffisant pour la voix et les percussions, deux fois plus léger à renvoyer en base64.
+        for sr in [24000.0, 44100.0] {
+            let reglages: [String: Any] = [
+                AVFormatIDKey: Int(kAudioFormatLinearPCM),
+                AVSampleRateKey: sr,
+                AVNumberOfChannelsKey: 1,
+                AVLinearPCMBitDepthKey: 16,
+                AVLinearPCMIsFloatKey: false,
+                AVLinearPCMIsBigEndianKey: false,
+                AVLinearPCMIsNonInterleaved: false
+            ]
+            if let r = try? AVAudioRecorder(url: url, settings: reglages) {
+                r.isMeteringEnabled = true
+                if r.prepareToRecord(), r.record() { return r }
+            }
+        }
+        return nil
+    }
+
+    @objc func micStop(_ call: CAPPluginCall) {
+        let garder = call.getBool("garder") ?? true
+        DispatchQueue.main.async {
+            self.enregistreur?.stop()
+            self.enregistreur = nil
+            self.arreterNiveauMicro()
+            guard let url = self.enregistreurFichier else {
+                call.resolve(["ok": false, "data": ""]); return
+            }
+            self.enregistreurFichier = nil
+            let data = garder ? ((try? Data(contentsOf: url))?.base64EncodedString() ?? "") : ""
+            try? FileManager.default.removeItem(at: url)
+            call.resolve(["ok": garder ? !data.isEmpty : true, "data": data])
+        }
+    }
+
+    private func demarrerNiveauMicro() {
+        enregistreurNiveau?.cancel()
+        let t = DispatchSource.makeTimerSource(queue: DispatchQueue.main)
+        t.schedule(deadline: .now() + .milliseconds(80), repeating: .milliseconds(100))
+        t.setEventHandler { [weak self] in
+            guard let self = self, let r = self.enregistreur else { return }
+            r.updateMeters()
+            let n = pow(10.0, Double(r.averagePower(forChannel: 0)) / 20.0)
+            let c = pow(10.0, Double(r.peakPower(forChannel: 0)) / 20.0)
+            self.notifyListeners("micNiveau", data: ["niveau": n, "crete": c])
+        }
+        t.resume()
+        enregistreurNiveau = t
+    }
+
+    private func arreterNiveauMicro() {
+        enregistreurNiveau?.cancel()
+        enregistreurNiveau = nil
     }
 
     // écran gardé allumé tant que l'app est ouverte (la veille de l'iPad arrête le jeu) ; RÉGLAGES › AUDIO › ÉCRAN ALLUMÉ
@@ -380,7 +490,7 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         if tcWanted || micExterne {
             // vinyle lu (ou prise FREDONNE au micro externe) : iOS lie le haut-parleur au micro de l'iPad (forcer le haut-parleur
             // = son pris au micro de l'iPad). L'entrée reste sur l'appareil externe, la sortie suit iOS (sa prise casque).
-            let ext = usbIn ?? (micExterne ? av.availableInputs?.first(where: { $0.portType == .bluetoothHFP || $0.portType == .headsetMic }) : nil)
+            let ext = usbIn ?? (micExterne ? av.availableInputs?.first(where: { $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE || $0.portType == .headsetMic }) : nil)
             if let p = ext, av.preferredInput?.uid != p.uid { try? av.setPreferredInput(p) }
             try? av.overrideOutputAudioPort(.none)
         } else if usbOut {

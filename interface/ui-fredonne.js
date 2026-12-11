@@ -81,7 +81,7 @@ const FREDONNE = (() => {
   }
 
   // ---------- micro : entrée choisie (le micro externe d'abord), gain, vumètre ----------
-  const M = { st: null, src: null, gain: null, an: null, buf: null, label: '', externe: false, test: false, ouverture: null, entrees: [], tEtat: 0, tEntrees: 0 };
+  const M = { st: null, src: null, gain: null, an: null, buf: null, label: '', externe: false, test: false, testNatif: false, ouverture: null, entrees: [], tEtat: 0, tEntrees: 0, preparation: false };
   function session(rec) { try { if (navigator.audioSession && 'type' in navigator.audioSession) navigator.audioSession.type = rec ? 'play-and-record' : 'playback'; } catch (e) { /* rien */ } }
   async function entrees() {
     try { const L = await navigator.mediaDevices.enumerateDevices(); M.entrees = L.filter((d) => d.kind === 'audioinput').map((d) => ({ id: d.deviceId, label: d.label || 'ENTRÉE AUDIO' })); }
@@ -110,6 +110,75 @@ const FREDONNE = (() => {
   function etatNatif() {
     const P = NP(); if (!P || !P.entreeEtat) return Promise.resolve(null);
     try { return Promise.resolve(P.entreeEtat()).catch(() => null); } catch (e) { return Promise.resolve(null); }
+  }
+  // [PRISE NATIVE] WebKit capture souvent le micro interne même quand le dongle est choisi (bug 211192) :
+  // la prise est enregistrée par AVAudioRecorder côté natif, puis décodée ici pour l'analyse habituelle.
+  const natifRec = () => { const P = NP(); return !!(P && P.micStart && P.micStop); };
+  let niveauLie = false;
+  function lierNiveau() {
+    if (niveauLie) return;
+    const P = NP(); if (!P || !P.addListener) return;
+    try {
+      P.addListener('micNiveau', (e) => {
+        if (!(R.rec && R.rec.natif) && !M.testNatif) return;
+        R.niveau = Math.max(0, Math.min(1, +((e && e.niveau) || 0)));
+        R.crete = Math.max(R.crete * 0.92, Math.max(0, Math.min(1, +((e && e.crete) || 0))));
+      });
+      niveauLie = true;
+    } catch (e) { /* rien */ }
+  }
+  function b64buf(b64) {
+    const s = atob(String(b64 || '')), u = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return u.buffer;
+  }
+  async function choixNatif() {
+    const b = B(), L = await entrees();
+    const auto = b.entree === 'auto';
+    const d = L.find((x) => x.id === b.entree) || null;
+    return { auto, nom: auto ? '' : String((d && d.label) || '').trim() };
+  }
+  async function enregistrerNatif(P) {
+    await TB.init(); const c = TB.ctx; if (c.state !== 'running') await c.resume().catch(() => {});
+    session(true);
+    const { auto, nom } = await choixNatif();
+    M.preparation = true;
+    try { await natifChoix({ on: true, auto, nom }); } finally { M.preparation = false; }
+    const debut = c.currentTime + 0.15, t0 = debut + 4 * spb(), sec = Math.min(30, duree());
+    for (let k = 0; k < 4; k++) clic(c, debut + k * spb(), k === 0);
+    lierNiveau();
+    R.rec = { natif: 1, t0, sec, avant: photo(), nom, auto, annule: 0, erreur: '' };
+    R.courbe = []; R.niveau = 0; R.crete = 0; R.msg = 'DÉCOMPTE…'; R.alerte = '';
+    if (!CAL.on) B().onglet = 'notes';
+    R.rec.timer = setTimeout(async () => {
+      if (!R.rec || !R.rec.natif) return;
+      try {
+        const r = await P.micStart({ nom, auto, sec, sr: 24000 });
+        if ((!r || !r.ok) && R.rec) { R.rec.erreur = 'ENREGISTREMENT NATIF REFUSÉ'; finaliserNatif(); }
+      } catch (e) {
+        if (R.rec) { R.rec.erreur = String((e && (e.message || e.errorMessage)) || 'ENREGISTREMENT NATIF REFUSÉ'); finaliserNatif(); }
+      }
+    }, Math.max(0, (t0 - c.currentTime) * 1000));
+    R.rec.fin = setTimeout(() => finaliserNatif(), Math.max(0, (t0 + sec - c.currentTime) * 1000) + 1200);
+  }
+  async function finaliserNatif() {
+    const r = R.rec; if (!r || !r.natif) return;
+    clearTimeout(r.timer); clearTimeout(r.fin);
+    const P = NP(); let res = null;
+    try { if (P && P.micStop) res = await P.micStop(); } catch (e) { res = null; }
+    const data = (res && res.data) || '';
+    if (!data) {
+      R.rec = null; R.msg = r.annule ? 'PRISE ANNULÉE' : (r.erreur || 'ENREGISTREMENT NATIF IMPOSSIBLE');
+      await natifChoix({ on: false }); session(false); return;
+    }
+    try {
+      const buf = await TB.ctx.decodeAudioData(b64buf(data));
+      const L = buf.getChannelData(0).slice(0);
+      fin(L, buf.sampleRate);
+    } catch (e) {
+      R.rec = null; R.msg = 'LECTURE DE LA PRISE IMPOSSIBLE';
+    }
+    await natifChoix({ on: false }); session(false);
   }
   async function ouvrirMicro() {
     if (M.st) return true;
@@ -143,14 +212,45 @@ const FREDONNE = (() => {
     })();
     try { return await M.ouverture; } finally { M.ouverture = null; }
   }
-  function fermerMicro() {
+  function fermerMicro(sansNatif) {
     if (!M.st) return;
     try { M.src.disconnect(); M.gain.disconnect(); } catch (e) { /* déjà débranché */ }
     M.st.getTracks().forEach((x) => x.stop()); M.st = null; M.an = null; M.test = false; R.niveau = 0; R.crete = 0; M.label = ''; M.externe = false;
-    natifChoix({ on: false });
+    if (!sansNatif) natifChoix({ on: false });
     session(false);
   }
-  async function tester() { if (M.test) { M.test = false; if (!R.rec) fermerMicro(); return; } if (await ouvrirMicro()) M.test = true; }
+  async function arreterTestNatif() {
+    if (!M.testNatif) return;
+    M.testNatif = false; M.test = false;
+    const P = NP(); try { if (P && P.micStop) await P.micStop({ garder: false }); } catch (e) { /* rien */ }
+    await natifChoix({ on: false }); session(false);
+  }
+  async function tester() {
+    if (M.preparation) return;
+    if (M.test) {
+      if (M.testNatif) { await arreterTestNatif(); return; }
+      M.test = false; if (!R.rec) fermerMicro(); return;
+    }
+    // sur iPad, le test passe aussi par le micro natif : WebKit afficherait le niveau du micro interne
+    if (natifRec()) {
+      const P = NP(), { auto, nom } = await choixNatif();
+      session(true);
+      M.preparation = true;
+      try { await natifChoix({ on: true, auto, nom }); } finally { M.preparation = false; }
+      lierNiveau();
+      try {
+        const r = await P.micStart({ nom, auto, sec: 60, sr: 24000 });
+        if (!r || !r.ok) throw new Error('refusé');
+        M.test = true; M.testNatif = true; R.msg = 'TEST MICRO · LE VUMÈTRE DOIT PASSER DANS LE VERT';
+      } catch (e) {
+        await natifChoix({ on: false }); session(false);
+        const m = String((e && (e.message || e.errorMessage)) || 'MICRO EXTERNE NON SÉLECTIONNÉ PAR iOS');
+        UI.toast(m.slice(0, 140));
+      }
+      return;
+    }
+    if (await ouvrirMicro()) M.test = true;
+  }
   function mesurer() {
     if (!M.an) return;
     M.an.getFloatTimeDomainData(M.buf);
@@ -180,9 +280,17 @@ const FREDONNE = (() => {
     o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.06);
   }
   async function enregistrer() {
-    if (R.rec) { arreter(); return; }
+    if (R.rec || M.preparation) { if (R.rec) arreter(); return; }
     if (!FM()) { UI.toast('MOTEUR FREDONNE ABSENT'); return; }
     stopEcoute();
+    // [PRISE NATIVE] sur iPad, WebKit capture le micro interne même avec le dongle choisi (bug 211192) :
+    // la prise est enregistrée par AVAudioRecorder sur le port verrouillé, puis analysée comme d'habitude.
+    if (natifRec()) {
+      if (M.testNatif) await arreterTestNatif();
+      else { if (M.st) fermerMicro(true); M.test = false; }
+      await enregistrerNatif(NP());
+      return;
+    }
     if (!(await ouvrirMicro())) return;
     const c = TB.ctx;
     let nd;
@@ -197,7 +305,14 @@ const FREDONNE = (() => {
     nd.port.onmessage = (e) => { if (e.data && e.data.y === 'done') fin(e.data.L, c.sampleRate); };
     nd.port.postMessage({ y: 'go', t0, n: Math.round(sec * c.sampleRate) });
   }
-  function arreter() { if (R.rec) R.rec.nd.port.postMessage({ y: 'end' }); }
+  function arreter() {
+    if (!R.rec) return;
+    if (R.rec.natif) {
+      R.rec.annule = 1; clearTimeout(R.rec.timer); clearTimeout(R.rec.fin);
+      finaliserNatif(); return;
+    }
+    R.rec.nd.port.postMessage({ y: 'end' });
+  }
   function fin(L, sr) {
     const r = R.rec; R.rec = null;
     if (r) { try { if (M.gain) M.gain.disconnect(r.nd); r.nd.disconnect(); r.z.disconnect(); } catch (e) { /* déjà débranché */ } }
@@ -216,10 +331,11 @@ const FREDONNE = (() => {
     analyser();
   }
   function enDirect() {
-    const r = R.rec, c = TB.ctx; if (!r || !c || !M.buf) return;
+    const r = R.rec, c = TB.ctx; if (!r || !c) return;
     const t = c.currentTime - r.t0;
     if (t < 0) { R.msg = 'DÉCOMPTE · ' + Math.max(1, 4 - Math.floor((t + 4 * spb()) / spb())); return; }
     R.msg = 'ENREGISTREMENT · ' + t.toFixed(1) + ' / ' + r.sec.toFixed(1) + ' S';
+    if (r.natif || !M.buf) return;   // prise native : pas de courbe en direct (le niveau vient de micNiveau)
     if (batterie() || R.niveau < 0.003) { R.courbe.push({ t, m: null }); return; }
     // hauteur en direct : le bloc du vumètre ramené vers 12 kHz, puis YIN (le niveau ne compte pas pour YIN)
     const fm = FM(), f = Math.max(1, Math.round(c.sampleRate / 12000)), y = fm.decimate(M.buf, f), srd = c.sampleRate / f, W = Math.round(srd * 0.025);
@@ -688,8 +804,9 @@ const FREDONNE = (() => {
         }
         KIT.txt(etat, R.msg || 'BRIEF, PUIS ● ENREGISTRER · ' + Math.round(TB.S.bpm || 120) + ' BPM');
         KIT.txt(alerte, R.crete >= 0.98 && (R.rec || M.test) ? 'SATURE : ÉLOIGNEZ-VOUS DU MICRO OU BAISSEZ LE GAIN' : R.alerte);
-        const lv = M.an ? Math.max(0, Math.min(1, (20 * Math.log10(Math.max(1e-5, R.niveau)) + 60) / 60)) : 0;
-        vuIn.style.width = Math.round(lv * 100) + '%'; KIT.cls(vu, 'rouge', R.crete >= 0.98); KIT.cls(vu, 'eteint', !M.an);
+        const vuActif = !!M.an || M.testNatif || !!(R.rec && R.rec.natif);
+        const lv = vuActif ? Math.max(0, Math.min(1, (20 * Math.log10(Math.max(1e-5, R.niveau)) + 60) / 60)) : 0;
+        vuIn.style.width = Math.round(lv * 100) + '%'; KIT.cls(vu, 'rouge', R.crete >= 0.98); KIT.cls(vu, 'eteint', !vuActif);
         KIT.txt(sonT, TB.NAMES[b.piste]);
         { const nS = R.notes[R.sel]; KIT.txt(velT, nS ? Math.round(velOf(nS) * 100) + ' %' : '—'); }
         KIT.txt(racT, b.racine < 0 ? 'AUTO' + (R.audio && !bat ? ' (' + NOMS()[R.key] + ')' : '') : NOMS()[b.racine]);
@@ -700,9 +817,9 @@ const FREDONNE = (() => {
         for (const x of all) x.sync();
         if (o === 'notes') dessiner(cv, C);
       },
-      exit() { CAL.on = 0; CAL.val = 0; if (R.rec) arreter(); else if (M.test) { M.test = false; fermerMicro(); } stopEcoute(); kb.stopAll(); }   // la prise s'arrête et s'analyse quand même
+      exit() { CAL.on = 0; CAL.val = 0; if (R.rec) arreter(); else if (M.test) { if (M.testNatif) arreterTestNatif(); else { M.test = false; fermerMicro(); } } stopEcoute(); kb.stopAll(); }   // la prise s'arrête et s'analyse quand même
     };
   }
 
-  return { vue, get etat() { return R; }, analyser, get micro() { return M; }, get actif() { return !!(M.st || M.ouverture); }, get json() { return { texte: jsonTxt, lire: importerJson, enregistrer: exporterJson }; } };
+  return { vue, get etat() { return R; }, analyser, get micro() { return M; }, get actif() { return !!(M.st || M.ouverture || M.preparation || R.rec); }, get json() { return { texte: jsonTxt, lire: importerJson, enregistrer: exporterJson }; } };
 })();
