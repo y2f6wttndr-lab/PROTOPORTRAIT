@@ -31,7 +31,15 @@ TB_MODULE({
       chuchote: { buzz: 0.1, breath: 0.85, formant_q: 0.5, decay: 0.55, cons: 0.8, dist: 0 },
       radio: { buzz: 0.75, breath: 0.2, formant_q: 0.7, decay: 0.4, cons: 0.6, dist: 0.75 } }[style] || null;
     if (S) { for (const k in S) p[k] = j(S[k], 0.12); }
-    else Object.assign(p, { buzz: u(0.2, 1), breath: u(0, 0.7), formant_q: u(0.3, 0.95), decay: u(0.1, 0.8), cons: u(0.3, 0.9), dist: R() < 0.5 ? u(0, 0.7) : 0 });
+    else {
+      // TOUT ALÉATOIRE : voix qui traverse les formants, souffle extrême, consonnes très présentes,
+      // débit précipité ou suspendu — la phrase reste intelligible mais la voix devient étrange.
+      Object.assign(p, { buzz: u(0, 1), breath: u(0, 1), formant_q: u(0.2, 1), decay: u(0, 1), cons: u(0.2, 1),
+        dist: R() < 0.55 ? u(0.1, 1) : 0 });
+      Object.assign(p, { cut: 300 * Math.pow(53, R()), res: u(0, 0.75), ftype: R() < 0.65 ? 0 : [1, 2, 5, 6][R() * 4 | 0],
+        envDest: R() * 3 | 0, envAmt: u(-0.5, 0.8), lfoDest: 1 + (R() * 6 | 0), lfoDepth: u(0.05, 0.7),
+        lfoRate: 0.08 * Math.pow(400, R()), lfoWave: R() * 6 | 0, pan: R() < 0.4 ? u(-0.6, 0.6) : 0 });
+    }
     if (!p.text) p.phrase = 1 + Math.floor(R() * 7);
     kv.style = style || '';
     return kv;
@@ -44,7 +52,15 @@ TB_MODULE({
     'RADIO': { phrase: 1, buzz: 0.7, breath: 0.2, formant_q: 0.7, decay: 0.3, cons: 0.6, dist: 0.45 },
     'CHANTEUR': { phrase: 2, buzz: 0.55, breath: 0.12, formant_q: 0.55, decay: 0.45, cons: 0.75, dist: 0.12 },
     'MACHINE': { phrase: 5, buzz: 0.95, breath: 0.05, formant_q: 0.9, decay: 0.2, cons: 0.5, dist: 0.65 },
-    'SOUFFLE': { phrase: 4, buzz: 0.2, breath: 0.9, formant_q: 0.45, decay: 0.7, cons: 0.85, dist: 0.05 } },
+    'SOUFFLE': { phrase: 4, buzz: 0.2, breath: 0.9, formant_q: 0.45, decay: 0.7, cons: 0.85, dist: 0.05 },
+    'PRÉDICATEUR': { phrase: 7, buzz: 0.9, breath: 0.05, formant_q: 0.85, decay: 0.18, cons: 0.55, dist: 0.6 },
+    'SECRET': { phrase: 4, buzz: 0.1, breath: 0.9, formant_q: 0.5, decay: 0.75, cons: 0.85, dist: 0 },
+    'ONDE COURTE': { phrase: 6, buzz: 0.7, breath: 0.25, formant_q: 0.65, decay: 0.35, cons: 0.6, dist: 0.7 },
+    'SPECTRE': { phrase: 7, buzz: 0.2, breath: 0.8, formant_q: 0.55, decay: 0.65, cons: 0.75, dist: 0.1 } },
+  // le style que « SON DANS LE STYLE » reprend quand on a choisi ce preset
+  presetStyles: { 'PAROLE': 'robot', 'ROBOT': 'robot', 'FANTÔME': 'chuchote', 'ALERTE': 'robot', 'RADIO': 'radio',
+    'CHANTEUR': 'robot', 'MACHINE': 'robot', 'SOUFFLE': 'chuchote', 'PRÉDICATEUR': 'robot', 'SECRET': 'chuchote',
+    'ONDE COURTE': 'radio', 'SPECTRE': 'chuchote' },
 
   // ---- le son, dans le worklet (texte autonome : n'utilise que E) ----
   dsp: function (E) {

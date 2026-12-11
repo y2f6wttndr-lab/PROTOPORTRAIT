@@ -715,8 +715,59 @@ TB_MODULE({
   }),
   pages: (P) => [{ n: 'ÉCHANTILLON', k: ['smp', 'map', 'mode', 'start', 'end', 'rev', 'tune', 'vel'] }, { n: 'ENVELOPPE · FILTRE', k: ['atk', 'dec', 'sus', 'rel', 'cut', 'res', 'ftype', 'poly'] }, { n: 'MIX', k: P.MIX }],
   macros: [{ n: 'FILTRE', d: [['cut', 0.3, 1]] }, { n: 'ACCORD', d: [['tune', 0.35, 0.65]] }, { n: 'LONGUEUR', d: [['end', 0.08, 1]] }, { n: 'ESPACE', d: [['mix.send', 0, 0.8]] }],
-  styles: {},
-  random(kv, style, w, R) { const p = kv.p, n = SMP.names(p.bank).length; if (n) p.smp = R() * n | 0; p.tune = Math.round((R() * 2 - 1) * 5 * Math.min(2, w || 1)); p.rev = R() < 0.12 ? 1 : 0; p.start = R() < 0.2 ? R() * 0.2 : 0; return kv; },
+  // familles de lecture : mêmes idées que les presets, pour « SON DANS LE STYLE »
+  styles: { droit: { n: 'Droit' }, coupe: { n: 'Coupé' }, nappe: { n: 'Nappe' }, boucle: { n: 'Boucle' }, lofi: { n: 'Lo-fi' }, etire: { n: 'Étiré' } },
+  presets: {
+    'ORIGINAL': { start: 0, end: 1, rev: 0, mode: 0, tune: 0, atk: 0.001, dec: 1, sus: 1, rel: 0.08, cut: 20000, res: 0, ftype: 0, vel: 0.7, gain: 1, pan: 0, poly: 8 },
+    'COURT': { start: 0, end: 0.35, rev: 0, mode: 0, tune: 0, atk: 0.001, dec: 0.2, sus: 0, rel: 0.03, cut: 12000, res: 0.1, ftype: 0, vel: 0.7, gain: 1, pan: 0, poly: 8 },
+    'NAPPE': { start: 0, end: 1, rev: 0, mode: 1, tune: 0, atk: 0.15, dec: 1, sus: 0.9, rel: 0.8, cut: 6000, res: 0.1, ftype: 0, vel: 0.5, gain: 1, pan: 0, poly: 8 },
+    'BOUCLE': { start: 0, end: 1, rev: 0, mode: 2, tune: 0, atk: 0.08, dec: 0.6, sus: 1, rel: 0.4, cut: 9000, res: 0.08, ftype: 0, vel: 0.6, gain: 1, pan: 0, poly: 8 },
+    'REVERSE': { start: 0, end: 1, rev: 1, mode: 0, tune: 0, atk: 0.05, dec: 1, sus: 0.8, rel: 0.5, cut: 9000, res: 0.05, ftype: 0, vel: 0.6, gain: 1, pan: 0, poly: 8 },
+    'LO-FI': { start: 0, end: 1, rev: 0, mode: 0, tune: -5, atk: 0.01, dec: 1, sus: 1, rel: 0.12, cut: 2200, res: 0.2, ftype: 0, vel: 0.7, gain: 1, pan: 0, poly: 8 },
+    'SUB': { start: 0, end: 0.8, rev: 0, mode: 0, tune: -12, atk: 0.02, dec: 1, sus: 1, rel: 0.3, cut: 800, res: 0.1, ftype: 0, vel: 0.7, gain: 1, pan: 0, poly: 8 },
+    'ÉTIRÉ': { start: 0, end: 0.08, rev: 0, mode: 1, tune: 0, atk: 0.2, dec: 2, sus: 0.8, rel: 1.5, cut: 5000, res: 0.12, ftype: 0, vel: 0.5, gain: 1, pan: 0, poly: 8 },
+    'GRAIN': { start: 0.05, end: 0.5, rev: 0, mode: 0, tune: 0, atk: 0.001, dec: 0.4, sus: 0.5, rel: 0.15, cut: 3500, res: 0.45, ftype: 2, vel: 0.8, gain: 1, pan: 0, poly: 8 },
+    'ESPACE': { start: 0, end: 1, rev: 0, mode: 1, tune: 0, atk: 0.3, dec: 1.2, sus: 0.9, rel: 1.2, cut: 5000, res: 0.25, ftype: 0, vel: 0.55, gain: 1, pan: 0, poly: 8 } },
+  presetStyles: { 'ORIGINAL': 'droit', 'COURT': 'coupe', 'NAPPE': 'nappe', 'BOUCLE': 'boucle', 'REVERSE': 'etire',
+    'LO-FI': 'lofi', 'SUB': 'droit', 'ÉTIRÉ': 'etire', 'GRAIN': 'coupe', 'ESPACE': 'nappe' },
+  random(kv, style, w, R) {
+    const p = kv.p, u = (a, b) => a + R() * (b - a), lw = Math.max(1, w || 1), n = SMP.names(p.bank).length;
+    if (n) p.smp = R() * n | 0;
+    const S = {
+      droit: { start: 0, end: 1, rev: 0, mode: 0, tune: 0, atk: 0.001, dec: 1, sus: 1, rel: 0.08, cut: 20000, res: 0, ftype: 0, vel: 0.7, gain: 1, pan: 0, poly: 8 },
+      coupe: { start: [0, 0.1], end: [0.15, 0.5], rev: 0, mode: 0, tune: 0, atk: 0.001, dec: [0.2, 5], sus: [0, 0.3], rel: [0.02, 1], cut: [3000, 12000], res: 0.1, ftype: 0, vel: 0.7, gain: 1, pan: 0, poly: 8 },
+      nappe: { start: 0, end: 1, rev: 0, mode: 1, tune: 0, atk: [0.1, 2], dec: [0.5, 2], sus: 0.9, rel: [0.5, 2], cut: [2000, 8000], res: 0.1, ftype: 0, vel: 0.5, gain: 1, pan: 0, poly: 8 },
+      boucle: { start: 0, end: 1, rev: 0, mode: 2, tune: 0, atk: 0.05, dec: 1, sus: 1, rel: 0.2, cut: [4000, 12000], res: 0.08, ftype: 0, vel: 0.6, gain: 1, pan: 0, poly: 8 },
+      lofi: { start: 0, end: 1, rev: 0, mode: 0, tune: [-7, -2], atk: 0.005, dec: 1, sus: 1, rel: 0.1, cut: [800, 2500], res: 0.2, ftype: 0, vel: 0.75, gain: 1, pan: 0, poly: 8 },
+      etire: { start: 0, end: [0.05, 0.3], rev: 0, mode: 1, tune: 0, atk: [0.2, 2], dec: [1, 3], sus: 0.8, rel: [1, 3], cut: [2000, 9000], res: 0.12, ftype: 0, vel: 0.5, gain: 1, pan: 0, poly: 8 }
+    }[style] || null;
+    if (S) {
+      for (const k in S) {
+        const v = S[k];
+        if (Array.isArray(v)) p[k] = k === 'tune' ? Math.round(u(v[0] * lw, v[1] * lw)) : u(v[0] - (v[1] - v[0]) * (lw - 1) * 0.2, v[1] + (v[1] - v[0]) * (lw - 1) * 0.2);
+        else p[k] = v;
+      }
+      if (R() < 0.12) p.rev = 1;
+      if (R() < 0.25) p.start = Math.min(p.start, u(0, 0.2));
+      p.start = Math.max(0, Math.min(0.95, p.start)); p.end = Math.max(0, Math.min(1, p.end));
+    } else {
+      // TOUT ALÉATOIRE : lecture, boucle, envers, étirement, filtre et enveloppe tirés très large.
+      p.mode = R() * 3 | 0; p.start = R() < 0.3 ? u(0, 0.35) : 0;
+      p.end = Math.min(1, p.start + u(0.12, 0.95)); p.rev = R() < 0.35 ? 1 : 0;
+      p.tune = Math.round(u(-12, 12) * Math.min(2, lw)); p.atk = R() < 0.5 ? u(0.001, 0.08) : u(0.1, 2.5);
+      p.dec = u(0.05, 6); p.sus = R() < 0.5 ? u(0, 1) : 0.9; p.rel = u(0.01, 3);
+      p.cut = 300 * Math.pow(55, R()); p.res = u(0, 0.9); p.ftype = R() < 0.6 ? 0 : [1, 2, 3, 5, 6][R() * 5 | 0];
+      p.vel = u(0.3, 1); p.pan = R() < 0.5 ? u(-0.7, 0.7) : 0; p.poly = 1 + (R() * 8 | 0); p.gain = u(0.8, 1.1);
+    }
+    const cl = (x, a, b) => (x < a ? a : x > b ? b : x);
+    p.start = cl(p.start, 0, 0.98); p.end = cl(p.end, 0, 1);
+    if (p.end < p.start + 0.02) p.end = cl(p.start + 0.02, 0, 1);
+    p.sus = cl(p.sus, 0, 1); p.cut = cl(p.cut, 20, 20000); p.res = cl(p.res, 0, 0.99);
+    p.atk = cl(p.atk, 0.001, 4); p.dec = cl(p.dec, 0.01, 10); p.rel = cl(p.rel, 0.01, 6);
+    p.tune = cl(p.tune, -24, 24); p.vel = cl(p.vel, 0, 1); p.gain = cl(p.gain, 0, 2); p.pan = cl(p.pan, -1, 1);
+    kv.style = style || '';
+    return kv;
+  },
   // ◀ ▶ PRESET : échantillon précédent / suivant de la banque
   step(kv, d) { const n = SMP.names(kv.p.bank).length; if (n) kv.p.smp = ((kv.p.smp | 0) + d + n) % n; return n > 0; },
   // [PADS] une banque de pads jouée au clavier (JEU CLAVIER) : chaque note est un pad ; ni la gamme ni la transposition ne les déplacent

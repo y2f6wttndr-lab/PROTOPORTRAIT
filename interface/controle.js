@@ -175,7 +175,7 @@ const CTRL = (() => {
     const t = r.arg != null && !isNaN(+r.arg) ? ' T' + (+r.arg + 1) : '';
     const L = { play: 'LECTURE', stop: 'STOP', playstop: 'LECTURE / STOP', rec: 'ENREGISTREMENT ● (ARMÉ)', recv: 'ENREGISTREMENT À LA VOLÉE (TENIR)', metro: 'MÉTRONOME', shift: 'SHIFT', edit: 'CARRÉ : PISTE + SON', trkfx: 'EFFETS DE LA PISTE', tab: 'ÉCRAN',
       layer: 'PAGE', pg: 'PAGE', res: 'RÉSOLUTION DU PAS', rot: 'DÉCALER LA PISTE', len: 'LONGUEUR', double: 'DOUBLER LES MOTIFS', pfxpage: 'PAGE DES EFFETS DE JEU', pfxs: 'ENVOI AUX EFFETS DE JEU', pfxhold: 'HOLD DES EFFETS', pfxkill: 'COUPER LES EFFETS', mem: 'MÉMOIRE', transp: 'TRANSPOSER', seqslot: 'SÉQUENCE', undo: 'ANNULER', redo: 'RÉTABLIR', mute: 'SOURDINE', solo: 'SOLO',
-      arm: 'ENREGISTREMENT', kbpin: 'CLAVIER ÉPINGLÉ', sel: 'SÉLECTION', trig: 'JOUER', rstyle: 'SON DANS LE STYLE', rfull: 'SON ALÉATOIRE', rpat: 'MOTIF ALÉATOIRE', preset: 'PRESET',
+      arm: 'ENREGISTREMENT', kbpin: 'CLAVIER ÉPINGLÉ', sel: 'SÉLECTION', trig: 'JOUER', rstyle: 'SON DANS LE STYLE', rfull: 'TOUT ALÉATOIRE', rpat: 'MOTIF ALÉATOIRE', preset: 'PRESET',
       page: 'PAGE D’ÉDITION', fxmode: 'PAGE EFFETS', reset: 'VALEUR PAR DÉFAUT' };
     if (r.name === 'seqslot') return r.arg === '+1' || r.arg === '-1' ? 'SÉQUENCE ' + (r.arg === '+1' ? 'SUIVANTE' : 'PRÉCÉDENTE') : 'JOUER LA SÉQUENCE ' + ((+r.arg | 0) + 1);
     if (r.name === 'tab') return 'ÉCRAN ' + String(r.arg || '').toUpperCase();
@@ -244,7 +244,7 @@ const CTRL = (() => {
       case 'sel': { const A = TB.pistes.actives, d = r.arg === '+1' ? 1 : r.arg === '-1' ? 7 : 0; let n = d ? (ST.sel + d) % 8 : i;
         if (d) for (let g = 0; g < 8 && !A[n]; g++) n = (n + d) % 8; select(n); break; }
       case 'trig': trigger(i, vel); break;
-      case 'rstyle': TB.random.style(i, ST.styles[i], ST.chars[i]); audition(i); break;
+      case 'rstyle': TB.random.style(i, ST.styles[i], ST.chars[i]); ST.styles[i] = TB.S.kit.v[i].style || ST.styles[i]; audition(i); break;
       case 'rfull': TB.random.full(i, ST.styles[i], ST.chars[i]); audition(i); break;
       case 'rpat': TB.random.pattern(i); break;
       case 'preset': presetStep(i, r.arg2 === '-1' ? -1 : 1); break;
@@ -305,26 +305,28 @@ const CTRL = (() => {
   function release(i) { if (held.has(i)) { TB.noteOff(i, held.get(i)); held.delete(i); } }
   function presetStep(i, dir) {
     const kv = TB.S.kit.v[i], md = TB.modules && TB.modules[kv.type];
-    // modules : ◀ ▶ PRESET = échantillon suivant (ÉCHANTILLONS) ou preset suivant (TB-303…)
-    if (md) {
-      if (md.step) { TB.commit(); if (md.step(kv, dir)) { TB.commit(); TB.save(); audition(i); } return; }
-      const L = TB.preset.list(kv.type); if (!L.length) return; const n = L[(L.indexOf(kv.preset) + dir + L.length) % L.length]; TB.preset.module(i, n); audition(i); return;
-    }
+    // ÉCHANTILLONS : ◀ ▶ PRESET garde son rôle d'origine (échantillon suivant dans la banque)
+    if (md && md.step && TB.preset.list(kv.type).length === 0) { TB.commit(); if (md.step(kv, dir)) { TB.commit(); TB.save(); audition(i); } return; }
+    if (md && md.step && typeof SMP !== 'undefined' && SMP.names(kv.p.bank).length) { TB.commit(); if (md.step(kv, dir)) { TB.commit(); TB.save(); audition(i); } return; }
     if (kv.type === 'drum') { const n = TB.ALGOS.length, a = (kv.algo + dir + n) % n; TB.setParam(i, 'algo', a); TB.setParam(i, 'mode', 0); TB.commit(); audition(i); return; }
-    if (kv.type === 'voix' || kv.type === 'animal') {
-      const list = TB.preset.list(kv.type), k = list.indexOf(kv.preset), n = list[(k + dir + list.length) % list.length];
-      if (kv.type === 'voix') TB.preset.voix(i, n); else TB.preset.animal(i, n); audition(i); return;
+    // tous les moteurs à presets : module (TB-303, BASSLINE, TTS…), VOIX, ANIMAUX, FM, NAPPES
+    const list = TB.preset.list(kv.type);
+    if (list.length) {
+      const k = list.indexOf(kv.preset), n = list[(k + dir + list.length) % list.length];
+      if (kv.type === 'voix') TB.preset.voix(i, n); else if (kv.type === 'animal') TB.preset.animal(i, n); else TB.preset.module(i, n);
+      ST.styles[i] = kv.style || '';   // le bouton STYLE suit le preset choisi
+      saveSoon(); TB.commit(); TB.save(); audition(i); return;
     }
     if (kv.type === 'fm') { TB.setParam(i, 'alg', (((kv.p.alg | 0) + dir) % 8 + 8) % 8); TB.commit(); audition(i); return; }
     TB.setParam(i, 'eng', (((kv.p.eng | 0) + dir) % 4 + 4) % 4); TB.commit(); audition(i);
   }
   api.presetName = (i) => {
     const kv = TB.S.kit.v[i], md = TB.modules && TB.modules[kv.type];
-    if (md) return md.desc ? md.desc(kv) : (kv.preset || md.n + (kv.style ? ' · ' + kv.style.toUpperCase() : ''));
+    if (md) return md.desc ? ((kv.preset ? kv.preset + ' · ' : '') + md.desc(kv)) : (kv.preset || md.n + (kv.style ? ' · ' + kv.style.toUpperCase() : ''));
     if (kv.type === 'drum') return TB.ALGOS[kv.algo].n.toUpperCase() + ' · ' + (TB.ALGOS[kv.algo].modes[kv.mode] || '').toUpperCase();
     if (kv.type === 'voix' || kv.type === 'animal') return kv.preset || (kv.style ? 'STYLE ' + kv.style.toUpperCase() : (kv.type === 'animal' ? TB.AMODES[kv.p.mode | 0] : 'VOIX LIBRE'));
-    if (kv.type === 'fm') return 'FM · ALGO ' + ((kv.p.alg | 0) + 1);
-    return ['SUPERSAW', 'CORDES PWM', 'CRISTAL', 'DRONE'][kv.p.eng | 0] + ' · ' + TB.CHORDS_N[kv.p.chord | 0].toUpperCase();
+    if (kv.type === 'fm') return kv.preset || ('FM · ALGO ' + ((kv.p.alg | 0) + 1));
+    return kv.preset || (['SUPERSAW', 'CORDES PWM', 'CRISTAL', 'DRONE'][kv.p.eng | 0] + ' · ' + TB.CHORDS_N[kv.p.chord | 0].toUpperCase());
   };
   api.presetStep = presetStep; api.select = select; api.applyMutes = applyMutes; api.syncFromPattern = syncFromPattern; api.audition = audition;
   api.anySolo = () => ST.solo.some((x) => x);

@@ -33,8 +33,17 @@ TB_MODULE({
       modulated: { wave: 1, acut: 0.25, ares: 0.75, envm: 0.8, adec: 0.5, pulse_width: 0.3, dist: 0.2 },
       distorted: { wave: 1, acut: 0.3, ares: 0.6, envm: 0.7, adec: 0.4, pulse_width: 0.8, dist: 0.55 } }[style] || null;
     if (S) { for (const k in S) p[k] = k === 'wave' ? (R() < 0.8 ? S.wave : 1 - S.wave) : j(S[k], 0.12); }
-    else Object.assign(p, { wave: R() < 0.5 ? 0 : 1, acut: u(0.1, 0.85), ares: u(0.3, 0.96), envm: u(0.2, 1), adec: u(0.1, 0.8), pulse_width: u(0.1, 0.9), dist: R() < 0.5 ? u(0, 0.5) : u(0, 0.2) });
-    p.glide = u(0.04, 0.1); kv.style = style || '';
+    else {
+      // TOUT ALÉATOIRE : largeur d'impulsion extrême, filtre et résonance hors des plages habituelles,
+      // LFO et enveloppe de filtre exotiques — une basse qui n'est plus tout à fait une basse.
+      Object.assign(p, { wave: R() < 0.5 ? 0 : 1, acut: u(0, 0.95), ares: u(0.15, 1), envm: u(0.05, 1), adec: u(0, 1),
+        pulse_width: u(0, 1), dist: R() < 0.6 ? u(0.2, 1) : u(0, 0.35), glide: u(0, 0.25) });
+      Object.assign(p, { cut: 200 * Math.pow(80, R()), res: u(0, 0.8), ftype: R() < 0.6 ? 0 : [1, 2, 5, 6][R() * 4 | 0],
+        envDest: R() * 3 | 0, envAmt: u(-0.6, 0.9), lfoDest: 1 + (R() * 6 | 0), lfoDepth: u(0.05, 0.8),
+        lfoRate: 0.05 * Math.pow(600, R()), lfoWave: R() * 6 | 0, pan: R() < 0.4 ? u(-0.6, 0.6) : 0 });
+    }
+    if (S) p.glide = u(0.04, 0.1);
+    kv.style = style || '';
     return kv;
   },
   presets: {
@@ -47,7 +56,14 @@ TB_MODULE({
     'RUBAN': { wave: 1, acut: 0.45, ares: 0.6, envm: 0.55, adec: 0.32, pulse_width: 0.2, dist: 0.18 },
     'GRAVITE': { wave: 0, acut: 0.22, ares: 0.55, envm: 0.65, adec: 0.5, pulse_width: 0.65, dist: 0.25 },
     'PULSE LENT': { wave: 1, acut: 0.35, ares: 0.4, envm: 0.3, adec: 0.8, pulse_width: 0.35, dist: 0.12 },
-    'FUNK 84': { wave: 0, acut: 0.5, ares: 0.7, envm: 0.6, adec: 0.25, pulse_width: 0.75, dist: 0.3 } },
+    'FUNK 84': { wave: 0, acut: 0.5, ares: 0.7, envm: 0.6, adec: 0.25, pulse_width: 0.75, dist: 0.3 },
+    'CAVERNE': { wave: 0, acut: 0.18, ares: 0.45, envm: 0.5, adec: 0.7, pulse_width: 0.5, dist: 0.2 },
+    'VELOURS': { wave: 1, acut: 0.3, ares: 0.72, envm: 0.85, adec: 0.55, pulse_width: 0.25, dist: 0.15 },
+    'FUSION': { wave: 1, acut: 0.25, ares: 0.6, envm: 0.7, adec: 0.35, pulse_width: 0.8, dist: 0.65 } },
+  // le style que « SON DANS LE STYLE » reprend quand on a choisi ce preset
+  presetStyles: { 'BASIC': 'basic', 'MODULATED': 'modulated', 'DISTORTED': 'distorted', 'SUB ROND': 'basic', 'PWM FIN': 'modulated',
+    'NEON SUB': 'basic', 'RUBAN': 'modulated', 'GRAVITE': 'basic', 'PULSE LENT': 'modulated', 'FUNK 84': 'distorted',
+    'CAVERNE': 'basic', 'VELOURS': 'modulated', 'FUSION': 'distorted' },
 
   // ---- le son, dans le worklet (texte autonome : n'utilise que E) ----
   dsp: function (E) {

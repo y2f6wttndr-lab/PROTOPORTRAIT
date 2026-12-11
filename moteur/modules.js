@@ -9,7 +9,8 @@
  *   ui(H)     description des réglages pour l'écran et le MIDI (H = outils de params.js : lin, log, int, en, pct, hz, sec, st…)
  *   pages(P)  pages de l'écran d'édition (P = pages communes : FILT, MOD, VOICE, MIX)
  *   alias     cibles des molettes générales des tranches ({ cut: 'acut' } : la molette FILTRE règle le cutoff du module)
- *   macros    les 4 macros par défaut · styles, random(kv, style, largeur, R) : tirage au hasard · presets : { nom: réglages }
+ *   macros    les 4 macros par défaut · styles, random(kv, style, largeur, R) : tirage au hasard
+ *   presets   { nom: réglages } : son complet, et presetStyles : { nom: style } le style que « SON DANS LE STYLE » reprend
  *   Le son :  dsp(E)  — fonction exécutée DANS LE WORKLET (texte autonome, sans variable extérieure), renvoie { init, noteOn, noteOff, ctrl?, tick }
  *                       comme les moteurs VOIX, FM… : tick(voix, piste, fréquence) rend un échantillon mono, avant le filtre et l'enveloppe communs.
  *             player  — lecture dans le fil principal (échantillons) : { hit, msg, preview, allOff } (voir module-echantillons.js).

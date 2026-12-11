@@ -68,7 +68,9 @@ const mstrDef=()=>({on:1,pre:0,m0:.5,m1:.5,m2:.5,m3:.5}),pfxpDef=()=>({mix:.8,at
 // dest : '' = l'arpège égrène les notes ; sinon identifiant d'un réglage (« cut:5 », « morph:5 », « p:5:atk »…)
 // que l'arpège fait monter et descendre de lo à hi (0..1) au lieu de jouer des notes.
 const arpDef=()=>({on:0,mode:0,rate:3,oct:1,gate:.6,latch:0,dest:'',lo:0,hi:1});
-function fixKit(k){if(k&&k.v){k.v.forEach((kv)=>{if(!kv)return;if(kv.type==='drum'){const a=Math.min(ALG.length-1,Math.max(0,kv.algo|0)),d=drumDef(ALG[a].id,Math.min(ALG[a].modes.length-1,Math.max(0,kv.mode|0)),kv.filt|0,{});kv.algo=a;kv.mode=d.mode;kv.filt=d.filt;kv.choke=kv.choke|0;kv.poly=kv.poly==null?1:kv.poly;kv.p=Object.assign(d.p,kv.p||{});}});k.v.forEach(kv=>{kv.fx=Object.assign(fxDef(),kv.fx||{});});
+function fixKit(k){if(k&&k.v){k.v.forEach((kv)=>{if(!kv)return;if(kv.type==='drum'){const a=Math.min(ALG.length-1,Math.max(0,kv.algo|0)),d=drumDef(ALG[a].id,Math.min(ALG[a].modes.length-1,Math.max(0,kv.mode|0)),kv.filt|0,{});kv.algo=a;kv.mode=d.mode;kv.filt=d.filt;kv.choke=kv.choke|0;kv.poly=kv.poly==null?1:kv.poly;kv.p=Object.assign(d.p,kv.p||{});}});k.v.forEach(kv=>{kv.fx=Object.assign(fxDef(),kv.fx||{});
+ // [PRESETS] un son enregistré avant les styles de preset retrouve le sien au chargement
+ if(kv.preset&&!kv.style){const st=presetStyleOf(kv.type,kv.preset);if(st)kv.style=st;}});
  const ps=Array.isArray(k.pfxs)?k.pfxs:[];k.pfxs=Array.from({length:9},(_,j)=>ps[j]==null?1:ps[j]);k.mstr=Object.assign(mstrDef(),k.mstr||{});
  delete k.mb;delete k.mx;k.pfxp=Object.assign(pfxpDef(),k.pfxp||{});
  const ar=Array.isArray(k.arp)?k.arp:[];k.arp=Array.from({length:NV},(_,j)=>Object.assign(arpDef(),ar[j]||{}));}return k;}
@@ -543,33 +545,82 @@ function applyRanges(i,r,keepBase,w){const kv=S.kit.v[i];const p=keepBase?kv.p:O
  for(const k in r){const x=STY.wval(r[k],k,w);if(k=='root'){kv.root=x;continue;}setByPath(p,k,x);}kv.p=p;}
 function styles(i){const md=modOf(S.kit.v[i].type);if(md)return{styles:Object.keys(md.styles||{}).map(k=>({id:k,n:md.styles[k].n}))};const t=KIND[i];const m=t=='drum'?STY.DRUM:t=='voix'?STY.VSTY:t=='animal'?STY.ASTY:t=='nappe'?STY.NSTY:STY.FSTY;
  const o=Object.keys(m).map(k=>({id:k,n:m[k].n}));return t=='drum'?{styles:o,caracteres:Object.keys(STY.CHAR).map(k=>({id:k,n:STY.CHAR[k].n}))}:{styles:o};}
+// [modules] réglages neufs avant un tirage : on garde ce qui n'est pas un son (banque et échantillon de
+// l'ÉCHANTILLONS, texte dit par le TTS). Sans cela, un filtre ou un LFO laissé par un tirage précédent resterait.
+function moduleFresh(kv){const t=kv.type,old=kv.p,d=DEFS[t]();
+ if(t=='sample'){d.bank=old.bank||'';d.smp=old.smp|0;d.map=old.map|0;}
+ if(old.text!==undefined)d.text=old.text;
+ if(t=='tts'&&old.text)d.phrase=0;   // un texte tapé reste dit après un tirage
+ return d;}
 // style : clé du style (vide = un style au hasard) · w : élargissement des plages (1 = le style tel quel, 2+ = très varié mais reconnaissable)
 function randStyle(i,style,ch,w){const kv=S.kit.v[i],t=kv.type;w=w||1.35;
- const md=modOf(t);if(md){if(md.random){const ks=Object.keys(md.styles||{});md.random(kv,style&&md.styles&&md.styles[style]?style:(ks.length?pick(ks):''),w,R);}pushParams(i);emit({type:'kit',v:i});return kv;}
- if(t=='drum'){STY.genDrum(kv,style,ch,ALG,w);applyParams();emit({type:'kit',v:i});return kv;}
- const M=t=='voix'?STY.VSTY:t=='animal'?STY.ASTY:t=='nappe'?STY.NSTY:STY.FSTY;if(!M[style])style=pick(Object.keys(M));
- if(t=='voix'){const s=STY.VSTY[style];applyRanges(i,s.r,false,w);
+ const md=modOf(t);if(md){if(md.random){const ks=Object.keys(md.styles||{});
+   // sans style explicitement choisi, on reprend celui du preset (sinon n'importe lequel)
+   let st=(style&&md.styles&&md.styles[style])?style:((kv.style&&md.styles&&md.styles[kv.style])?kv.style:(ks.length?pick(ks):''));
+   kv.p=moduleFresh(kv);md.random(kv,st,w,R);kv.preset='';if(st)kv.style=st;}
+  pushParams(i);emit({type:'kit',v:i});return kv;}
+ if(t=='drum'){STY.genDrum(kv,style,ch,ALG,w);kv.preset='';applyParams();emit({type:'kit',v:i});return kv;}
+ const M=t=='voix'?STY.VSTY:t=='animal'?STY.ASTY:t=='nappe'?STY.NSTY:STY.FSTY;
+ // même règle pour les moteurs intégrés : le style du preset choisi sert de famille au tirage
+ if(!style||!M[style])style=(kv.style&&M[kv.style])?kv.style:pick(Object.keys(M));
+ if(t=='voix'){const s=STY.VSTY[style];applyRanges(i,s.r,false,w);kv.preset='';
   if(kv.p.lang>0&&kv.p.lyric==0){const W=STY.WORDS[kv.p.lang];kv.p.text=Array.from({length:2+R()*3|0},()=>pick(W)).join(' ');}}
- else if(t=='animal'){const s=STY.ASTY[style],name=pick(s.pre);presetAnimal(i,name,true);
+ else if(t=='animal'){const s=STY.ASTY[style];
+  // variation autour du preset choisi s'il appartient à ce style (sinon un preset du style)
+  const name=(kv.preset&&s.pre.includes(kv.preset)&&R()<.65)?kv.preset:pick(s.pre);presetAnimal(i,name,true);
   const p=kv.p,j=(s.j||.25)*w;for(const k of['press','chaos','sweep','cap','touch','couple','q','detune','buzz','drift','dopplr','mouth','rough','air'])if(typeof p[k]=='number')p[k]=k=='sweep'||k=='hyst'?clamp(p[k]+(R()*2-1)*j*.4,-1,1):clamp(p[k]+(R()*2-1)*j*.3);
-  p.rate*=Math.pow(2,(R()*2-1)*j);p.size=Math.round(p.size+(R()*2-1)*j*8);if(p.mode==0)p.fm=clamp(p.fm+(R()*2-1)*j*10,0,100);kv.style=style;}
- else if(t=='nappe'){const s=STY.NSTY[style];applyRanges(i,s.r,false,w);if(w>1.6){kv.p.chord=R()*15|0;kv.p.inv=R()*3|0;if(R()<.4)kv.p.spread=R();}}
- else{const s=STY.FSTY[style];const o=s.f();kv.p=Object.assign(DEFS.fm(),o);kv.p.ops=o.ops;if(s.root)kv.root=s.root;
+  p.rate*=Math.pow(2,(R()*2-1)*j);p.size=Math.round(p.size+(R()*2-1)*j*8);if(p.mode==0)p.fm=clamp(p.fm+(R()*2-1)*j*10,0,100);kv.style=style;kv.preset='';}
+ else if(t=='nappe'){const s=STY.NSTY[style];applyRanges(i,s.r,false,w);kv.preset='';if(w>1.6){kv.p.chord=R()*15|0;kv.p.inv=R()*3|0;if(R()<.4)kv.p.spread=R();}}
+ else{const s=STY.FSTY[style];const o=s.f();kv.p=Object.assign(DEFS.fm(),o);kv.p.ops=o.ops;if(s.root)kv.root=s.root;kv.preset='';
   if(w>1.1){const f=w-1;for(const q of kv.p.ops){q.lvl=clamp(q.lvl*rr(1-.45*f,1+.45*f));q.d=Math.max(.01,q.d*Math.pow(2,(R()*2-1)*f*1.2));q.r=Math.max(.01,q.r*Math.pow(2,(R()*2-1)*f));q.det=clamp((q.det||0)+(R()*2-1)*6*f,-20,20);
    if(R()<.25*f)q.ratio=pick([.5,1,2,3,4,5,7,1.41,2.76,3.5]);if(R()<.2*f)q.fb=clamp((q.fb||0)+R()*.5);}kv.p.ops[0].lvl=Math.max(.6,kv.p.ops[0].lvl);kv.p.bright=clamp(rr(.7,1.4),.5,1.5);}}
  kv.style=style||'';pushParams(i);emit({type:'kit',v:i});return kv;}
+// [TOUT ALÉATOIRE] réglages communs tirés large : filtre et sa forme, enveloppe de filtre, LFO, jeu,
+// unisson, panoramique, accord. C'est ce qui rend le tirage « exotique » au lieu d'un simple écart autour du style.
+function exoticCommon(p,keepVoice){
+ p.ftype=R()<.55?0:(R()<.5?pick([1,2,5,6]):pick([3,4]));
+ p.cut=120*Math.pow(133,R());p.res=R()<.4?rr(.55,.95):rr(0,.45);
+ if(p.cut<400&&p.res<.35)p.cut=400;   // un filtre très fermé sans résonance étoufferait le son
+ p.envDest=R()*3|0;p.envAmt=rr(-.75,.9);
+ p.lfoDest=R()<.14?0:1+(R()*6|0);p.lfoDepth=rr(.05,.85);p.lfoRate=.05*Math.pow(600,R());
+ p.lfoWave=R()*6|0;p.lfoMode=R()<.4?1:0;p.lfoFade=R()<.55?0:rr(.2,3);
+ p.atk=R()<.7?rr(.001,.12):rr(.15,1.6);p.dec=rr(.05,3.2);p.sus=R()<.5?rr(0,1):1;p.rel=rr(.04,3.2);
+ p.a2=rr(.001,2);p.d2=rr(.02,3);p.s2=R()<.5?rr(0,1):1;p.r2=rr(.02,3);
+ p.pan=R()<.45?rr(-.7,.7):0;p.tune=R()<.2?rr(-12,12):0;p.gain=rr(.8,1.05);p.img=R()<.4?rr(.2,1):1;
+ if(!keepVoice){p.vmode=R()<.62?0:(R()<.5?1:3);p.poly=1+(R()*8|0);p.glide=R()<.35?rr(.02,.45):0;
+  p.uniN=2+(R()*7|0);p.uniDet=rr(0,45);}
+ return p;}
+function randExoticDrum(kv){STY.genDrum(kv,null,R()<.55?pick(Object.keys(STY.CHAR)):'',ALG,2.6);
+ const p=kv.p;kv.filt=R()<.85?R()*3|0:0;
+ p.cutoff=rr(.35,1);p.drive=R()<.6?rr(0,.6):rr(.05,.18);p.send=R()<.5?rr(0,.45):rr(0,.12);
+ if(R()<.5)p.sat=Math.max(p.sat,rr(.2,.7));if(R()<.35)p.crush=Math.max(p.crush,rr(.15,.6));if(R()<.4)p.var=Math.max(p.var,rr(.15,.5));
+ kv.poly=R()<.7?1:1+(R()*3|0);if(R()<.25)kv.choke=R()*5|0;
+ kv.preset='';kv.style='';return kv;}
+// [TOUT ALÉATOIRE] un son complet tiré au hasard, sans être retenu par le style courant : ratios FM
+// inharmoniques, accords larges, formants déplacés, vitesses d'animal extrêmes, filtres à peigne.
+function randExotic(i){const kv=S.kit.v[i],t=kv.type,p=DEFS[t](),u=rr,P=pick;exoticCommon(p,false);
+ if(t=='voix')Object.assign(p,{vowel:R(),vowel2:R(),talk:R(),shift:u(-1,1),buzz:R(),breath:R()*.9,reso:R(),rand:R(),
+  lang:R()<.55?1+(R()*3|0):0,lyric:R()<.3?1+(R()*8|0):0,artic:R(),cons:R(),pos:R()<.2?R()*127|0:0,loop:0,
+  atk:u(.004,.6),rel:u(.08,2.5)});
+ else if(t=='animal')Object.assign(p,{mode:R()*5|0,press:u(.35,1),chaos:R()*.8,size:Math.round(u(-18,18)),sweep:u(-1,1),
+  rate:.05*Math.pow(800,R()),group:R()*14|0,temp:u(5,40),touch:R()*.7,couple:R()*.8,cap:R(),hyst:u(-1,1),fm:u(0,80),
+  cgroup:R()<.5?R():0,click:R(),q:R(),detune:R()*.8,buzz:R(),drift:R(),dopplr:R(),mouth:R(),rough:R(),air:R()*.8});
+ else if(t=='nappe')Object.assign(p,{eng:R()*4|0,chord:R()*15|0,inv:R()*4|0,spread:R()<.5?R():0,uni:1+(R()*8|0),det:u(0,45),
+  width:R(),sub:R()<.5?R()*.7:0,mid:R()*.6,tex:R(),evo:R(),evoAmt:R(),fbreath:R()*.8,chorus:R()*.8,
+  atk:u(.01,2.5),rel:u(.2,4),cut:120*Math.pow(133,R()),res:R()*.85,envAmt:u(-.5,.8)});
+ else{Object.assign(p,{alg:R()*8|0,bright:u(.4,1.7),ks:R()*.8});
+  p.ops=p.ops.map(o=>STY.op({ratio:P([.5,1,1.41,2,2.76,3,3.5,4,5,7,9,11.7]),fix:R()<.12?1:0,fhz:u(80,4000),det:u(-25,25),lvl:u(.1,.95),
+   a:R()<.8?.001:u(.01,.6),d:u(.05,2.5),s:R()*.9,r:u(.05,1.4),fb:R()<.5?R()*.8:0,vel:R()*.9,wave:R()<.65?0:R()*4|0}));
+  p.ops[0].lvl=u(.7,1);}
+ // le filtre et le LFO exotiques ne doivent pas noyer le son : cutoff un peu plus ouvert sur les graves
+ if(t=='nappe'||t=='fm')p.cut=Math.max(p.cut,180);
+ kv.p=p;kv.preset='';kv.style='';pushParams(i);emit({type:'kit',v:i});return kv;}
 function randFull(i,style,ch){const kv=S.kit.v[i],t=kv.type;
- if(modOf(t)){const md=modOf(t);if(md.random)md.random(kv,style||'',2.3,R);pushParams(i);emit({type:'kit',v:i});return kv;}
- if(t=='drum'){const fam=ALG[kv.algo].fam,st=style||(STY.DRUM[kv.style]?kv.style:STY.DRUM[fam]?fam:'');
-  if(st)return randStyle(i,st,ch||(R()<.45?pick(Object.keys(STY.CHAR)):''),2.3);return randStyle(i,null,ch);}
- const M=t=='voix'?STY.VSTY:t=='animal'?STY.ASTY:t=='nappe'?STY.NSTY:STY.FSTY,st=style||(M[kv.style]?kv.style:'');
- if(st)return randStyle(i,st,null,2.3);
- const p=DEFS[t]();const u=(a,b)=>rr(a,b);
- if(t=='voix')Object.assign(p,{vowel:R(),vowel2:R(),talk:R(),shift:u(-1,1),buzz:R(),breath:R()*.8,reso:R(),rand:R(),lang:R()<.4?1+(R()*3|0):0,lyric:R()<.3?1+(R()*8|0):0,artic:R(),cons:R(),vmode:R()*4|0,uniN:2+(R()*4|0),uniDet:u(4,25),glide:R()<.4?u(0,.2):0,atk:u(.005,.3),rel:u(.1,1)});
- else if(t=='animal')Object.assign(p,{mode:R()*5|0,press:u(.4,1),chaos:R()*.6,size:Math.round(u(-12,12)),sweep:u(-1,1),rate:.05*Math.pow(800,R()),group:R()*14|0,temp:u(10,35),touch:R()*.5,couple:R()*.6,cap:R(),hyst:u(-1,1),fm:u(0,50),cgroup:R()<.4?R():0,click:R(),q:R(),detune:R()*.6,buzz:R(),drift:R(),dopplr:R(),mouth:R(),rough:R(),air:R()*.7});
- else if(t=='nappe')Object.assign(p,{eng:R()*4|0,chord:R()*15|0,inv:R()*3|0,spread:R()<.3?R():0,uni:1+(R()*8|0),det:u(0,35),width:R(),sub:R()<.4?R()*.6:0,mid:R()*.5,tex:R(),evo:R(),evoAmt:R(),fbreath:R()*.7,chorus:R()*.7,atk:u(.01,1.5),rel:u(.2,2.5),cut:200*Math.pow(70,R()),res:R()*.6,envAmt:u(-.3,.6),ftype:R()<.75?0:pick([1,2,5,6])});
- else{Object.assign(p,{alg:R()*8|0,bright:u(.5,1.5),ks:R()*.6});p.ops=p.ops.map(o=>op({ratio:pick([.5,1,1,2,3,4,5,7,1.41,2.76]),det:u(-10,10),lvl:u(.1,.9),a:R()<.8?.001:u(.01,.5),d:u(.05,2),s:R()*.8,r:u(.05,1),fb:R()<.4?R()*.7:0,vel:R()*.8,wave:R()<.7?0:R()*4|0}));p.ops[0].lvl=u(.7,1);}
- kv.p=p;kv.style='';pushParams(i);emit({type:'kit',v:i});return kv;}
+ if(modOf(t)){const md=modOf(t);kv.p=moduleFresh(kv);if(md.random)md.random(kv,'',2.7,R);
+  // les modules gardent leur jeu de voix, mais gagnent le filtre, le LFO et l'enveloppe exotiques
+  exoticCommon(kv.p,1);kv.preset='';kv.style='';pushParams(i);emit({type:'kit',v:i});return kv;}
+ if(t=='drum'){randExoticDrum(kv);applyParams();emit({type:'kit',v:i});return kv;}
+ return randExotic(i);}
 // [interface] son tiré au hasard dans le style, rendu sans toucher la piste ni l'historique (son B du morphing)
 function randClone(i,style,ch){const keep=clone(S.kit.v[i]);randStyle(i,style||S.kit.v[i].style||null,ch,1.7);const out=clone(S.kit.v[i]);S.kit.v[i]=keep;pushParams(i);applyParams();return out;}
 function randKit(group,style,ch){const lo=group==1?4:0,hi=group==1?8:group==0?4:8;for(let i=lo;i<hi;i++)style?randStyle(i,style,ch):randFull(i);}
@@ -613,10 +664,37 @@ function clearAll(){for(let v=0;v<NV;v++)S.pat.t[v].s=Array.from({length:64},new
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
 /* ============================ PRESETS ============================ */
-function presetAnimal(i,name,noPush){const kv=S.kit.v[i],pr=STY.APRE[name];if(!pr||kv.type!='animal')return false;const p=DEFS.animal();for(const k in pr){if(k=='root')kv.root=pr.root;else p[k]=pr[k];}kv.p=p;kv.preset=name;if(!noPush)pushParams(i);return true;}
-function presetVoix(i,name){const kv=S.kit.v[i],pr=STY.VPRE[name];if(!pr||kv.type!='voix')return false;kv.p=Object.assign(DEFS.voix(),pr);kv.preset=name;pushParams(i);return true;}
-function presets(kind){const m=modOf(kind);if(m)return Object.keys(m.presets||{});return kind=='animal'?Object.keys(STY.APRE):kind=='voix'?Object.keys(STY.VPRE):[];}
-function presetModule(i,name){const kv=S.kit.v[i],m=modOf(kv.type),pr=m&&m.presets&&m.presets[name];if(!pr)return false;Object.assign(kv.p,clone(pr));kv.preset=name;pushParams(i);emit({type:'kit',v:i});return true;}
+function presetAnimal(i,name,noPush){const kv=S.kit.v[i],pr=STY.APRE[name];if(!pr||kv.type!='animal')return false;
+ const p=DEFS.animal(),st=(STY.APRE_STYLE&&STY.APRE_STYLE[name])||pr.style||'';
+ for(const k in pr){if(k=='root')kv.root=pr.root;else if(k!='style')p[k]=pr[k];}
+ kv.p=p;kv.preset=name;kv.style=st;if(!noPush)pushParams(i);return true;}
+function presetVoix(i,name){const kv=S.kit.v[i],pr=STY.VPRE[name];if(!pr||kv.type!='voix')return false;
+ const q={};for(const k in pr)if(k!='style')q[k]=pr[k];
+ kv.p=Object.assign(DEFS.voix(),q);kv.preset=name;
+ const st=(STY.VPRE_STYLE&&STY.VPRE_STYLE[name])||pr.style||'';kv.style=st;pushParams(i);return true;}
+function presets(kind){const m=modOf(kind);if(m)return Object.keys(m.presets||{});
+ if(kind=='animal')return Object.keys(STY.APRE);if(kind=='voix')return Object.keys(STY.VPRE);
+ if(kind=='fm')return Object.keys(STY.FPRE||{});if(kind=='nappe')return Object.keys(STY.NPRE||{});return[];}
+// style d'un preset : c'est lui que « SON DANS LE STYLE » reprend quand le bouton STYLE est sur TOUS
+function presetStyleOf(kind,name){const m=modOf(kind);if(m)return (m.presetStyles&&m.presetStyles[name])||'';
+ if(kind=='animal')return (STY.APRE_STYLE&&STY.APRE_STYLE[name])||((STY.APRE[name]||{}).style)||'';
+ if(kind=='voix')return (STY.VPRE_STYLE&&STY.VPRE_STYLE[name])||((STY.VPRE[name]||{}).style)||'';
+ if(kind=='fm'||kind=='nappe'){const T=kind=='fm'?STY.FPRE:STY.NPRE,E=T&&T[name];return (E&&E.style)||'';}return '';}
+function presetModule(i,name){const kv=S.kit.v[i],m=modOf(kv.type),pr=m&&m.presets&&m.presets[name];
+ if(pr){const d=DEFS[kv.type]();Object.assign(d,clone(pr));
+  // un preset remet le son à neuf (filtre, LFO, enveloppe compris) ; l'ÉCHANTILLONS garde sa banque et son
+  // échantillon, le TTS le texte que l'utilisateur a tapé (TEXTE LIBRE)
+  if(kv.type=='sample'){d.bank=kv.p.bank||'';d.smp=kv.p.smp|0;d.map=kv.p.map|0;}
+  if(kv.type=='tts')d.text=kv.p.text||'';
+  kv.p=d;kv.preset=name;kv.style=presetStyleOf(kv.type,name);pushParams(i);emit({type:'kit',v:i});return true;}
+ // moteurs intégrés FM et NAPPES : leurs presets sont des photos complètes (voir STY.FPRE / STY.NPRE)
+ const T=kv.type=='fm'?STY.FPRE:kv.type=='nappe'?STY.NPRE:null,E=T&&T[name];
+ if(E){const d=DEFS[kv.type](),q=clone(E.p||{});
+  for(const k in q)d[k]=q[k];
+  if(kv.type=='fm'&&Array.isArray(q.ops))d.ops=q.ops.map(o=>STY.op(o));
+  if(E.root!=null)kv.root=E.root;
+  kv.p=d;kv.preset=name;kv.style=E.style||'';pushParams(i);emit({type:'kit',v:i});return true;}
+ return false;}
 /* TAMBOUR·5 — moteur · MIDI du moteur : entrées, apprentissage, horloge.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */

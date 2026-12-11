@@ -917,7 +917,8 @@ const PISTES = (() => {
     press(x, { tap: closeSons });
     sonsBox.append(x, h('div', { class: 'pop-t' }, 'SONS · T' + (i + 1) + ' ' + TB.NAMES[i]), h('div', { class: 'pop-v' }, CTRL.presetName(i)));
     // moteur de la piste (modules compris) et banques d'échantillons (ui-sons.js)
-    const reopen = () => setTimeout(() => { if (sonsI === i) renderSons(i); }, 30);
+    // rouvrir sans perdre l'endroit où l'on était (listes de presets longues)
+    const reopen = () => { const y = sonsBox.scrollTop; setTimeout(() => { if (sonsI !== i) return; renderSons(i); sonsBox.scrollTop = y; }, 30); };
     SONS.engineRow(sonsBox, i, reopen); SONS.bankUI(sonsBox, i, reopen);
     if (st.styles.length) sonsBox.append(h('div', { class: 'pop-s' }, 'STYLE'), seg([{ n: 'TOUS', v: '' }].concat(st.styles.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.styles[i] || '', (v) => { ST.styles[i] = v; CTRL.saveSoon(); }));
     if (st.caracteres) {
@@ -926,8 +927,15 @@ const PISTES = (() => {
     }
     const list = TB.preset.list(kv.type);
     if (list.length) {
-      sonsBox.append(h('div', { class: 'pop-s' }, 'PRESETS'));
-      sonsBox.append(seg(list.map((n) => ({ n, v: n })), kv.preset || '', (n) => { if (kv.type === 'voix') TB.preset.voix(i, n); else if (kv.type === 'animal') TB.preset.animal(i, n); else TB.preset.module(i, n); CTRL.audition(i); UI.kitRev++; }));
+      // le style du preset s'affiche à côté de PRESETS : c'est lui que reprend « SON DANS LE STYLE »
+      const sl = st.styles.find((x) => x.id === kv.style), pTitle = 'PRESETS' + (sl ? ' · ' + sl.n.toUpperCase() : '');
+      sonsBox.append(h('div', { class: 'pop-s' }, pTitle));
+      sonsBox.append(seg(list.map((n) => ({ n, v: n })), kv.preset || '', (n) => {
+        if (kv.type === 'voix') TB.preset.voix(i, n); else if (kv.type === 'animal') TB.preset.animal(i, n); else TB.preset.module(i, n);
+        ST.styles[i] = kv.style || '';   // STYLE suit le preset choisi (sinon TOUS)
+        TB.commit(); TB.save(); CTRL.saveSoon();
+        CTRL.audition(i); UI.kitRev++; reopen();
+      }));
     }
     if (kv.type === 'voix' || kv.type === 'tts') {
       const inp = h('input', { class: 'txt', type: 'text', value: kv.p.text || '', placeholder: kv.type === 'tts' ? 'texte dit par la voix (PHRASE = TEXTE LIBRE)' : 'texte chanté (langue ES / EN / JA, paroles = TEXTE)', maxlength: 120 });
@@ -937,7 +945,7 @@ const PISTES = (() => {
     const row = h('div', { class: 'pop-row' });
     // [PISTE] enregistrer d'un coup le son ET le motif de cette piste (rappelés ensemble depuis MÉMOIRE › SONS)
     sonsBox.append(h('div', { class: 'pop-row' }, pbtn('ENREGISTRER SON + MOTIF', () => { const nm = MEM.freeName ? MEM.freeName(i) : 'T' + (i + 1); MEM.saveSound(i, nm, true); toast('SON + MOTIF ENREGISTRÉS : ' + nm); })));
-    row.append(pbtn('SON DANS LE STYLE', () => { CTRL.fire('rstyle:' + i); UI.kitRev++; }), pbtn('SON ALÉATOIRE', () => { CTRL.fire('rfull:' + i); UI.kitRev++; }),
+    row.append(pbtn('SON DANS LE STYLE', () => { CTRL.fire('rstyle:' + i); UI.kitRev++; }), pbtn('TOUT ALÉATOIRE', () => { CTRL.fire('rfull:' + i); UI.kitRev++; }),
       pbtn('◀ PRESET', () => { CTRL.fire('preset:' + i + ':-1'); UI.kitRev++; }), pbtn('PRESET ▶', () => { CTRL.fire('preset:' + i + ':+1'); UI.kitRev++; }));
     sonsBox.append(row);
     sonsBox.classList.add('on');

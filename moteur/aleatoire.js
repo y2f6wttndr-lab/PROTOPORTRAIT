@@ -1,7 +1,8 @@
 /* TAMBOUR·5 — génération aléatoire : « aléatoire complet » ou « aléatoire dans un style »
  * Chaque style est une plage de valeurs par paramètre (données, pas de code en dur).
  * Batterie : 14 styles de son + 6 caractères (sec, rond, électro, vintage, lo-fi, acoustique).
- * Voix, animaux, nappes, FM : styles propres à chaque module.
+ * Voix, animaux, nappes, FM : styles propres à chaque module, et presets complets (APRE, VPRE, NPRE, FPRE).
+ * Chaque preset porte son style (APRE_STYLE, VPRE_STYLE, ou le champ style) : le bouton STYLE le reprend.
  * Les noms de presets ANIMAL reprennent ceux de JIANT ; les valeurs sont les nôtres (réglées à l'oreille).
  */
 const TB_STYLES=(()=>{
@@ -82,14 +83,28 @@ const APRE={
  'BIRD GLASS':{mode:2,press:.95,chaos:.04,size:2,sweep:.6,rate:20,group:1,temp:22,root:98},
  'FROG METAL':{mode:1,click:.9,q:.65,detune:.2,rate:9,group:6,temp:20,size:-2,sweep:.1,root:50},
  'INSECT 2':{mode:1,click:.7,q:.4,detune:.5,rate:34,group:2,temp:22,size:0,sweep:.15,root:92},
- 'BEAST 2':{mode:4,mouth:.75,rough:.9,air:.3,sweep:-.3,rate:.45,group:3,size:-10,root:43}};
+ 'BEAST 2':{mode:4,mouth:.75,rough:.9,air:.3,sweep:-.3,rate:.45,group:3,size:-10,root:43},
+ 'SONAR':{mode:2,press:.92,chaos:.02,size:18,sweep:.55,rate:3,group:0,temp:22,root:84},
+ 'NIGHT BIRD':{mode:2,press:.5,chaos:.02,size:0,sweep:.05,rate:1.1,group:6,temp:18,root:64},
+ 'GLASS FROG':{mode:1,click:.9,q:.8,detune:.1,rate:6,group:2,temp:22,size:3,sweep:.05,root:79},
+ 'IRON BEAST':{mode:4,mouth:.8,rough:.95,air:.25,sweep:-.2,rate:.3,group:4,size:-18,root:40},
+ 'DEEP WHALE':{mode:4,mouth:.3,rough:.2,air:.6,sweep:.4,rate:.18,group:0,size:-24,root:33}};
+// style de chaque preset ANIMAL (le bouton STYLE le reprend) : même famille que les listes pre d'ASTY
+const APRE_STYLE={
+ 'CMOS BIRD':'oiseau','CMOS TRILL':'oiseau','CMOS MONKEY':'machine','CMOS BUG':'machine',
+ 'CRICKET':'insecte','TREE CRICKT':'insecte','KATYDID':'insecte','CICADA':'insecte','INSECT 2':'insecte',
+ 'TREEFROG':'grenouille','TOAD':'grenouille','BULLFROG':'grenouille','PEEPER':'grenouille','FROG METAL':'grenouille','GLASS FROG':'grenouille',
+ 'CANARY':'oiseau','CARDINAL':'oiseau','DOVE':'oiseau','OWL':'oiseau','BIRD GLASS':'oiseau','NIGHT BIRD':'oiseau',
+ 'BAT':'vol','MOSQUITO':'vol','BEE':'vol','FLY':'vol',
+ 'WOLF':'mammifere','DOG BARK':'mammifere','ROAR':'mammifere','PURR':'mammifere','BEAST 2':'mammifere','DEEP WHALE':'mammifere',
+ 'IRON BEAST':'machine','SONAR':'machine'};
 const ASTY={
- oiseau:{n:'Oiseau',pre:['CMOS BIRD','CMOS TRILL','CANARY','CARDINAL','DOVE','OWL','PEEPER']},
- insecte:{n:'Insecte',pre:['CRICKET','TREE CRICKT','KATYDID','CICADA','CMOS BUG']},
- grenouille:{n:'Grenouille',pre:['TREEFROG','TOAD','BULLFROG','PEEPER']},
- mammifere:{n:'Mammifère',pre:['WOLF','DOG BARK','ROAR','PURR','CMOS MONKEY']},
+ oiseau:{n:'Oiseau',pre:['CMOS BIRD','CMOS TRILL','CANARY','CARDINAL','DOVE','OWL','PEEPER','NIGHT BIRD']},
+ insecte:{n:'Insecte',pre:['CRICKET','TREE CRICKT','KATYDID','CICADA','CMOS BUG','INSECT 2']},
+ grenouille:{n:'Grenouille',pre:['TREEFROG','TOAD','BULLFROG','PEEPER','GLASS FROG','FROG METAL']},
+ mammifere:{n:'Mammifère',pre:['WOLF','DOG BARK','ROAR','PURR','CMOS MONKEY','DEEP WHALE']},
  vol:{n:'En vol',pre:['MOSQUITO','BEE','FLY','BAT']},
- machine:{n:'Machine CMOS',pre:['CMOS BIRD','CMOS TRILL','CMOS MONKEY','CMOS BUG'],j:.5}};
+ machine:{n:'Machine CMOS',pre:['CMOS BIRD','CMOS TRILL','CMOS MONKEY','CMOS BUG','SONAR','IRON BEAST'],j:.5}};
 /* ---------------- VOIX ---------------- */
 const WORDS={1:['sol','luna','mar','cielo','amor','noche','fuego','camino','sueño','viento','agua','flor','canto','alma'],2:['love','night','sea','sky','road','dream','fire','light','home','rain','gold','time'],3:['sora','umi','yume','hikari','kaze','hana','tsuki','kokoro','ame','yoru']};
 const VSTY={
@@ -114,7 +129,72 @@ const VPRE={// presets de mots (noms JIANT, valeurs TAMBOUR·5)
  'AME ES':{lang:1,text:'alma de mar',shift:-.1,buzz:.42,breath:.14,reso:.6,artic:.75,vmode:2,glide:.05},
  'NIGHT EN':{lang:2,text:'night in the city',shift:-.25,buzz:.55,breath:.08,reso:.65,artic:.85,vmode:1,glide:.02},
  'KAGE JA':{lang:3,text:'kage no naka',shift:.2,buzz:.35,breath:.2,reso:.7,artic:.8,vmode:2,glide:.04},
- 'CHORALE':{lang:1,text:'o-ra-cio-nem',buzz:.3,breath:.2,reso:.55,vmode:3,uniN:6,uniDet:14,atk:.2,rel:.7}};
+ 'CHORALE':{lang:1,text:'o-ra-cio-nem',buzz:.3,breath:.2,reso:.55,vmode:3,uniN:6,uniDet:14,atk:.2,rel:.7},
+ 'LAMENTO ES':{lang:1,text:'ay que pena de amor',shift:-.2,buzz:.5,breath:.12,reso:.6,artic:.7,vmode:2,glide:.08},
+ 'HALO':{lang:1,text:'o-ra-cio',buzz:.3,breath:.2,reso:.6,vmode:3,uniN:6,uniDet:10,atk:.2,rel:.8},
+ 'MURMURE':{lang:3,text:'shizuka na yoru',buzz:.05,breath:.95,reso:.7,artic:.85,vmode:0},
+ 'ECHO EN':{lang:2,text:'echo in the dark',shift:-.1,buzz:.45,breath:.2,reso:.65,artic:.9,vmode:1}};
+// style de chaque preset VOIX (le bouton STYLE le reprend) : même famille que les tables VSTY
+const VPRE_STYLE={
+ 'CANTOR ES':'chant','CANTORA ES':'chant','SINGER EN':'chant','UTA JA':'chant','WORD CHOIR':'choeur','SCAT EN':'scat',
+ 'ROBOT EN':'robot','WHISPER JA':'chuchote','AME ES':'chant','NIGHT EN':'parle','KAGE JA':'parle','CHORALE':'choeur',
+ 'LAMENTO ES':'chant','HALO':'choeur','MURMURE':'chuchote','ECHO EN':'parle'};
+const op=(o)=>Object.assign({ratio:1,fix:0,fhz:440,det:0,lvl:.8,a:.002,d:.5,s:.5,r:.3,fb:0,vel:.3,wave:0},o);
+/* ---------------- PRESETS : FM ET NAPPES ---------------- */
+// Un preset est une photo complète du son (pas une plage) : il sert de point de départ au tirage
+// « dans le style » et donne son style au bouton STYLE. Le style est celui des tables FSTY / NSTY.
+const FPRE={
+ 'CLOCHE':{style:'cloche',root:72,p:{alg:0,bright:1,ks:.2,cut:12000,res:.04,ftype:0,atk:.001,dec:2.4,sus:0,rel:1.4,
+  ops:[op({ratio:1,lvl:.9,a:.001,d:2.4,s:0,r:1.4}),op({ratio:3.5,lvl:.42,a:.001,d:1.2,s:0,r:1}),
+    op({ratio:2,lvl:.3,a:.001,d:1,s:0,r:.8}),op({ratio:1.41,lvl:.26,fb:.15,a:.001,d:.9,s:0,r:.8})]}},
+ 'PIANO ÉLEC':{style:'epiano',root:60,p:{alg:4,bright:1.05,ks:.35,cut:9000,res:.05,atk:.001,dec:1.8,sus:.12,rel:.45,
+  ops:[op({ratio:1,lvl:.9,a:.001,d:1.9,s:.12,r:.45}),op({ratio:14,lvl:.32,vel:.85,a:.001,d:.35,s:0,r:.2}),
+    op({ratio:1,lvl:.5,a:.001,d:1.4,s:.08,r:.4}),op({ratio:1,lvl:.22,fb:.25,a:.001,d:.6,s:0,r:.3})]}},
+ 'BASSE FM':{style:'basse',root:36,p:{alg:1,bright:.9,ks:.3,cut:2200,res:.08,atk:.002,dec:.35,sus:.55,rel:.1,
+  ops:[op({ratio:1,lvl:.95,a:.002,d:.4,s:.55,r:.1}),op({ratio:1,lvl:.5,a:.001,d:.25,s:.3,r:.08}),
+    op({ratio:2,lvl:.35,a:.001,d:.2,s:.2,r:.08}),op({ratio:.5,lvl:.25,fb:.2,a:.001,d:.3,s:.2,r:.08})]}},
+ 'CUIVRE':{style:'cuivre',root:55,p:{alg:0,bright:1.15,ks:.15,cut:4200,res:.1,atk:.035,dec:.5,sus:.8,rel:.18,
+  ops:[op({ratio:1,lvl:.95,a:.035,d:.5,s:.8,r:.18}),op({ratio:1,lvl:.55,a:.05,d:.4,s:.7,r:.18,vel:.6}),
+    op({ratio:2,lvl:.3,a:.06,d:.3,s:.6,r:.18}),op({ratio:3,lvl:.18,fb:.2,a:.05,d:.35,s:.55,r:.18})]}},
+ 'ORGUE':{style:'orgue',root:60,p:{alg:7,bright:1,ks:0,cut:8000,res:.03,atk:.005,dec:1,sus:1,rel:.08,
+  ops:[op({ratio:.5,lvl:.55,a:.005,d:1,s:1,r:.08}),op({ratio:1,lvl:.7,a:.005,d:1,s:1,r:.08}),
+    op({ratio:2,lvl:.4,a:.005,d:1,s:1,r:.08}),op({ratio:3,lvl:.22,fb:.1,a:.005,d:1,s:1,r:.08})]}},
+ 'MARIMBA':{style:'pluck',root:60,p:{alg:4,bright:1.2,ks:.5,cut:9000,res:.05,atk:.001,dec:.5,sus:0,rel:.25,
+  ops:[op({ratio:1,lvl:.9,a:.001,d:.5,s:0,r:.25}),op({ratio:4,lvl:.45,vel:.8,a:.001,d:.16,s:0,r:.1}),
+    op({ratio:1,lvl:.45,a:.001,d:.35,s:0,r:.2}),op({ratio:7,lvl:.25,a:.001,d:.08,s:0,r:.06})]}},
+ 'MÉTAL':{style:'metal',root:60,p:{alg:3,bright:1.3,ks:.2,cut:11000,res:.12,atk:.001,dec:.9,sus:0,rel:.6,
+  ops:[op({ratio:1,lvl:.85,a:.001,d:.9,s:0,r:.6}),op({ratio:2.76,lvl:.55,fb:.35,a:.001,d:.7,s:.1,r:.4}),
+    op({ratio:5.1,lvl:.4,a:.001,d:.5,s:.05,r:.4}),op({ratio:7.03,lvl:.35,fb:.3,a:.001,d:.35,s:0,r:.3})]}},
+ 'DRONE FM':{style:'drone',root:48,p:{alg:3,bright:.95,ks:0,cut:1600,res:.2,atk:1.2,dec:2,sus:.8,rel:2,
+  lfoDest:2,lfoDepth:.35,lfoRate:.12,lfoWave:1,
+  ops:[op({ratio:1,lvl:.8,a:1.2,d:2,s:.85,r:2}),op({ratio:1.01,lvl:.45,a:1.5,d:2,s:.7,r:2}),
+    op({ratio:2.003,lvl:.3,a:1,d:2,s:.6,r:2}),op({ratio:.5,lvl:.35,fb:.25,a:1.4,d:2,s:.7,r:2})]}},
+ 'PERC FM':{style:'percfm',root:48,p:{alg:0,bright:1.35,ks:.1,cut:10000,res:.1,atk:.001,dec:.22,sus:0,rel:.08,
+  ops:[op({ratio:1,lvl:.9,a:.001,d:.22,s:0,r:.08}),op({ratio:1,lvl:.6,a:.001,d:.05,s:0,r:.03}),
+    op({ratio:3,lvl:.35,a:.001,d:.12,s:0,r:.05}),op({ratio:9,lvl:.3,fb:.4,a:.001,d:.03,s:0,r:.02})]}},
+ 'GLASS':{style:'cloche',root:84,p:{alg:0,bright:1.4,ks:.4,cut:15000,res:.02,atk:.001,dec:2.6,sus:0,rel:1.8,
+  ops:[op({ratio:1,lvl:.85,a:.001,d:2.6,s:0,r:1.8}),op({ratio:5,lvl:.5,a:.001,d:2,s:0,r:1.2}),
+    op({ratio:9,lvl:.3,a:.001,d:1.2,s:0,r:.8}),op({ratio:13,lvl:.22,a:.001,d:.8,s:0,r:.6})]}},
+ 'CLAVINET':{style:'pluck',root:60,p:{alg:0,bright:1.1,ks:.4,cut:7000,res:.08,atk:.001,dec:.7,sus:.15,rel:.12,
+  ops:[op({ratio:1,lvl:.9,a:.001,d:.7,s:.15,r:.12}),op({ratio:3,lvl:.55,vel:.7,a:.001,d:.3,s:.1,r:.1}),
+    op({ratio:5,lvl:.3,a:.001,d:.2,s:.05,r:.08}),op({ratio:1,lvl:.2,fb:.2,a:.001,d:.25,s:.0,r:.08})]}},
+ 'PAD FM':{style:'drone',root:60,p:{alg:6,bright:.9,ks:.1,cut:3600,res:.15,atk:.8,dec:1.8,sus:.9,rel:2.2,
+  lfoDest:2,lfoDepth:.25,lfoRate:.09,lfoWave:0,
+  ops:[op({ratio:1,lvl:.75,a:.8,d:1.8,s:.9,r:2.2}),op({ratio:1.5,lvl:.35,a:1,d:2,s:.8,r:2}),
+    op({ratio:2,lvl:.32,a:.9,d:2,s:.85,r:2}),op({ratio:3,lvl:.22,fb:.15,a:1.2,d:2,s:.8,r:2})]}}
+};
+const NPRE={
+ 'SUPERSAW':{style:'supersaw',p:{eng:0,chord:3,inv:0,spread:.35,uni:7,det:18,width:.9,sub:.2,mid:.2,tex:.35,evo:.25,evoAmt:.4,fbreath:.2,chorus:.35,atk:.05,dec:.6,sus:.9,rel:.6,cut:6500,res:.12,envAmt:.2}},
+ 'CORDES':{style:'cordes',p:{eng:1,chord:8,inv:1,spread:.5,uni:3,det:10,width:.75,sub:.1,mid:.3,tex:.55,evo:.2,evoAmt:.3,fbreath:.2,chorus:.55,atk:.4,dec:.8,sus:.9,rel:.9,cut:3200,res:.1,envAmt:.15}},
+ 'CRISTAL':{style:'cristal',p:{eng:2,chord:12,inv:2,spread:.6,uni:2,det:6,width:.9,sub:0,mid:.15,tex:.7,evo:.3,evoAmt:.35,fbreath:.15,chorus:.4,atk:.15,dec:1.2,sus:.8,rel:1.4,cut:11000,res:.05,envAmt:.1}},
+ 'DRONE':{style:'drone',p:{eng:3,chord:1,inv:0,spread:.4,uni:4,det:14,width:.8,sub:.45,mid:.2,tex:.6,evo:.5,evoAmt:.8,fbreath:.55,chorus:.25,atk:1.2,dec:2,sus:.9,rel:2.4,cut:1200,res:.35,ftype:3,envAmt:.3}},
+ 'SOMBRE':{style:'sombre',p:{eng:1,chord:9,inv:1,spread:.3,uni:4,det:12,width:.7,sub:.4,mid:.25,tex:.45,evo:.25,evoAmt:.4,fbreath:.2,chorus:.2,atk:.6,dec:1.4,sus:.85,rel:1.2,cut:800,res:.3,envAmt:.2}},
+ 'BRILLANTE':{style:'brillante',p:{eng:0,chord:4,inv:0,spread:.55,uni:7,det:22,width:.95,sub:0,mid:.2,tex:.3,evo:.2,evoAmt:.3,fbreath:.1,chorus:.4,atk:.04,dec:.5,sus:.85,rel:.5,cut:12000,res:.05,envAmt:.15}},
+ 'ÉVOLUTIVE':{style:'evolutive',p:{eng:0,chord:13,inv:1,spread:.45,uni:5,det:16,width:.85,sub:.15,mid:.25,tex:.5,evo:.6,evoAmt:.9,fbreath:.6,chorus:.35,atk:.8,dec:1.6,sus:.9,rel:1.8,cut:2500,res:.2,envAmt:.25}},
+ 'HORIZON':{style:'supersaw',p:{eng:2,chord:14,inv:2,spread:.8,uni:2,det:8,width:1,sub:.2,mid:.1,tex:.35,evo:.4,evoAmt:.6,fbreath:.3,chorus:.7,atk:1.5,dec:2,sus:.9,rel:3,cut:4000,res:.15,envAmt:.2}},
+ 'VERRE':{style:'cristal',p:{eng:2,chord:5,inv:2,spread:.5,uni:3,det:4,width:.85,sub:0,mid:.1,tex:.8,evo:.15,evoAmt:.25,fbreath:.1,chorus:.3,atk:.2,dec:1,sus:.7,rel:1.6,cut:14000,res:.1,envAmt:.1}},
+ 'MARÉE':{style:'drone',p:{eng:3,chord:10,inv:0,spread:.35,uni:5,det:16,width:.8,sub:.3,mid:.2,tex:.55,evo:.4,evoAmt:.7,fbreath:.7,chorus:.5,atk:1.8,dec:2,sus:.9,rel:2.8,cut:1600,res:.25,ftype:0,envAmt:.25}}
+};
 /* ---------------- NAPPES ---------------- */
 const NSTY={
  supersaw:{n:'Supersaw',r:{eng:0,uni:[5,9],det:[12,28],width:[.7,1],mid:[.1,.4],sub:[0,.3],chord:[0,1,3,4,7,9],cut:[2500,9000],res:[.05,.3],atk:[.03,.2],rel:[.3,.7],chorus:[0,.3]}},
@@ -125,7 +205,6 @@ const NSTY={
  brillante:{n:'Brillante',r:{eng:{p:[0,2]},uni:[5,8],det:[15,25],chord:[3,8,12,13],cut:[7000,15000],res:[0,.15],atk:[.02,.15],rel:[.4,.9],chorus:[.3,.6]}},
  evolutive:{n:'Évolutive',r:{eng:[0,1,2,3],uni:[3,7],evo:[.3,.7],evoAmt:[.5,1],fbreath:[.4,.8],cut:[1000,4000],res:[.2,.45],atk:[.4,1.2],rel:[1,2.5]}}};
 /* ---------------- FM ---------------- */
-const op=(o)=>Object.assign({ratio:1,fix:0,fhz:440,det:0,lvl:.8,a:.002,d:.5,s:.5,r:.3,fb:0,vel:.3,wave:0},o);
 const FSTY={
  cloche:{n:'Cloche',f:()=>({alg:pick([0,4]),ops:[op({ratio:1,a:.001,d:rr(1.5,3),s:0,r:rr(1,2.5)}),op({ratio:pick([3.5,4,5,7]),lvl:rr(.3,.6),a:.001,d:rr(.8,2),s:0,r:1}),op({ratio:1,lvl:.6,a:.001,d:rr(1,2.5),s:0,r:1.5}),op({ratio:pick([1.41,2.76,3.5]),lvl:rr(.3,.55),a:.001,d:rr(.5,1.5),s:0,r:1})],rel:2,sus:1}),root:72},
  basse:{n:'Basse',f:()=>({alg:pick([0,1,2]),ops:[op({ratio:1,a:.001,d:rr(.3,.8),s:rr(.4,.8),r:.12}),op({ratio:pick([1,.5,2]),lvl:rr(.4,.75),a:.001,d:rr(.08,.3),s:rr(.1,.35),r:.1,vel:.6}),op({ratio:1,lvl:rr(.2,.5),a:.001,d:.2,s:.2,r:.1}),op({ratio:pick([1,2]),lvl:rr(.1,.4),fb:rr(0,.4),a:.001,d:.15,s:.1,r:.1})],rel:.12,vmode:pick([0,1]),glide:pick([0,.04])}),root:36},
@@ -136,5 +215,5 @@ const FSTY={
  epiano:{n:'Piano électrique',f:()=>({alg:4,ops:[op({ratio:1,a:.001,d:rr(1.2,2.5),s:.15,r:.4}),op({ratio:pick([1,14]),lvl:rr(.35,.6),a:.001,d:rr(.3,.8),s:0,r:.3,vel:.8}),op({ratio:1,lvl:.55,a:.001,d:rr(1,2),s:.1,r:.4}),op({ratio:1,lvl:rr(.2,.4),fb:rr(.1,.3),a:.001,d:.6,s:0,r:.3,vel:.7})],rel:.4}),root:60},
  drone:{n:'Drone FM',f:()=>({alg:pick([1,3,5]),ops:[op({ratio:1,a:rr(.5,1.5),d:2,s:1,r:2}),op({ratio:pick([1.01,2.003,.499]),lvl:rr(.3,.6),a:rr(1,3),d:3,s:.7,r:2}),op({ratio:pick([1.5,2,3]),lvl:rr(.3,.6),a:rr(.5,2),d:2,s:.8,r:2}),op({ratio:pick([.5,1,7]),lvl:rr(.2,.5),fb:rr(.2,.5),a:2,d:2,s:.6,r:2})],rel:2,lfoDest:4,lfoDepth:rr(.2,.5),lfoRate:rr(.05,.3)}),root:48},
  percfm:{n:'Percussion FM',f:()=>({alg:pick([0,4]),ops:[op({ratio:1,a:.001,d:rr(.08,.3),s:0,r:.1}),op({fix:1,fhz:rr(200,3000),lvl:rr(.5,.9),a:.001,d:rr(.02,.1),s:0,r:.05}),op({ratio:1,lvl:.5,a:.001,d:.15,s:0,r:.1}),op({ratio:rr(1,9),lvl:rr(.3,.7),fb:rr(.3,.9),a:.001,d:.05,s:0,r:.05})],rel:.1}),root:48}};
-return{INTK,DRUM,CHAR,genDrum,wval,APRE,ASTY,VSTY,VPRE,WORDS,NSTY,FSTY,op,rr,pick,ri,val};})();
+return{INTK,DRUM,CHAR,genDrum,wval,APRE,APRE_STYLE,ASTY,VSTY,VPRE,VPRE_STYLE,WORDS,NSTY,NPRE,FSTY,FPRE,op,rr,pick,ri,val};})();
 if(typeof self!=='undefined')self.TB_STYLES=TB_STYLES;
