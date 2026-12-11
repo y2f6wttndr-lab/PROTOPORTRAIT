@@ -214,8 +214,14 @@ Points importants :
 * `cutoff` de tranche est forcé à 20 000 Hz par `applyParams` (`moteur.js:181`) : seul le
   **type** de filtre (`kv.filt`, 3 positions) agit sur le biquad des pistes batterie.
 * **Démasquage** (option `S.kit.dmq.on`, éteint par défaut) : 6 cloches d'EQ par piste,
-  insérées **entre le pan et les deux sorties** out/fx (`moteur.js:1347-1400`) ; à l'export,
-  les corrections du moment sont figées dans le rendu.
+  insérées **entre le pan et les deux sorties** out/fx. La tranche expose son panoramique
+  (`pan`, `tambour-audio.js:1832`) ; `buildGraph` le range dans `V[i].pan`, avec
+  `V[i].dry = sorties.out` et `V[i].wet = sorties.fx` (`moteur.js:162`). `dmqPose`
+  (`moteur.js:1399`) débranche `pan → dry/wet` et fait passer le signal par les cloches ;
+  `dmqRetire` (`moteur.js:1409`) remet le chemin direct. Une piste dont le panoramique
+  n'est pas exposé est laissée telle quelle, et `dmqDemarre` (`moteur.js:1444`) avale une
+  erreur éventuelle : **le démarrage du moteur ne dépend jamais du démasquage**. À l'export,
+  les corrections du moment sont figées dans le rendu (`dmqRendu`, `moteur.js:1415`).
 
 ### 4.3 Les briques et leur rôle
 
