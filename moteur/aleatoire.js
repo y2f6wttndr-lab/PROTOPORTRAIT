@@ -106,14 +106,15 @@ const ASTY={
  vol:{n:'En vol',pre:['MOSQUITO','BEE','FLY','BAT']},
  machine:{n:'Machine CMOS',pre:['CMOS BIRD','CMOS TRILL','CMOS MONKEY','CMOS BUG','SONAR','IRON BEAST'],j:.5}};
 /* ---------------- VOIX ---------------- */
-const WORDS={1:['sol','luna','mar','cielo','amor','noche','fuego','camino','sueño','viento','agua','flor','canto','alma'],2:['love','night','sea','sky','road','dream','fire','light','home','rain','gold','time'],3:['sora','umi','yume','hikari','kaze','hana','tsuki','kokoro','ame','yoru']};
+const WORDS={1:['sol','luna','mar','cielo','amor','noche','fuego','camino','sueño','viento','agua','flor','canto','alma'],2:['love','night','sea','sky','road','dream','fire','light','home','rain','gold','time'],3:['sora','umi','yume','hikari','kaze','hana','tsuki','kokoro','ame','yoru'],4:['vie','nuit','mer','ciel','route','rêve','feu','lumière','maison','pluie','or','temps','amour','voix']};
 const VSTY={
+ fr:     {n:'Voix FR',r:{lang:4,lyric:0,buzz:[.4,.75],breath:[.08,.25],reso:[.45,.75],artic:[.55,.9],cons:[.35,.7],shift:[-.25,.3],vmode:2,glide:[.03,.1]}},
  voyelle:{n:'Voyelle',r:{lang:0,vowel:[0,1],vowel2:[0,1],talk:[0,.3],buzz:[.3,.7],breath:[0,.25],reso:[.3,.8],rand:[0,.3],shift:[-.3,.3],vmode:0}},
  parle:  {n:'Parlé',r:{lang:0,vowel:[0,1],vowel2:[0,1],talk:[.55,.95],buzz:[.3,.6],breath:[.1,.3],reso:[.4,.7],rand:[.2,.5],shift:[-.3,.3],vmode:0}},
  choeur: {n:'Chœur',r:{lang:0,vowel:[.3,.9],vowel2:[.3,.9],talk:[0,.25],buzz:[.25,.5],breath:[.1,.3],reso:[.4,.8],rand:[.3,.6],vmode:3,uniN:[3,6],uniDet:[6,18],img:[.7,1],atk:[.1,.4],rel:[.4,1]}},
  chuchote:{n:'Chuchoté',r:{lang:0,vowel:[0,1],vowel2:[0,1],talk:[0,.6],buzz:[0,.2],breath:[.8,1],reso:[.5,.9],rand:[0,.3]}},
  robot:  {n:'Robot',r:{lang:2,lyric:0,buzz:[.9,1],breath:[0,.1],reso:[.6,.9],rand:0,artic:[.8,1],shift:[-.2,.2],vmode:1,glide:0}},
- chant:  {n:'Chant (mots)',r:{lang:[1,2,3],lyric:0,buzz:[.35,.65],breath:[.05,.2],reso:[.4,.7],artic:[.5,.9],cons:[.3,.7],shift:[-.3,.3],vmode:2,glide:[.03,.12]}},
+ chant:  {n:'Chant (mots)',r:{lang:[1,2,3,4],lyric:0,buzz:[.35,.65],breath:[.05,.2],reso:[.4,.7],artic:[.5,.9],cons:[.3,.7],shift:[-.3,.3],vmode:2,glide:[.03,.12]}},
  scat:   {n:'Scat',r:{lang:2,lyric:[1,2,3,4,5,6,7,8],buzz:[.4,.7],breath:[.05,.2],artic:[.6,1],cons:[.2,.5],vmode:0}},
  enfant: {n:'Enfant',r:{lang:0,shift:[.4,.85],vowel:[0,1],vowel2:[0,1],talk:[.2,.7],buzz:[.4,.7],breath:[.1,.3]}},
  geant:  {n:'Géant',r:{lang:0,shift:[-.9,-.45],vowel:[.4,1],vowel2:[.4,1],talk:[0,.4],buzz:[.5,.85],breath:[.05,.2],reso:[.5,.9]}}};
@@ -133,12 +134,22 @@ const VPRE={// presets de mots (noms JIANT, valeurs TAMBOUR·5)
  'LAMENTO ES':{lang:1,text:'ay que pena de amor',shift:-.2,buzz:.5,breath:.12,reso:.6,artic:.7,vmode:2,glide:.08},
  'HALO':{lang:1,text:'o-ra-cio',buzz:.3,breath:.2,reso:.6,vmode:3,uniN:6,uniDet:10,atk:.2,rel:.8},
  'MURMURE':{lang:3,text:'shizuka na yoru',buzz:.05,breath:.95,reso:.7,artic:.85,vmode:0},
- 'ECHO EN':{lang:2,text:'echo in the dark',shift:-.1,buzz:.45,breath:.2,reso:.65,artic:.9,vmode:1}};
+ 'ECHO EN':{lang:2,text:'echo in the dark',shift:-.1,buzz:.45,breath:.2,reso:.65,artic:.9,vmode:1},
+ 'CHANT FR':{lang:4,text:'la vie est belle',buzz:.48,breath:.1,reso:.55,artic:.72,vmode:2,glide:.05},
+ 'CHANSON FR':{lang:4,text:'quand la nuit tombe',shift:.28,buzz:.42,breath:.14,reso:.58,artic:.7,vmode:2,glide:.06},
+ 'VOIX FR':{lang:4,text:'bonjour je suis la voix',shift:-.05,buzz:.6,breath:.15,reso:.5,artic:.8,cons:.55,vmode:1},
+ 'HOMME FR':{lang:4,text:'le temps s en va',shift:-.35,buzz:.65,breath:.1,reso:.5,artic:.75,vmode:2,glide:.04},
+ 'FEMME FR':{lang:4,text:'l amour est la',shift:.3,buzz:.45,breath:.16,reso:.6,artic:.8,vmode:2,glide:.05},
+ 'ENFANT FR':{lang:4,text:'petit tambour',shift:.55,buzz:.5,breath:.18,reso:.6,artic:.85,vmode:2,glide:.04},
+ 'CHŒUR FR':{lang:4,text:'o-ra-ci-o',buzz:.35,breath:.18,reso:.6,vmode:3,uniN:5,uniDet:12,atk:.15,rel:.6},
+ 'NARRATEUR US':{lang:2,text:'the night is young',shift:-.2,buzz:.55,breath:.1,reso:.6,artic:.85,vmode:2,glide:.03},
+ 'SOUFFLE FR':{lang:4,text:'souffle doux',buzz:.08,breath:.9,reso:.55,artic:.8}};
 // style de chaque preset VOIX (le bouton STYLE le reprend) : même famille que les tables VSTY
 const VPRE_STYLE={
  'CANTOR ES':'chant','CANTORA ES':'chant','SINGER EN':'chant','UTA JA':'chant','WORD CHOIR':'choeur','SCAT EN':'scat',
  'ROBOT EN':'robot','WHISPER JA':'chuchote','AME ES':'chant','NIGHT EN':'parle','KAGE JA':'parle','CHORALE':'choeur',
- 'LAMENTO ES':'chant','HALO':'choeur','MURMURE':'chuchote','ECHO EN':'parle'};
+ 'LAMENTO ES':'chant','HALO':'choeur','MURMURE':'chuchote','ECHO EN':'parle','CHANT FR':'chant','CHANSON FR':'chant','VOIX FR':'parle','HOMME FR':'chant','FEMME FR':'chant',
+ 'ENFANT FR':'chant','CHŒUR FR':'choeur','NARRATEUR US':'parle','SOUFFLE FR':'chuchote'};
 const op=(o)=>Object.assign({ratio:1,fix:0,fhz:440,det:0,lvl:.8,a:.002,d:.5,s:.5,r:.3,fb:0,vel:.3,wave:0},o);
 /* ---------------- PRESETS : FM ET NAPPES ---------------- */
 // Un preset est une photo complète du son (pas une plage) : il sert de point de départ au tirage

@@ -52,7 +52,7 @@ const PARAMS = (() => {
   const VOIX = {
     vowel: lin(0, 1, 'VOYELLE', pct), vowel2: lin(0, 1, 'VOYELLE 2', pct), talk: lin(0, 1, 'PAROLE', pct), shift: lin(-1, 1, 'DÉCALAGE', bip),
     buzz: lin(0, 1, 'BUZZ', pct), breath: lin(0, 1, 'SOUFFLE', pct), reso: lin(0, 1, 'RÉSONANCE', pct), rand: lin(0, 1, 'HASARD', pct),
-    lang: en(['OFF', 'ES', 'EN', 'JA'], 'LANGUE'), lyric: en(['TEXTE', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'], 'PAROLES'),
+    lang: en(['OFF', 'FR', 'EN US', 'ES', 'JA'], 'LANGUE', [0, 4, 2, 1, 3]), lyric: en(['TEXTE', 'S1', 'S2', 'S3', 'S4', 'S5', 'S6', 'S7', 'S8'], 'PAROLES'),
     cons: lin(0, 1, 'CONSONNES', pct), pos: int(0, 127, 'POSITION', (x) => (x ? x : 'AUTO')), artic: lin(0, 1, 'ARTICULATION', pct),
     loop: en(['LIBRE', '1', '2', '4', '8'], 'BOUCLE', [0, 1, 2, 4, 8]), theme: int(0, 9, 'THÈME', (x) => x)
   };

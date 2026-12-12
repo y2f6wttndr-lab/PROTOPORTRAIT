@@ -88,67 +88,219 @@ const MODS = {"acid":(function (E) {
     };
   }),"tts":(function (E) {
     const SR = E.SR, blep = E.blep, TP = 2 * Math.PI;
-    const PHRASES = ['', 'a e i o u', 'bonjour', 'moteur', 'synthé', 'robot', 'alerte', 'tambour'];
+    // la même phrase dans chaque langue : le numéro de PHRASE garde son sens quand on change LANGUE
+    const PHRASES = [
+      ['', 'a e i o u', 'bonjour', 'moteur', 'synthé', 'robot', 'alerte', 'tambour', 'bienvenue', 'je suis la voix'],
+      ['', 'a e i o u', 'hello', 'motor', 'synthesizer', 'robot', 'alert', 'tambour', 'welcome', 'i am the voice']
+    ];
+    // voyelles : F1 et F2 (français, anglais US, nasales françaises)
+    const V0 = {
+      a: [700, 1220], e: [400, 2000], E: [380, 1500], i: [280, 2250], o: [450, 800], u: [300, 870],
+      eh: [580, 1800], ax: [500, 1450], oe: [500, 1400], Y: [300, 1800],
+      an: [650, 1100], on: [500, 900], in: [400, 1600], un: [500, 1400],
+      ih: [400, 1900], ae: [660, 1700], aa: [750, 1100], ah: [620, 1200], ao: [600, 900], uh: [450, 1050], er: [480, 1350]
+    };
     // segment : [type, F1, F2, durée (−1 = voyelle : suit le DÉBIT), voix, bruit, centre du bruit, Q du bruit]
     // types : 0 voyelle · 1 fricative · 2 occlusive · 3 sonante · 4 pause
-    const V0 = { a: [700, 1220], e: [400, 2000], E: [380, 1500], i: [280, 2250], o: [450, 800], u: [300, 870] };
     const C = {
       s: [1, 0, 0, .075, 0, 1, 6000, 3], S: [1, 0, 0, .085, 0, 1, 3000, 2.5], f: [1, 0, 0, .07, 0, .7, 2000, 1],
       z: [1, 0, 0, .07, .35, .8, 6000, 3], v: [1, 0, 0, .065, .35, .6, 2000, 1], j: [1, 0, 0, .075, .35, .8, 3000, 2.5],
       p: [2, 0, 0, .065, 0, 1, 900, 1.2], t: [2, 0, 0, .06, 0, 1, 4000, 1.5], k: [2, 0, 0, .065, 0, 1, 2000, 1.5],
       b: [2, 0, 0, .06, .3, .7, 900, 1.2], d: [2, 0, 0, .055, .3, .7, 4000, 1.5], g: [2, 0, 0, .06, .3, .7, 2000, 1.5],
       m: [3, 250, 1100, .06, .7, 0, 0, 1], n: [3, 250, 1600, .055, .7, 0, 0, 1],
-      l: [3, 380, 1300, .05, .9, 0, 0, 1], r: [3, 450, 1200, .05, .8, .15, 1500, 1], h: [1, 0, 0, .05, 0, .5, 1500, .7]
+      l: [3, 380, 1300, .05, .9, 0, 0, 1], r: [3, 450, 1200, .05, .8, .15, 1500, 1], h: [1, 0, 0, .05, 0, .5, 1500, .7],
+      // anglais US
+      T: [1, 0, 0, .06, 0, .45, 5000, 2], D: [1, 0, 0, .055, .4, .35, 4000, 2], Z: [1, 0, 0, .07, .5, .55, 2800, 1.8],
+      C: [2, 0, 0, .07, 0, .95, 3000, 2], J: [2, 0, 0, .07, .35, .8, 3000, 2], N: [3, 250, 2000, .055, .7, 0, 0, 1],
+      w: [3, 300, 700, .05, .8, 0, 0, 1], y: [3, 280, 2250, .05, .8, 0, 0, 1],
+      // le r français (uvulaire, frotté) et le r anglais (sonante) ; zh de « je »
+      R: [1, 0, 0, .06, .35, .45, 1300, 1.2]
     };
+    const ALIAS = { sh: 'S', ch: 'C', ny: 'n', ng: 'N', th: 'T', dh: 'D', zh: 'Z', j: 'j', x: 'k' };
     const cache = new Map();
-    function parse(txt) {
-      txt = String(txt || '').toLowerCase().slice(0, 120);
-      if (cache.has(txt)) return cache.get(txt);
-      let s = txt.replace(/[éèêë]/g, 'e').replace(/[àâä]/g, 'a').replace(/[îï]/g, 'i').replace(/[ôö]/g, 'o').replace(/[ùûü]/g, 'u').replace(/ç/g, 's')
-        .replace(/eau|au/g, 'o').replace(/ou/g, 'u').replace(/eu|œu/g, 'E').replace(/oi/g, 'ua').replace(/qu/g, 'k').replace(/ph/g, 'f')
-        .replace(/ch/g, 'S').replace(/gn/g, 'n').replace(/th/g, 't').replace(/x/g, 'ks').replace(/y/g, 'i').replace(/c/g, 'k').replace(/q/g, 'k').replace(/w/g, 'u');
-      const out = [];
-      for (const ch of s) {
-        if (V0[ch]) out.push([0, V0[ch][0], V0[ch][1], -1, 1, 0, 0, 1]);
-        else if (C[ch]) out.push(C[ch].slice());
-        else if (/[\s,.;:!?'-]/.test(ch)) { if (out.length && out[out.length - 1][0] !== 4) out.push([4, 0, 0, .07, 0, 0, 0, 1]); }
+
+    /* ---------------- français : lettres → phonèmes ---------------- */
+    function g2pFR(w) {
+      let s = String(w || '').toLowerCase().replace(/[’'`]/g, '').replace(/œ/g, 'oe').replace(/æ/g, 'e');
+      const EX = {
+        et: ['e'], est: ['eh'], cest: ['s', 'eh'], sept: ['s', 'eh', 't'], six: ['s', 'i', 's'], dix: ['d', 'i', 's'],
+        huit: ['w', 'i', 't'], deux: ['d', 'oe'], trois: ['t', 'R', 'w', 'a'], un: ['un'], une: ['Y', 'n'], homme: ['o', 'm'],
+        femme: ['f', 'a', 'm'], monsieur: ['m', 'Y', 's', 'y', 'oe'], oui: ['w', 'i'], non: ['n', 'on'], cinq: ['s', 'in', 'k'],
+        les: ['l', 'e'], des: ['d', 'e'], ces: ['s', 'e'], mes: ['m', 'e'], tes: ['t', 'e'], ses: ['s', 'e'],
+        ville: ['v', 'i', 'l'], mille: ['m', 'i', 'l'], tranquille: ['t', 'R', 'an', 'k', 'i', 'l']
+      };
+      if (EX[s]) return EX[s].slice();
+      // fin muette AVANT les accents : « synthé » garde son é, « porte » perd son e (et fait sonner le t)
+      let garde = 0;
+      if (s.length > 2 && /[^éèêë]es$/.test(s)) { s = s.slice(0, -1); garde = 1; }
+      if (s.length > 2 && /e$/.test(s)) { s = s.slice(0, -1); garde = 1; }
+      if (!garde && s.length > 1) {
+        for (let k = 0; k < 3; k++) {
+          const d = s[s.length - 1], av = s[s.length - 2] || '';
+          if ('stdxz'.includes(d) || d === 'p') { s = s.slice(0, -1); continue; }
+          if (d === 'c' && 'nmr'.includes(av)) { s = s.slice(0, -1); continue; }
+          if (d === 'g' && 'nm'.includes(av)) { s = s.slice(0, -1); continue; }
+          break;
+        }
+        // infinitif en -er : « chanter » → « chanté » (mer, hier, hiver, fer, cher gardent leur r)
+        if (/er$/.test(s) && s.length >= 5 && !/(eur|ier|ver|mer|fer|cher)$/.test(s)) { s = s.slice(0, -2) + 'e'; garde = 2; }
       }
+      s = s.replace(/[àâä]/g, 'a').replace(/[é]/g, '1').replace(/[èêë]/g, 'E').replace(/[îï]/g, 'i')
+        .replace(/[ôö]/g, 'o').replace(/[ùûü]/g, 'u').replace(/ç/g, 's').replace(/ÿ/g, 'i');
+      const o = [], V = 'aeiouyE1';
+      const voy = (k) => k >= 0 && k < s.length && V.includes(s[k]);
+      const n = s.length;
+      for (let i = 0; i < n; i++) {
+        const c = s[i], n1 = s[i + 1] || '', n2 = s[i + 2] || '', n3 = s[i + 3] || '';
+        if (c === 'c' && n1 === 'h') { o.push('S'); i++; continue; }
+        if (c === 'p' && n1 === 'h') { o.push('f'); i++; continue; }
+        if (c === 't' && n1 === 'h') { o.push('t'); i++; continue; }
+        if (c === 'g' && n1 === 'n') { o.push('n', 'y'); i++; continue; }
+        if (c === 'q' && n1 === 'u') { o.push('k'); i++; continue; }
+        if (c === 'g' && n1 === 'u' && 'eiyE'.includes(n2)) { o.push('g'); i++; continue; }
+        if ((c === 'a' || c === 'e' || c === 'o') && n1 === 'i' && n2 === 'l') {
+          o.push(c === 'a' ? 'a' : c === 'e' ? 'eh' : 'w', 'y'); i += 2; continue;
+        }
+        if (c === 'e' && n1 === 'u' && n2 === 'i' && n3 === 'l') { o.push('oe', 'y'); i += 3; continue; }
+        if (c === 'i' && n1 === 'l' && n2 === 'l') { o.push('i', 'y'); i += 2; continue; }
+        if (c === 't' && n1 === 'i' && n2 === 'o' && n3 === 'n') { o.push('s', 'y', 'on'); i += 3; continue; }
+        if (s.startsWith('eau', i)) { o.push('o'); i += 2; continue; }
+        if (c === 'i' && n1 === 'e' && n2 === 'n') { o.push('y', 'in'); i += 2; continue; }
+        if (c === 'o' && n1 === 'i' && n2 === 'n') { o.push('w', 'in'); i += 2; continue; }
+        if ((c === 'a' || c === 'e') && n1 === 'i' && n2 === 'n') { o.push('in'); i += 2; continue; }
+        if ('ae'.includes(c) && (n1 === 'n' || n1 === 'm') && (i + 2 >= n || !V.includes(n2) && n2 !== n1)) { o.push('an'); i++; continue; }
+        if (c === 'o' && (n1 === 'n' || n1 === 'm') && (i + 2 >= n || !V.includes(n2) && n2 !== n1)) { o.push('on'); i++; continue; }
+        if ((c === 'i' || c === 'y') && (n1 === 'n' || n1 === 'm') && (i + 2 >= n || !V.includes(n2) && n2 !== n1)) { o.push('in'); i++; continue; }
+        if (c === 'u' && (n1 === 'n' || n1 === 'm') && (i + 2 >= n || !V.includes(n2) && n2 !== n1)) { o.push('un'); i++; continue; }
+        if (c === 'o' && n1 === 'i') { o.push('w', 'a'); i++; continue; }
+        if (c === 'a' && n1 === 'u') { o.push('o'); i++; continue; }
+        if (c === 'e' && n1 === 'u') { o.push('oe'); i++; continue; }
+        if ((c === 'a' || c === 'e') && n1 === 'i') { o.push('eh'); i++; continue; }
+        if (c === 'o' && n1 === 'u') { o.push('u'); i++; continue; }
+        if (c === 'a' && n1 === 'y') { o.push('eh', 'i'); i++; continue; }
+        if (c === 'o' && n1 === 'y') { o.push('w', 'a', 'i'); i++; continue; }
+        if (c === 'u' && n1 === 'i') { o.push('Y', 'i'); i++; continue; }
+        if (c === 'y' && i === 0 && voy(1)) { o.push('y'); continue; }
+        if (c === 'y') { o.push('i'); continue; }
+        if (c === 'a') { o.push('a'); continue; }
+        if (c === 'E') { o.push('eh'); continue; }
+        if (c === '1') { o.push('e'); continue; }
+        if (c === 'e') { o.push(i === n - 1 ? (garde === 2 ? 'e' : 'ax') : 'e'); continue; }
+        if (c === 'i') { o.push('i'); continue; }
+        if (c === 'o') { o.push('o'); continue; }
+        if (c === 'u') { o.push('Y'); continue; }
+        if (c === 'c') { o.push(n1 && 'eiyE1'.includes(n1) ? 's' : 'k'); continue; }
+        if (c === 'g') { o.push(n1 && 'eiyE1'.includes(n1) ? 'Z' : 'g'); continue; }
+        if (c === 'j') { o.push('Z'); continue; }
+        if (c === 's') { o.push(voy(i - 1) && voy(i + 1) ? 'z' : 's'); continue; }
+        if (c === 'r') { o.push('R'); continue; }
+        if (c === 'x') { o.push('k', 's'); continue; }
+        if (c === 'h') continue;
+        if (c === 'w') { o.push('w'); continue; }
+        if (c === n1) continue;
+        if ('bdfklmnptvz'.includes(c)) o.push(c);
+      }
+      return o;
+    }
+    /* ---------------- anglais US : lettres → phonèmes ---------------- */
+    function g2pEN(w) {
+      const o = [], R = [['tion', ['S', 'ax', 'n']], ['igh', ['aa', 'i']], ['ough', ['ao']], ['th', ['T']], ['sh', ['S']],
+        ['ch', ['C']], ['ph', ['f']], ['ck', ['k']], ['ng', ['N']], ['qu', ['k', 'w']], ['wh', ['w']], ['ee', ['i']],
+        ['ea', ['i']], ['oo', ['u']], ['ou', ['ah', 'u']], ['ow', ['o', 'u']], ['ai', ['eh', 'i']], ['ay', ['eh', 'i']],
+        ['oy', ['o', 'i']], ['oi', ['o', 'i']], ['er', ['er']], ['ir', ['er']], ['ur', ['er']], ['ar', ['aa', 'r']],
+        ['or', ['ao', 'r']], ['au', ['ao']], ['aw', ['ao']], ['ei', ['eh', 'i']], ['ie', ['i']], ['ue', ['u']]];
+      const magic = /^[aeiou][bcdfgklmnprstvz]e$/;
+      for (let i = 0; i < w.length;) {
+        let hit = 0;
+        for (const [s, p] of R) if (w.startsWith(s, i)) { o.push(...p); i += s.length; hit = 1; break; }
+        if (hit) continue;
+        const c = w[i], m3 = w.substr(i, 3);
+        if ('aeiou'.includes(c)) {
+          if (magic.test(m3) && i + 3 === w.length) {
+            o.push({ a: 'eh', e: 'i', i: 'aa', o: 'o', u: 'u' }[c]);
+            if (c === 'i') o.push('i');
+            o.push(m3[1] === 'c' ? 's' : m3[1] === 'g' ? 'J' : m3[1]);
+            i += 3; continue;
+          }
+          o.push({ a: 'ae', e: 'eh', i: 'ih', o: 'aa', u: 'ah' }[c]); i++; continue;
+        }
+        if (c === 'y') { o.push(i === 0 ? 'y' : 'i'); i++; continue; }
+        if (c === 'c') { o.push('eiy'.includes(w[i + 1] || '') ? 's' : 'k'); i++; continue; }
+        if (c === 'x') { o.push('k', 's'); i++; continue; }
+        if (c === 'r') { o.push('r'); i++; continue; }
+        if (c === 'j') { o.push('J'); i++; continue; }
+        if ('bdfghklmnpqtvz'.includes(c)) o.push(c);
+        i++;
+      }
+      return o;
+    }
+    /* ---------------- phonèmes → segments ---------------- */
+    function segs(ph) {
+      const out = [];
+      for (let k = 0; k < ph.length; k++) {
+        const p = ph[k];
+        if (V0[p]) out.push([0, V0[p][0], V0[p][1], -1, 1, 0, 0, 1]);
+        else {
+          const key = C[p] ? p : ALIAS[p];
+          if (key && C[key]) out.push(C[key].slice());
+        }
+      }
+      return out;
+    }
+    // un mot dit en une fois (l'apostrophe du français ne coupe pas le mot : l'amour → lamour)
+    function parse(txt, lang) {
+      txt = String(txt || '').toLowerCase().slice(0, 120);
+      const key = lang + '|' + txt;
+      if (cache.has(key)) return cache.get(key);
+      const out = [];
+      const mots = txt.replace(/[?]/g, ' ').split(/\s+/).filter(Boolean);
+      const q = /[?]\s*$/.test(txt);
+      for (const m of mots) {
+        for (const w of m.split(/[-_']/)) {
+          if (!w) continue;
+          const seg = segs(lang ? g2pEN(w) : g2pFR(w));
+          if (seg.length) { out.push(...seg); out.push([4, 0, 0, .075, 0, 0, 0, 1]); }
+        }
+      }
+      out.q = q;
       while (out.length && out[out.length - 1][0] === 4) out.pop();
       if (!out.length) out.push([0, 700, 1220, -1, 1, 0, 0, 1]);
-      // consonnes sourdes : les formants partent déjà vers la voyelle suivante (coarticulation)
-      for (let k = 0; k < out.length; k++) if (!out[k][1]) {
-        let n = k + 1; while (n < out.length && !out[n][1]) n++;
-        const src = out[n] || out[k - 1] || [0, 500, 1500];
-        out[k][1] = src[1] || 500; out[k][2] = src[2] || 1500;
-      }
       if (cache.size > 64) cache.clear();
-      cache.set(txt, out);
+      cache.set(key, out);
       return out;
     }
     // filtre d'état (TPT) : coefficients au rythme de contrôle, passe-bande au rythme audio
     const coef = (c, f, q) => { const g = Math.tan(Math.PI * Math.min(f, SR * 0.45) / SR), k = 1 / q; c.a1 = 1 / (1 + g * (g + k)); c.a2 = g * c.a1; c.a3 = g * c.a2; };
     const bp = (c, x) => { const v3 = x - c.z2, v1 = c.a1 * c.z1 + c.a2 * v3, v2 = c.z2 + c.a2 * c.z1 + c.a3 * v3; c.z1 = 2 * v1 - c.z1; c.z2 = 2 * v2 - c.z2; return v1; };
     const flt = () => ({ a1: 1, a2: 0, a3: 0, z1: 0, z2: 0 });
+    const rnd = () => Math.random() * 2 - 1;
     return {
       init(V) {
-        V.m = { ph: 0, L: null, seg: 0, st: 0, f1: 700, f2: 1220, va: 0, na: 0, nf: 3000, nq: 1, F1: flt(), F2: flt(), FN: flt() };
+        V.m = { ph: 0, L: null, seg: 0, st: 0, f1: 700, f2: 1220, va: 0, na: 0, nf: 3000, nq: 1,
+          F1: flt(), F2: flt(), F3: flt(), FN: flt(), q: 0, f0m: 0, acc: 0, jit: 1 };
         return V.m;
       },
       noteOn(V, tr, leg) {
-        const s = V.m || this.init(V), p = tr.p, ph = p.phrase | 0;
-        s.L = parse(ph > 0 ? PHRASES[ph] || PHRASES[1] : (p.text || PHRASES[1]));
-        s.seg = 0; s.st = 0;
-        if (!leg) { s.f1 = s.L[0][1]; s.f2 = s.L[0][2]; s.va = 0; s.na = 0; }
+        const s = V.m || this.init(V), p = tr.p, lg = p.lang | 0, ph = p.phrase | 0;
+        const txt = ph > 0 ? (((PHRASES[lg] || PHRASES[0])[ph]) || (PHRASES[lg] || PHRASES[0])[1]) : (p.text || PHRASES[lg][1]);
+        s.L = parse(txt, lg); s.q = s.L.q ? 1 : 0;
+        s.seg = 0; s.st = 0; s.f0m = 0; s.acc = 0;
+        if (!leg) { const g = s.L[0]; s.f1 = g[1] || 700; s.f2 = g[2] || 1220; s.va = 0; s.na = 0; }
       },
       noteOff() {},
       ctrl(V, tr, dt) {
         const s = V.m || this.init(V), p = tr.p;
-        if (!s.L) s.L = parse(PHRASES[1]);
-        const L = s.L, vd = 0.08 + p.decay * 0.32, last = s.seg >= L.length - 1;
+        if (!s.L) s.L = parse(PHRASES[0][1], 0);
+        const L = s.L, pros = p.pros == null ? 0.55 : p.pros, vd = 0.085 + p.decay * 0.34;
         let g = L[s.seg], d = g[3] < 0 ? vd : g[3] * (0.7 + 0.6 * p.decay);
         s.st += dt;
-        if (s.st >= d && !last) { s.seg++; s.st = 0; g = L[s.seg]; d = g[3] < 0 ? vd : g[3] * (0.7 + 0.6 * p.decay); }
-        const held = s.seg >= L.length - 1 && (g[0] === 0 || g[0] === 3), over = !held && s.seg >= L.length - 1 && s.st >= d;
+        // la dernière voyelle d'une phrase se tient : la note décide de sa longueur
+        if (s.st >= d && s.seg < L.length - 1) {
+          s.seg++; s.st = 0; g = L[s.seg];
+          d = g[3] < 0 ? vd : g[3] * (0.7 + 0.6 * p.decay);
+          if (g[0] === 0) s.acc = 1;
+        }
+        const last = s.seg >= L.length - 1, held = last && (g[0] === 0 || g[0] === 3), over = !held && last && s.st >= d;
         let va = g[4], na = g[5];
         if (g[0] === 2) { const cl = d * 0.65; if (s.st < cl) na = 0; else { va = 0; na *= Math.exp(-(s.st - cl) / 0.012); } }
         if (g[0] === 4 || over) { va = 0; na = 0; }
@@ -156,15 +308,23 @@ const MODS = {"acid":(function (E) {
         s.va += (va - s.va) * ka; s.na += (na - s.na) * ka;
         s.f1 += (g[1] - s.f1) * kf; s.f2 += (g[2] - s.f2) * kf;
         if (g[6]) { s.nf = g[6]; s.nq = g[7]; }
-        const sh = Math.pow(2, (V.mCut || 0) * 0.5), q = 2 + p.formant_q * 14;
-        coef(s.F1, s.f1 * sh, q); coef(s.F2, s.f2 * sh, q * 1.3); coef(s.FN, s.nf, s.nq);
+        // prosodie : déclinaison de la phrase, montée sur « ? », accent au début de chaque voyelle
+        const u = L.length > 1 ? s.seg / (L.length - 1) : 1;
+        s.f0m = pros * (0.028 - 0.056 * u + (s.q ? 0.075 * Math.max(0, (u - 0.6) / 0.4) : 0));
+        s.acc *= Math.exp(-dt / 0.09);
+        const sh = Math.pow(2, (V.mCut || 0) * 0.5 + (p.vshift || 0) * 0.45), q = 2 + p.formant_q * 14;
+        coef(s.F1, s.f1 * sh, q); coef(s.F2, s.f2 * sh, q * 1.3); coef(s.F3, 2550 * sh, 260); coef(s.FN, s.nf, s.nq);
       },
       tick(V, tr, f) {
-        const s = V.m, p = tr.p, dt = Math.min(0.45, f / SR);
-        let q = s.ph + dt; if (q >= 1) q -= 1; s.ph = q;
+        const s = V.m, p = tr.p, pros = p.pros == null ? 0.55 : p.pros;
+        // prosodie appliquée à la fréquence AVANT le pas de phase, puis micro-jitter : deux voix ne sont jamais parfaitement droites
+        f *= 1 + (s.f0m || 0) + (s.acc || 0) * 0.012 * pros;
+        const dt = Math.min(0.45, f * (s.jit || 1) / SR);
+        let q = s.ph + dt; if (q >= 1) { q -= 1; s.jit = 1 + (Math.random() * 2 - 1) * 0.005 * (1 + pros); }
+        s.ph = q;
         const saw = 2 * q - 1 - blep(q, dt), nz = Math.random() * 2 - 1;
         const src = (saw * p.buzz + nz * p.breath * 0.6) * s.va;
-        const voiced = bp(s.F1, src) * 1.1 + bp(s.F2, src) * 0.75;
+        const voiced = bp(s.F1, src) * 1.1 + bp(s.F2, src) * 0.75 + bp(s.F3, src) * 0.34;
         const cons = bp(s.FN, nz) * s.na * p.cons * 1.6;
         let y = voiced + cons;
         if (p.dist > 0.01) { const dr = 1 + p.dist * 12; y = Math.tanh(y * dr) / Math.sqrt(dr); }
@@ -231,6 +391,10 @@ const PH={
  a:{t:'V',f:[750,1250,2550]},e:{t:'V',f:[450,1900,2550]},i:{t:'V',f:[280,2250,2950]},o:{t:'V',f:[460,850,2450]},u:{t:'V',f:[310,800,2300]},
  U:{t:'V',f:[330,1300,2400]},ih:{t:'V',f:[400,1900,2550]},eh:{t:'V',f:[580,1800,2600]},ae:{t:'V',f:[660,1700,2400]},aa:{t:'V',f:[750,1100,2450]},
  ao:{t:'V',f:[600,900,2450]},uh:{t:'V',f:[450,1050,2300]},ah:{t:'V',f:[620,1200,2550]},er:{t:'V',f:[480,1350,1650]},ax:{t:'V',f:[500,1450,2500]},
+ // français : nasales, eu, u, r uvulaire, j de « je », glides
+ an:{t:'V',f:[650,1100,2550]},on:{t:'V',f:[500,900,2450]},in:{t:'V',f:[400,1600,2550]},un:{t:'V',f:[500,1400,2400]},
+ oe:{t:'V',f:[500,1400,2400]},Y:{t:'V',f:[300,1800,2400]},
+ R:{t:'F',v:1,f:[450,1500,1900],fr:[1300,1.2],a:.28},Z:{t:'F',v:1,f:[350,1700,2600],fr:[2600,1.6],a:.7},
  p:{t:'S',v:0,f:[400,900,2300],b:[1100,1],asp:1},b:{t:'S',v:1,f:[400,900,2300],b:[1100,1]},
  t:{t:'S',v:0,f:[400,1700,2700],b:[3800,1.5],asp:1},d:{t:'S',v:1,f:[400,1700,2700],b:[3800,1.5]},
  k:{t:'S',v:0,f:[300,2100,2500],b:[2100,2],asp:1},g:{t:'S',v:1,f:[300,2100,2500],b:[2100,2]},
@@ -273,6 +437,74 @@ function g2pJA(w){const o=[];let i=0;const V='aeiou';
   if(n=='y'){o.push(c=='r'?'r':c,'y');i+=2;continue;}
   if(c=='r'){o.push('r');i++;continue;}if(c=='j'){o.push('j');i++;continue;}
   if(PH[c])o.push(c);i++;}return o;}
+function g2pFR(w){let s=String(w||'').toLowerCase().replace(/[’']/g,'').replace(/œ/g,'oe').replace(/æ/g,'e');
+ // exceptions utiles (mots très fréquents ou irréguliers)
+ const EX={et:['e'],est:['eh'],cest:['s','eh'],sept:['s','eh','t'],six:['s','i','s'],dix:['d','i','s'],huit:['w','i','t'],deux:['d','oe'],
+  trois:['t','R','w','a'],un:['un'],une:['Y','n'],homme:['o','m'],femme:['f','a','m'],monsieur:['m','Y','s','y','oe'],oui:['w','i'],
+  non:['n','on'],cinq:['s','in','k'],les:['l','e'],des:['d','e'],ces:['s','e'],mes:['m','e'],tes:['t','e'],ses:['s','e'],
+  ville:['v','i','l'],mille:['m','i','l'],tranquille:['t','R','an','k','i','l']};
+ if(EX[s])return EX[s].slice();
+ // fin muette AVANT les accents : « synthé » garde son é, « porte » perd son e (et fait sonner le t)
+ let garde=0;
+ if(s.length>2&&/[^éèêë]es$/.test(s)){s=s.slice(0,-1);garde=1;}
+ if(s.length>2&&/e$/.test(s)){s=s.slice(0,-1);garde=1;}
+ if(!garde&&s.length>1){
+  for(let k=0;k<3;k++){const d=s[s.length-1],av=s[s.length-2]||'';
+   if('stdxz'.includes(d)||d==='p'){s=s.slice(0,-1);continue;}
+   if(d==='c'&&'nmr'.includes(av)){s=s.slice(0,-1);continue;}
+   if(d==='g'&&'nm'.includes(av)){s=s.slice(0,-1);continue;}break;}
+  // infinitif en -er : « chanter » → « chanté » (mer, hier, hiver, fer, cher gardent leur r)
+  if(/er$/.test(s)&&s.length>=5&&!/(eur|ier|ver|mer|fer|cher)$/.test(s)){s=s.slice(0,-2)+'e';garde=2;}}
+ s=s.replace(/[àâä]/g,'a').replace(/[é]/g,'1').replace(/[èêë]/g,'E').replace(/[îï]/g,'i').replace(/[ôö]/g,'o')
+  .replace(/[ùûü]/g,'u').replace(/ç/g,'s').replace(/ÿ/g,'i');
+ const o=[],V='aeiouyE1',voy=(k)=>k>=0&&k<s.length&&V.includes(s[k]),n=s.length;
+ for(let i=0;i<n;i++){const c=s[i],n1=s[i+1]||'',n2=s[i+2]||'',n3=s[i+3]||'';
+  if(c==='c'&&n1==='h'){o.push('sh');i++;continue;}
+  if(c==='p'&&n1==='h'){o.push('f');i++;continue;}
+  if(c==='t'&&n1==='h'){o.push('t');i++;continue;}
+  if(c==='g'&&n1==='n'){o.push('ny');i++;continue;}
+  if(c==='q'&&n1==='u'){o.push('k');i++;continue;}
+  if(c==='g'&&n1==='u'&&'eiyE'.includes(n2)){o.push('g');i++;continue;}
+  if((c==='a'||c==='e'||c==='o')&&n1==='i'&&n2==='l'){o.push(c==='a'?'a':c==='e'?'eh':'w','y');i+=2;continue;}
+  if(c==='e'&&n1==='u'&&n2==='i'&&n3==='l'){o.push('oe','y');i+=3;continue;}
+  if(c==='i'&&n1==='l'&&n2==='l'){o.push('i','y');i+=2;continue;}
+  if(c==='t'&&n1==='i'&&n2==='o'&&n3==='n'){o.push('s','y','on');i+=3;continue;}
+  if(s.startsWith('eau',i)){o.push('o');i+=2;continue;}
+  if(c==='i'&&n1==='e'&&n2==='n'){o.push('y','in');i+=2;continue;}
+  if(c==='o'&&n1==='i'&&n2==='n'){o.push('w','in');i+=2;continue;}
+  if((c==='a'||c==='e')&&n1==='i'&&n2==='n'){o.push('in');i+=2;continue;}
+  if('ae'.includes(c)&&(n1==='n'||n1==='m')&&(i+2>=n||!V.includes(n2)&&n2!==n1)){o.push('an');i++;continue;}
+  if(c==='o'&&(n1==='n'||n1==='m')&&(i+2>=n||!V.includes(n2)&&n2!==n1)){o.push('on');i++;continue;}
+  if((c==='i'||c==='y')&&(n1==='n'||n1==='m')&&(i+2>=n||!V.includes(n2)&&n2!==n1)){o.push('in');i++;continue;}
+  if(c==='u'&&(n1==='n'||n1==='m')&&(i+2>=n||!V.includes(n2)&&n2!==n1)){o.push('un');i++;continue;}
+  if(c==='o'&&n1==='i'){o.push('w','a');i++;continue;}
+  if(c==='a'&&n1==='u'){o.push('o');i++;continue;}
+  if(c==='e'&&n1==='u'){o.push('oe');i++;continue;}
+  if((c==='a'||c==='e')&&n1==='i'){o.push('eh');i++;continue;}
+  if(c==='o'&&n1==='u'){o.push('u');i++;continue;}
+  if(c==='a'&&n1==='y'){o.push('eh','i');i++;continue;}
+  if(c==='o'&&n1==='y'){o.push('w','a','i');i++;continue;}
+  if(c==='u'&&n1==='i'){o.push('Y','i');i++;continue;}
+  if(c==='y'&&i===0&&voy(1)){o.push('y');continue;}
+  if(c==='y'){o.push('i');continue;}
+  if(c==='a'){o.push('a');continue;}
+  if(c==='E'){o.push('eh');continue;}
+  if(c==='1'){o.push('e');continue;}
+  if(c==='e'){o.push(i===n-1?(garde===2?'e':'ax'):'e');continue;}
+  if(c==='i'){o.push('i');continue;}
+  if(c==='o'){o.push('o');continue;}
+  if(c==='u'){o.push('Y');continue;}
+  if(c==='c'){o.push(n1&&'eiyE1'.includes(n1)?'s':'k');continue;}
+  if(c==='g'){o.push(n1&&'eiyE1'.includes(n1)?'Z':'g');continue;}
+  if(c==='j'){o.push('Z');continue;}
+  if(c==='s'){o.push(voy(i-1)&&voy(i+1)?'z':'s');continue;}
+  if(c==='r'){o.push('R');continue;}
+  if(c==='x'){o.push('k','s');continue;}
+  if(c==='h')continue;
+  if(c==='w'){o.push('w');continue;}
+  if(c===n1)continue;
+  if('bdfklmnptvz'.includes(c))o.push(c);}
+ return o;}
 function g2pEN(w){const o=[];const R=[['tion',['sh','ax','n']],['igh',['aa','i']],['ough',['ao']],['th',['th']],['sh',['sh']],['ch',['ch']],['ph',['f']],['ck',['k']],['ng',['ng']],['qu',['k','w']],['wh',['w']],
  ['ee',['i']],['ea',['i']],['oo',['u']],['ou',['ah','u']],['ow',['o','u']],['ai',['e','i']],['ay',['e','i']],['oy',['o','i']],['oi',['o','i']],['er',['er']],['ir',['er']],['ur',['er']],['ar',['aa','r']],['or',['ao','r']]];
  const magic=/^[aeiou][bcdfgklmnprstvz]e$/;
@@ -298,9 +530,9 @@ function syllabify(ph){const out=[];let cur={on:[],v:null,co:[]},pend=[];
    pend=[];cur.v=p;continue;}
   pend.push(p);}
  if(cur.v){cur.co.push(...pend);push();}return out;}
-function lyricToSyl(text,lang){text=(text||'').toLowerCase().replace(/[^a-zñáéíóúü_\- ]/g,' ');const ph=[];
+function lyricToSyl(text,lang){const fr=lang==4;if(fr)text=String(text||'').replace(/[’']/g,'_');text=(text||'').toLowerCase().replace((fr?/[^a-zàâäéèêëîïôöùûüÿçœñ_\- ]/g:/[^a-zñáéíóúü_\- ]/g),' ');const ph=[];
  for(const word of text.split(/\s+/).filter(Boolean)){const parts=word.split('_');parts.forEach((w,j)=>{
-  const chunks=w.split(/(-)/);for(const c of chunks){if(c=='-'){ph.push('-');continue;}if(!c)continue;ph.push(...(lang==3?g2pJA(c):lang==2?g2pEN(c):g2pES(c)));}});ph.push('|');}
+  const chunks=w.split(/(-)/);for(const c of chunks){if(c=='-'){ph.push('-');continue;}if(!c)continue;ph.push(...(lang==4?g2pFR(c):lang==3?g2pJA(c):lang==2?g2pEN(c):g2pES(c)));}});ph.push('|');}
  return syllabify(ph);}
 // durées de base (s) de chaque phase de consonne
 function consPhases(p,lang,sc){const P=PH[p];if(!P)return[];const d=x=>x*sc;
@@ -504,6 +736,7 @@ const FM={
   let out=0;const C=A.car;for(let q=0;q<C.length;q++)out+=s.o[C[q]];return out/Math.sqrt(C.length);},
  done(V){const s=V.m;if(!s)return true;const C=FMALG[V.tr.p.alg|0].car;for(let q=0;q<C.length;q++)if(s.env[C[q]].s!=0)return false;return true;}};
 
+VOIX.syl=lyricToSyl;
 const KINDS={voix:VOIX,animal:ANIMAL,nappe:NAPPE,fm:FM};
 // [modules] moteurs de son ajoutés (moteur/module-*.js) : chacun reçoit les outils communs et rend { init, noteOn, noteOff, ctrl?, tick }
 if(MODS)for(const k in MODS){try{KINDS[k]=MODS[k]({SR,TP,CR,clamp,rnd,st2r,blep,coef,ADSR,Filt});}catch(e){}}
@@ -524,7 +757,11 @@ class Track{
   this.p[k]=v;}
  // syllabe courante (même syllabe pour toutes les notes d'un accord → chœur)
  curSyl(t){const p=this.p,key=p.lang+'|'+p.lyric+'|'+p.text;
-  if(key!==this.sylKey){this.sylKey=key;const txt=p.lyric>0?SCAT[(p.lyric-1)%8]:(p.text||'');this.syl=lyricToSyl(txt||(p.lang==3?'ra ra ra':p.lang==2?'la la la':'la la la'),p.lang);this.sylI=-1;}
+  if(key!==this.sylKey){this.sylKey=key;const txt=p.lyric>0&&typeof SCAT!=='undefined'?SCAT[(p.lyric-1)%8]:(p.text||'');
+   const f=this.K&&this.K.syl?this.K.syl:(typeof lyricToSyl=='function'?lyricToSyl:null);
+   this.syl=f?f(txt||'la la la',p.lang):null;
+   if(!this.syl||!this.syl.length){this.syl=[];for(const w of (txt||'la la la').split(/\s+/))if(w)this.syl.push({on:[],v:'a',co:[]});}
+   this.sylI=-1;}
   if(!this.syl.length)return null;
   if(p.pos>0)return this.syl[(p.pos-1)%this.syl.length];
   if(Math.abs(t-this.sylT)>.004){this.sylI=(this.sylI+1)%this.syl.length;this.sylT=t;}return this.syl[this.sylI];}

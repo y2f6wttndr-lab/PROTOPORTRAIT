@@ -972,7 +972,7 @@ html.p4 .p4-clav-panels .par .fre-p.cache { display: block !important; }
 .p4-clav-panels .seg { flex-wrap: wrap; }
 .p4-clav-panels .tn-note { font-size: 9px; }
 html.p4 .p4-sel .p4m { width: 100%; height: 100%; border: 0; border-radius: 4px; background: transparent; color: #140c05; font: 700 8px var(--lcd); letter-spacing: .02em; padding: 0; }
-html.p4 .p4-sel .p4m.on, html.p4 .p4-sel .cfunc.on, html.p4 .p4-sel .rfunc.on, html.p4 .p4-sel .ffunc.on, html.p4 .p4-sel .pfunc.on { background: rgba(255,255,255,.28); color: #FFFDF4; text-shadow: 0 0 6px var(--c, #FFFDF4), 0 0 12px #fff; box-shadow: inset 0 0 0 2px #FFFDF4, inset 0 0 14px rgba(255,255,255,.55), 0 0 14px 2px var(--c, #FFFDF4), 0 0 30px 8px rgba(255,255,255,.35); transition: box-shadow .12s, background .12s; }
+html.p4 .p4-sel .p4m.on, html.p4 .p4-sel .cfunc.on, html.p4 .p4-sel .rfunc.on, html.p4 .p4-sel .ffunc.on, html.p4 .p4-sel .pfunc.on { background: rgba(255,255,255,.28); color: #140C05; text-shadow: none; box-shadow: inset 0 0 0 2px #FFFDF4, inset 0 0 14px rgba(255,255,255,.55), 0 0 14px 2px var(--c, #FFFDF4), 0 0 30px 8px rgba(255,255,255,.35); transition: box-shadow .12s, background .12s; }
 /* SHIFT : la rangée devient les raccourcis de pages */
 html.p4 .p4-sel .pfunc { display: none; width: 100%; height: 100%; border: 0; border-radius: 4px; background: transparent; color: #140c05; font: 700 8px var(--lcd); letter-spacing: .02em; padding: 0; }
 html.p4 .scr.pistes.pg-shift .p4-sel .p4m,
@@ -1287,3 +1287,12 @@ input.txt.rnom { width: 220px; max-width: 40vw; }
 .rcol::-webkit-color-swatch-wrapper { padding: 0; }
 .rcol::-webkit-color-swatch { border: 0; border-radius: 2px; }
 .rcol::-moz-color-swatch { border: 0; border-radius: 2px; }
+/* [PAROLE] langue, voix courante, grille des voix dans la bulle CHOISIR */
+.par-voix-nom{flex:0 1 auto;max-width:38%;min-width:60px;font-size:15px;font-weight:900;color:var(--tb-ink);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.voix-grille{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:6px;padding:2px 0 10px}
+.voix-grille .pbtn{min-height:44px;font-size:15px}
+.voix-grille .pbtn.on{background:var(--tb-orange);border-color:var(--tb-orange);color:#14100c}
+.voix-aide{font-size:13px;line-height:1.35;color:var(--tb-dim);padding:0 0 8px}
+/* [MÉMOIRE] les six onglets passent à la ligne : AMBIANCES reste visible sur iPad portrait */
+.mem-head{flex-wrap:wrap}
+.mem-head .seg{flex:1 1 100%;width:100%}

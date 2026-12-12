@@ -60,11 +60,11 @@ const PISTES = (() => {
     const env = h('canvas', { class: 'env', width: 832, height: 432 });
     // grille 8×8 : les 64 pas de la piste choisie
     const pat = h('canvas', { class: 'pat', width: 432, height: 432 });
-    const GM = ['MOTIF', 'SEQ', 'MÉMOIRE', 'CHAÎNE', 'COUCHES'];
+    const GM = ['MOTIF', 'SEQ', 'MÉMOIRE', 'CHAÎNE', 'COUCHES', 'PATTERN', 'SONG'];
     // [COUCHES] ST.edLay > 0 : la grille MOTIF dessine et modifie les pas de cette couche (et non la base)
     const LY = () => ST.edLay | 0, SS = (i) => (LY() ? TB.couches.get(i, LY()).s : TB.S.pat.t[i].s);
     const patT = h('button', { class: 'chip solid', 'aria-label': 'Mode de la matrice 8×8' }, GM[ST.edGrid | 0] || 'MOTIF'), patL = h('button', { class: 'lcdt', 'aria-label': 'Longueur / chaîne' }, '16 PAS');
-    const GMCOL = ['#FFB13D', '#33C8D8', '#9B5CF0', '#46C35A', '#E85CB4'];
+    const GMCOL = ['#FFB13D', '#33C8D8', '#9B5CF0', '#46C35A', '#E85CB4', '#FF8A1E', '#3D7DFF'];
     let gmT = 0, gmMaxT = 0, gmAnimStart = 0, gmAnimColor = '#FFB13D', gmStopAt = 0;
     const gmAge = () => {
       if (!gmAnimStart) return 0;
@@ -150,9 +150,9 @@ const PISTES = (() => {
     el._proj = projT;
     // ---------- [MODE 4 PISTES] le même écran rangé en carré (ui-quatre.js) : les mêmes éléments changent de place ----------
     const modeB = GM.map((n, k) => { const b = h('button', { class: 'p4m', 'aria-label': 'Matrice : ' + n }, n);
-      press(b, { down: () => { ST.edGrid = k; ST.page = 0; patT.textContent = GM[k]; patSig = ''; gmFlash(k); CTRL.saveSoon(); }, up: () => gmStop(), id: 'matmode:' + k }); return b; });
+      press(b, { down: () => { ST.edGrid = k; ST.page = 0; if (k === 5 || k === 6) { ST.edLay = 0; patPage = 0; } patT.textContent = GM[k]; patSig = ''; gmFlash(k); CTRL.saveSoon(); }, up: () => gmStop(), id: 'matmode:' + k }); return b; });
     // les modes de la matrice sont mappables au MIDI (LEARN)
-    CTRL.ext('matmode', { fire(r, on) { if (on === false) return; const k = +r.arg | 0; if (k < 0 || k > 4) return; ST.edGrid = k; ST.page = 0; patT.textContent = GM[k]; patSig = ''; gmFlash(k); CTRL.saveSoon(); CTRL.emit('state', 'page'); }, label: (r) => 'MODE MATRICE ' + (GM[+r.arg | 0] || '') });
+    CTRL.ext('matmode', { fire(r, on) { if (on === false) return; const k = +r.arg | 0; if (k < 0 || k >= GM.length) return; ST.edGrid = k; ST.page = 0; if (k === 5 || k === 6) { ST.edLay = 0; patPage = 0; } patT.textContent = GM[k]; patSig = ''; gmFlash(k); CTRL.saveSoon(); CTRL.emit('state', 'page'); }, label: (r) => 'MODE MATRICE ' + (GM[+r.arg | 0] || '') });
     let slotConf = -1;
     const slots = [...Array(16)].map((_, k) => {
       const b = h('button', { class: 'p4s', 'aria-label': 'Séquence ' + (k + 1) + ' du song' }, String(k + 1));
@@ -301,9 +301,14 @@ const PISTES = (() => {
       const v = Math.round(TB.S.bpm) + ' BPM'; if (bpmT.textContent !== v) bpmT.textContent = v;
     }
     press(chip, { tap: () => sounds(chip, ST.sel), long: () => sounds(chip, ST.sel) });
-    patT._tip = 'MATRICE 8×8 : MOTIF (64 pas) · SEQ (toucher = choisir le pas, molettes = ses réglages) · MÉMOIRE (64 mémoires motif + son) · CHAÎNE (enchaînement des mémoires)';
-    press(patT, { down: () => { ST.edGrid = ((ST.edGrid | 0) + 1) % GM.length; ST.page = 0; patT.textContent = GM[ST.edGrid]; patSig = ''; gmFlash(ST.edGrid); CTRL.saveSoon(); toast('MATRICE : ' + GM[ST.edGrid]); }, up: () => gmStop() });
-    press(patL, { tap: () => { if ((ST.edGrid | 0) !== 3) return; const g = TB.motif.get(ST.sel); TB.motif.chainOn(ST.sel, g.chainOn ? 0 : 1); TB.save(); patSig = ''; toast(g.chainOn ? 'CHAÎNE COUPÉE' : 'CHAÎNE EN LECTURE'); } });
+    patT._tip = 'MATRICE 8×8 : MOTIF (64 pas) · SEQ (toucher = choisir le pas, molettes = ses réglages) · MÉMOIRE (64 mémoires motif + son) · CHAÎNE (enchaînement des mémoires) · COUCHES · PATTERN (8 pistes × 8 pas, page 1–8 / 9–16) · SONG (16 séquences)';
+    press(patT, { down: () => { ST.edGrid = ((ST.edGrid | 0) + 1) % GM.length; ST.page = 0; if ((ST.edGrid | 0) === 5 || (ST.edGrid | 0) === 6) { ST.edLay = 0; patPage = 0; } patT.textContent = GM[ST.edGrid]; patSig = ''; gmFlash(ST.edGrid); CTRL.saveSoon(); toast('MATRICE : ' + GM[ST.edGrid]); }, up: () => gmStop() });
+    press(patL, { tap: () => {
+      const gm = ST.edGrid | 0;
+      if (gm === 3) { const g = TB.motif.get(ST.sel); TB.motif.chainOn(ST.sel, g.chainOn ? 0 : 1); TB.save(); patSig = ''; toast(g.chainOn ? 'CHAÎNE COUPÉE' : 'CHAÎNE EN LECTURE'); }
+      else if (gm === 5) { patPage = patPage ? 0 : 1; patSig = ''; toast('PATTERN · PAS ' + (patPage * 8 + 1) + '–' + (patPage * 8 + 8)); }
+      else if (gm === 6) toast('SONG · SÉQUENCE ' + ((TB.bank.slot | 0) + 1) + ' · ' + TB.bank.list.filter((x) => x).length + '/16');
+    } });
     press(pageL, { tap: () => CTRL.fire('page:-1'), long: () => menu(pageL, 'page:-1') });
     press(pageR, { tap: () => CTRL.fire('page:+1'), long: () => menu(pageR, 'page:+1') });
     press(pageT, { tap: () => CTRL.fire('page:+1') });
@@ -726,7 +731,7 @@ const PISTES = (() => {
     // MÉMOIRE : toucher = rappeler la mémoire (motif + son) ; appui long = enregistrer ici
     // CHAÎNE : rangées 1–2 = les 16 cases de la chaîne (toucher = y mettre la mémoire choisie, appui long = vider) ;
     //          rangées 3–8 = mémoires 1–48 (toucher = la choisir) ; toucher l'étiquette en haut = chaîne en lecture / coupée
-    let pick = 0;
+    let pick = 0, patPage = 0;
     function touchGlow() {
       if (touchK < 0) return;
       const c = pgx, W = pat.width, gap = 6, cs = (W - gap * 7) / 8;
@@ -751,6 +756,17 @@ const PISTES = (() => {
       gmOverlay(); touchGlow();
     }
     function gridTap(i, k, gm) {
+      if (gm === 5) {
+        const r = k >> 3, q = k & 7, step = patPage * 8 + q;
+        ST.sel = r; ST.edLay = 0; ST.stepLast = step;
+        setStep(r, step, !(TB.S.pat.t[r].s[step] && TB.S.pat.t[r].s[step].on), true);
+        patSig = ''; CTRL.emit('state', 'all'); return;
+      }
+      if (gm === 6) {
+        if (k >= 16) return;
+        if (!TB.bank.list[k]) { toast('SÉQUENCE ' + (k + 1) + ' VIDE · APPUI LONG POUR Y RANGER LA SÉQUENCE EN COURS'); patSig = ''; return; }
+        TB.bank.load(k, false); CTRL.applyMutes(); toast(TB.playing ? 'SÉQUENCE ' + (k + 1) + ' À LA MESURE SUIVANTE' : 'SÉQUENCE ' + (k + 1)); patSig = ''; return;
+      }
       if (gm === 4) { const r = k >> 3, q = k & 7, on = TB.couches.toggle(r, q); ST.sel = r; ST.edLay = q; TB.save(); patSig = ''; toast('T' + (r + 1) + ' · ' + (q ? 'COUCHE ' + (q + 1) : 'BASE') + (on ? ' ON' : ' OFF') + (TB.playing ? ' · ' + TB.dj.LAUNCH[TB.dj.launch] : '')); return; }
       if (gm === 1) { ST.stepLast = k; ST.stepRow = k >> 3; const st = TB.S.pat.t[i].s[k]; if (st.on && !TB.playing) MODES.auditionStep(i, k); patSig = ''; CTRL.emit('pattern', i); return; }
       if (gm === 2) { if (TB.motif.load(i, k)) { TB.save(); UI.kitRev++; CTRL.emit('pattern', i); toast('T' + (i + 1) + ' ← MÉMOIRE ' + (k + 1) + ' (MOTIF + SON)'); } else toast('MÉMOIRE ' + (k + 1) + ' VIDE · APPUI LONG = ENREGISTRER ICI'); patSig = ''; return; }
@@ -758,6 +774,8 @@ const PISTES = (() => {
       const c = TB.motif.get(i).chain; c[k] = pick + 1; TB.motif.chain(i, c); TB.save(); patSig = '';
     }
     function gridLong(i, k, gm) {
+      if (gm === 5) { const r = k >> 3, q = k & 7, step = patPage * 8 + q; ST.sel = r; ST.edLay = 0; stepAcc(r, step); patSig = ''; return; }
+      if (gm === 6) { if (k >= 16) return; TB.bank.store(k); TB.save(); toast('SÉQUENCE EN COURS → ' + (k + 1)); patSig = ''; return; }
       if (gm === 4) { ST.sel = k >> 3; ST.edLay = k & 7; ST.edGrid = 0; patT.textContent = GM[0]; patSig = ''; gmFlash(0); setTimeout(gmStop, 650); CTRL.saveSoon(); toast(ST.edLay ? 'ÉDITION DE LA COUCHE ' + (ST.edLay + 1) + ' DE T' + (ST.sel + 1) + ' · REVENIR À LA BASE : APPUI LONG SUR BASE (COUCHES)' : 'ÉDITION DE LA BASE DE T' + (ST.sel + 1)); return; }
       if (gm === 1) { setStep(i, k, !TB.S.pat.t[i].s[k].on); patSig = ''; return; }
       if (gm === 2) { TB.motif.store(i, k); TB.save(); toast('MÉMOIRE ' + (k + 1) + ' ← T' + (i + 1) + ' (MOTIF + SON)'); patSig = ''; return; }
@@ -781,9 +799,60 @@ const PISTES = (() => {
       }
       gmOverlay(); touchGlow();
     }
+    // PATTERN : les 8 pistes sur 8 pas (page 1–8 ou 9–16) ; une rangée = une piste, sa couleur = celle de la matrice
+    function drawPatternAll() {
+      const c = pgx, W = pat.width, gap = 6, cs = (W - gap * 7) / 8, i = ST.sel;
+      let s = 'P' + patPage + '|' + i + '|' + ST.stepLast + '|' + (TB.playing ? 1 : 0);
+      for (let r = 0; r < 8; r++) { const T = TB.S.pat.t[r], len = Math.max(1, T.len | 0); s += '|' + len + ',' + (TB.playing ? (ST.pos[r] | 0) : -1); for (let q = 0; q < 8; q++) { const st = T.s[patPage * 8 + q] || {}; s += (st.on ? 1 : 0) + '' + (st.acc ? 1 : 0); } }
+      if (s === patSig) return; patSig = s;
+      const lt = 'PAS ' + (patPage * 8 + 1) + '–' + (patPage * 8 + 8); if (patL.textContent !== lt) patL.textContent = lt;
+      c.clearRect(0, 0, W, W); c.textAlign = 'center'; c.textBaseline = 'middle';
+      const lcd = getComputedStyle(document.body).getPropertyValue('--lcd');
+      c.font = '700 ' + Math.round(cs * 0.28) + 'px ' + lcd;
+      for (let r = 0; r < 8; r++) {
+        const T = TB.S.pat.t[r], len = Math.max(1, T.len | 0), here = TB.playing ? (ST.pos[r] | 0) : -1;
+        for (let q = 0; q < 8; q++) {
+          const k = patPage * 8 + q, st = T.s[k] || {}, x = q * (cs + gap), y = r * (cs + gap), inL = k < len;
+          c.fillStyle = inL ? (st.on ? ROWC[r] : CTRL.rgba('.1')) : CTRL.rgba('.04');
+          c.fillRect(x, y, cs, cs);
+          if (st.on && st.acc) { c.fillStyle = '#FFF6E2'; const z = cs * 0.3; c.fillRect(x + (cs - z) / 2, y + (cs - z) / 2, z, z); }
+          if (q === 0) { c.fillStyle = st.on ? '#140C05' : ROWC[r]; c.fillText('T' + (r + 1), x + cs * 0.27, y + cs * 0.27); }
+          if (here === k) { c.fillStyle = 'rgba(255,242,214,.35)'; c.fillRect(x, y, cs, cs); }
+          const sel = r === i; c.lineWidth = sel ? 3 : 1.5; c.strokeStyle = sel ? ROWC[r] : CTRL.rgba('.28');
+          c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, cs - c.lineWidth, cs - c.lineWidth);
+        }
+      }
+      gmOverlay(); touchGlow();
+    }
+    // SONG : les 16 séquences du morceau sur deux rangées ; toucher = jouer, appui long = y ranger la séquence en cours
+    function drawSong() {
+      const c = pgx, W = pat.width, gap = 6, cs = (W - gap * 7) / 8;
+      const L = TB.bank.list, cur = TB.bank.slot | 0, pd = TB.bank.pending | 0, bl = Math.floor(performance.now() / 250) % 2;
+      let s = 'S|' + cur + '|' + pd + '|' + bl + '|'; for (let k = 0; k < 16; k++) s += L[k] ? 1 : 0;
+      if (s === patSig) return; patSig = s;
+      const n = L.filter((x) => x).length, lt = 'SONG · ' + n + '/16'; if (patL.textContent !== lt) patL.textContent = lt;
+      c.clearRect(0, 0, W, W); c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = '700 ' + Math.round(cs * 0.38) + 'px ' + getComputedStyle(document.body).getPropertyValue('--lcd');
+      for (let r = 0; r < 8; r++) for (let q = 0; q < 8; q++) {
+        const k = r * 8 + q, x = q * (cs + gap), y = r * (cs + gap), on = r < 2 && !!L[k];
+        c.fillStyle = r < 2 ? (on ? ROWC[q] : CTRL.rgba('.1')) : CTRL.rgba('.03');
+        c.fillRect(x, y, cs, cs);
+        if (r < 2) {
+          c.fillStyle = on ? '#140C05' : CTRL.amb(); c.fillText(String(k + 1), x + cs / 2, y + cs / 2 + 1);
+          const hot = cur === k, pend = pd === k && bl;
+          c.lineWidth = hot ? 4 : pend ? 3 : 1.5; c.strokeStyle = hot ? '#FFF2D6' : pend ? '#FFCF7C' : CTRL.rgba('.28');
+          c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, cs - c.lineWidth, cs - c.lineWidth);
+        }
+      }
+      gmOverlay(); touchGlow();
+    }
     // redessinée seulement quand un pas, la longueur ou la tête de lecture change
     function drawPat() {
-      const gm = ST.edGrid | 0; if (gm === 2 || gm === 3) { drawGridAlt(gm); return; } if (gm === 4) { drawLay(); return; }
+      const gm = ST.edGrid | 0;
+      if (gm === 2 || gm === 3) { drawGridAlt(gm); return; }
+      if (gm === 4) { drawLay(); return; }
+      if (gm === 5) { drawPatternAll(); return; }
+      if (gm === 6) { drawSong(); return; }
       const SX = SS(ST.sel);
       const i = ST.sel, T = TB.S.pat.t[i], len = T.len, pos = TB.playing ? ST.pos[i] : -1;
       let s = gm + '|' + (gm ? ST.stepLast : '') + '|' + i + '|' + len + '|' + pos + '|' + LY() + '|g' + Math.round(gmAge() * 12) + '|t' + touchK + '|'; for (let k = 0; k < 64; k++) { const st = SX[k]; s += st.on ? (st.acc ? 'A' : 'o') : '.'; }
@@ -938,7 +1007,7 @@ const PISTES = (() => {
       }));
     }
     if (kv.type === 'voix' || kv.type === 'tts') {
-      const inp = h('input', { class: 'txt', type: 'text', value: kv.p.text || '', placeholder: kv.type === 'tts' ? 'texte dit par la voix (PHRASE = TEXTE LIBRE)' : 'texte chanté (langue ES / EN / JA, paroles = TEXTE)', maxlength: 120 });
+      const inp = h('input', { class: 'txt', type: 'text', value: kv.p.text || '', placeholder: kv.type === 'tts' ? 'texte dit par la voix (PHRASE = TEXTE LIBRE)' : 'texte chanté (langue FR / EN US / ES / JA, paroles = TEXTE)', maxlength: 120 });
       inp.addEventListener('change', () => { TB.setParam(i, 'text', inp.value); TB.commit(); TB.save(); });
       sonsBox.append(h('div', { class: 'pop-s' }, 'TEXTE'), inp);
     }

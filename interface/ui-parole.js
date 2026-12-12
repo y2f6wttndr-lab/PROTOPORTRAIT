@@ -1,28 +1,42 @@
 /* TAMBOUR·5 — interface : TEXTE-PAROLE (vue 8 du SAMPLER). Module à part, accueilli par le sampler.
  * Une piste T5 à T8 dit le texte tapé (moteur module-tts.js, Text to speech). On écrit au clavier AZERTY de l'écran (il sert
  * seulement à écrire : il ne joue aucune note et n'enregistre rien ; le clavier de l'iPad marche aussi), on choisit une voix
- * (PAROLE, ROBOT, FANTÔME, ALERTE, ou une voix à soi), on règle débit, souffle, résonance… puis :
- *   ▶ ÉCOUTER        la piste dit la phrase
+ * (toutes celles du moteur TTS, groupées FRANÇAIS / EN US, ou une voix à soi), une langue FR ou EN US, puis :
+ *   ▶ ÉCOUTER        la piste dit la phrase (voix du moteur, réglable, jouable et enregistrable)
  *   ● ENREGISTRER SUR LE PAD   la phrase rendue devient l'échantillon du pad choisi du sampler (jouée ensuite au clavier ou aux pads)
- *   GARDER LA VOIX   réglages et texte deviennent une voix à soi, rappelée par sa puce (gardée dans le navigateur)
+ *   ▶ NATURELLE      la phrase est dite par une voix du SYSTÈME (la même famille que la voix de la page d'accueil) : c'est une
+ *                    écoute confortable, hors piste — elle ne se joue pas au séquenceur et ne s'enregistre pas sur un pad.
+ *   GARDER LA VOIX   réglages (dont la langue) et texte deviennent une voix à soi, rappelée par son nom (gardée dans le navigateur)
  * Si la piste n'est pas en Text to speech, le premier geste l'y passe (↶ pour annuler).
  * Les commandes ont un nom CTRL « parole:… » (MIDI learn, SMC). Licence : GPL-3.0 (voir CREDITS.md).
  */
 const PAROLE = (() => {
   'use strict';
   const KEY = 'tambour5.parole.voix';
-  const VOIX = ['PAROLE', 'ROBOT', 'FANTÔME', 'ALERTE'];
+  const VOIX_BASE = ['PAROLE', 'ROBOT', 'FANTÔME', 'ALERTE'];   // secours si le moteur n'est pas encore là
   const REGL = [['decay', 'DÉBIT'], ['breath', 'SOUFFLE'], ['formant_q', 'RÉSONANCE'], ['buzz', 'VOIX'], ['cons', 'CONSONNES'], ['dist', 'DISTORSION']];
-  const CLES = ['buzz', 'breath', 'formant_q', 'decay', 'cons', 'dist'];
+  const CLES = ['buzz', 'breath', 'formant_q', 'decay', 'cons', 'dist', 'lang', 'vshift', 'pros'];
   const RANGS = ['AZERTYUIOP', 'QSDFGHJKLM', 'WXCVBN', 'ÉÈÀÇ\'?!'];
+  // même personnage dans l'autre langue (le sélecteur FR / EN US suit la voix choisie)
+  const JUMEAU = { 'NATURELLE': 'US NATURELLE', 'US NATURELLE': 'NATURELLE', 'HOMME': 'US HOMME', 'US HOMME': 'HOMME',
+    'FEMME': 'US FEMME', 'US FEMME': 'FEMME', 'NARRATEUR': 'US NARRATEUR', 'US NARRATEUR': 'NARRATEUR',
+    'ENFANT': 'US ENFANT', 'US ENFANT': 'ENFANT', 'DOUCE': 'US FEMME', 'GRAVE': 'US HOMME' };
 
   const B = () => {
     if (!ST.parole || typeof ST.parole !== 'object') ST.parole = {};
-    const b = ST.parole; b.piste = Math.max(4, Math.min(7, b.piste == null ? 6 : b.piste | 0)); return b;
+    const b = ST.parole; b.piste = Math.max(4, Math.min(7, b.piste == null ? 6 : b.piste | 0));
+    b.natVoix = typeof b.natVoix === 'string' ? b.natVoix : '';
+    return b;
   };
   const kv = () => TB.S.kit.v[B().piste];
   const estTts = () => kv().type === 'tts';
   const texte = () => String((estTts() && kv().p.text) || '');
+  const lang = () => (estTts() && kv().p.lang ? 1 : 0);
+  const langNom = () => (lang() ? 'EN US' : 'FR');
+  const presets = () => {
+    try { const l = TB.preset.list('tts'); return l && l.length ? l : VOIX_BASE; } catch (e) { return VOIX_BASE; }
+  };
+  const presetLang = () => ((typeof TB_MODULES !== 'undefined' && TB_MODULES.tts && TB_MODULES.tts.presetLang) || {});
 
   // ---------- voix à soi (navigateur ; jamais d'erreur si le stockage manque) ----------
   function mesVoix() { try { const o = JSON.parse(localStorage.getItem(KEY) || '{}'); return o && typeof o === 'object' ? o : {}; } catch (e) { return {}; } }
@@ -42,15 +56,26 @@ const PAROLE = (() => {
   }
   function voix(nom) {
     if (!assurer()) return; const i = B().piste, t = texte();
-    if (VOIX.includes(nom)) TB.preset.module(i, nom);
-    else { const v = mesVoix()[nom]; if (!v) return; for (const k of CLES) if (v[k] != null) TB.setParam(i, k, v[k]); if (v.text != null) TB.setParam(i, 'text', v.text); }
+    if (presets().includes(nom)) TB.preset.module(i, nom);
+    else {
+      const v = mesVoix()[nom]; if (!v) return;
+      for (const k of CLES) if (v[k] != null) TB.setParam(i, k, v[k]);
+      if (v.text != null) TB.setParam(i, 'text', v.text);
+    }
     const t2 = texte() || t; if (t2) { TB.setParam(i, 'text', t2); TB.setParam(i, 'phrase', 0); }
     B().voix = nom; TB.commit(); TB.save();
+  }
+  // FR / EN US : la même phrase, et si la voix a un jumeau dans l'autre langue, on garde le personnage
+  function langue(v) {
+    if (!assurer()) return; const i = B().piste, l = v ? 1 : 0;
+    const cur = B().voix || kv().preset || '', jumeau = JUMEAU[cur];
+    if (jumeau && (presetLang()[jumeau] ? 1 : 0) === l && presets().includes(jumeau)) { voix(jumeau); return; }
+    TB.setParam(i, 'lang', l); TB.commit(); TB.save();
   }
   function garder() {
     if (!assurer()) return; const p = kv().p, toutes = mesVoix();
     let nom = (texte().trim().toUpperCase().slice(0, 14) || 'MA VOIX').replace(/\s+/g, ' ');
-    if (VOIX.includes(nom)) nom += ' 2';
+    if (presets().includes(nom)) nom += ' 2';
     const v = { text: texte() }; for (const k of CLES) v[k] = p[k];
     toutes[nom] = v;
     if (garderVoix(toutes)) { B().voix = nom; UI.toast('VOIX GARDÉE : ' + nom); } else UI.toast('VOIX NON GARDÉE (STOCKAGE INDISPONIBLE)');
@@ -59,17 +84,72 @@ const PAROLE = (() => {
     const nom = B().voix, toutes = mesVoix(); if (!nom || !toutes[nom]) { UI.toast('CHOISISSEZ D’ABORD UNE VOIX À VOUS'); return; }
     delete toutes[nom]; garderVoix(toutes); B().voix = ''; UI.toast('VOIX SUPPRIMÉE : ' + nom);
   }
+
+  // ---------- voix naturelles du système (même famille que la voix de l'accueil) ----------
+  function sysDispo() { try { return !!(window.speechSynthesis && window.SpeechSynthesisUtterance); } catch (e) { return false; } }
+  function sysVoix() {
+    if (!sysDispo()) return [];
+    const lg = lang() ? 'en' : 'fr';
+    try {
+      const L = (window.speechSynthesis.getVoices() || []).filter((v) => String(v.lang || '').toLowerCase().indexOf(lg) === 0);
+      // les voix locales d'abord, puis par nom ; 24 au plus (un système peut en proposer des dizaines)
+      L.sort((a, b) => ((b.localService ? 1 : 0) - (a.localService ? 1 : 0)) || String(a.name).localeCompare(String(b.name)));
+      return L.slice(0, 24);
+    } catch (e) { return []; }
+  }
+  function direNaturelle() {
+    if (!sysDispo()) { UI.toast('VOIX NATURELLE INDISPONIBLE ICI'); return; }
+    const S = window.speechSynthesis, t = (texte().trim() || (lang() ? 'hello' : 'bonjour')).slice(0, 200);
+    try {
+      S.cancel();
+      const u = new SpeechSynthesisUtterance(t);
+      u.lang = lang() ? 'en-US' : 'fr-FR'; u.rate = .95; u.pitch = 1; u.volume = 1;
+      const liste = sysVoix(), v = liste.find((x) => x.name === B().natVoix) || liste[0];
+      if (v) { u.voice = v; B().natVoix = v.name; }
+      S.speak(u);
+      UI.toast('VOIX NATURELLE · ' + String((v && v.name) || 'SYSTÈME').toUpperCase());
+    } catch (e) { UI.toast('VOIX NATURELLE IMPOSSIBLE'); }
+  }
+  // toutes les voix du moteur + les voix à soi + les voix du système, dans une bulle plein écran
+  function ouvrirVoix() {
+    if (!assurer()) return;
+    const i = B().piste, cur = B().voix || kv().preset || '', info = presetLang(), noms = presets();
+    UI.pop(null, (p) => {
+      p.append(UI.h('div', { class: 'pop-t' }, 'VOIX · T' + (i + 1) + ' · ' + langNom()));
+      const groupe = (titre, liste) => {
+        if (!liste.length) return;
+        p.append(UI.h('div', { class: 'pop-t' }, titre));
+        const g = UI.h('div', { class: 'voix-grille' });
+        for (const n of liste) g.append(UI.pbtn(n, () => { UI.closePop(); voix(n); }, n === cur ? 'on' : ''));
+        p.append(g);
+      };
+      groupe('VOIX DU MOTEUR · FRANÇAIS', noms.filter((n) => !info[n]));
+      groupe('VOIX DU MOTEUR · EN US', noms.filter((n) => info[n]));
+      groupe('VOIX À VOUS', Object.keys(mesVoix()));
+      if (sysDispo()) {
+        p.append(UI.h('div', { class: 'pop-t' }, 'VOIX NATURELLES · SYSTÈME · ' + langNom()));
+        p.append(UI.h('div', { class: 'voix-aide' }, 'LA MÊME FAMILLE QUE LA VOIX DE L’ACCUEIL. TOUCHEZ UNE VOIX POUR ENTENDRE LA PHRASE : ELLE S’ÉCOUTE, ELLE NE SE JOUE PAS SUR LA PISTE.'));
+        const sv = sysVoix(), g = UI.h('div', { class: 'voix-grille' });
+        if (!sv.length) p.append(UI.h('div', { class: 'voix-aide' }, 'AUCUNE VOIX ' + (lang() ? 'ANGLAISE' : 'FRANÇAISE') + ' INSTALLÉE POUR LE MOMENT.'));
+        for (const v of sv) g.append(UI.pbtn(String(v.name), () => { B().natVoix = v.name; direNaturelle(); }, v.name === B().natVoix ? 'on' : ''));
+        p.append(g);
+      }
+      p.append(UI.h('div', { class: 'voix-aide' }, 'LES VOIX DU MOTEUR SE JOUENT AU CLAVIER, AU SÉQUENCEUR ET S’ENREGISTRENT SUR UN PAD.'));
+    });
+  }
+
   // durée de la phrase : chaque voyelle dure selon le DÉBIT (80 à 400 ms), chaque consonne un peu
   function dureePhrase() {
+    if (!texte().trim()) return 4;
     const t = texte().toLowerCase(), d = kv().p.decay == null ? 0.4 : +kv().p.decay;
     const nv = (t.match(/[aeiouyàâäéèêëîïôöùûü]+/g) || []).length, nc = (t.match(/[bcdfghjklmnpqrstvwxzç]/g) || []).length;
-    return Math.max(0.6, Math.min(10, 0.3 + nv * (0.08 + d * 0.32) + nc * 0.05));
+    return Math.max(0.6, Math.min(10, 0.35 + nv * (0.09 + d * 0.34) + nc * 0.055 + (lang() ? 0.12 : 0)));
   }
   async function ecouter() {
     if (!assurer()) return;
     // iPad : la reprise du contexte audio doit se faire DANS le geste, avant tout await
     try { if (TB.ctx && TB.ctx.state !== 'running') TB.ctx.resume(); } catch (e) { /* rien */ }
-    if (!texte().trim()) { UI.toast('TAPEZ LA PHRASE AVANT D’ÉCOUTER'); return; }
+    if (!texte().trim() && (kv().p.phrase | 0) === 0) { UI.toast('TAPEZ LA PHRASE AVANT D’ÉCOUTER'); return; }
     await TB.init(); const c = TB.ctx; if (!c) return; if (c.state !== 'running') await c.resume().catch(() => {});
     const i = B().piste;
     // écoute = rendu de la phrase (comme l'enregistrement sur le pad), puis lecture directe : ça s'entend
@@ -83,7 +163,7 @@ const PAROLE = (() => {
       const buf = c.createBuffer(1, d.length, r.sr || sr); buf.copyToChannel(d, 0);
       const g = c.createGain(); g.gain.value = Math.min(2, 1 / Math.max(0.2, peak));   // niveau d'écoute constant
       const src = c.createBufferSource(); src.buffer = buf; src.connect(g); g.connect(c.destination); src.start();
-      UI.toast('ÉCOUTE · « ' + texte().trim().toUpperCase().slice(0, 18) + ' » · ' + Math.round(d.length / (r.sr || sr) * 10) / 10 + ' s');
+      UI.toast('ÉCOUTE · « ' + (texte().trim().toUpperCase().slice(0, 18) || 'PHRASE ' + (kv().p.phrase | 0)) + ' » · ' + Math.round(d.length / (r.sr || sr) * 10) / 10 + ' s');
       return;
     } catch (e) { UI.toast('ÉCOUTE IMPOSSIBLE : ' + String(e.message || e).toUpperCase()); }
     const n = TB.tonal.stepNote(i, 0), t = c.currentTime + 0.03;
@@ -119,6 +199,9 @@ const PAROLE = (() => {
       else if (n === 'piste') B().piste = Math.max(4, Math.min(7, +a | 0));
       else if (n === 'onglet') B().onglet = a === 'regl' ? 'regl' : 'texte';
       else if (n === 'voix') voix(decodeURIComponent(a || ''));
+      else if (n === 'choisir') ouvrirVoix();
+      else if (n === 'langue') langue(+a | 0);
+      else if (n === 'naturelle') direNaturelle();
       else if (n === 'ecoute') ecouter();
       else if (n === 'pad') surPad(host);
       else if (n === 'garder') garder();
@@ -130,7 +213,9 @@ const PAROLE = (() => {
       if (n === 'piste') return 'TEXTE-PAROLE · PISTE T' + ((+a | 0) + 1);
       if (n === 'onglet') return 'TEXTE-PAROLE · ' + (a === 'regl' ? 'RÉGLAGES' : 'TEXTE');
       if (n === 'voix') return 'TEXTE-PAROLE · VOIX ' + decodeURIComponent(a || '');
-      return 'TEXTE-PAROLE · ' + ({ espace: 'ESPACE', retour: 'EFFACER UNE LETTRE', vider: 'TOUT EFFACER', ecoute: 'ÉCOUTER', pad: 'ENREGISTRER SUR LE PAD', garder: 'GARDER LA VOIX', oublier: 'SUPPRIMER LA VOIX' }[n] || n);
+      if (n === 'langue') return 'TEXTE-PAROLE · LANGUE ' + ((+a | 0) ? 'EN US' : 'FR');
+      return 'TEXTE-PAROLE · ' + ({ espace: 'ESPACE', retour: 'EFFACER UNE LETTRE', vider: 'TOUT EFFACER', choisir: 'CHOISIR UNE VOIX',
+        naturelle: 'VOIX NATURELLE DU SYSTÈME', ecoute: 'ÉCOUTER', pad: 'ENREGISTRER SUR LE PAD', garder: 'GARDER LA VOIX', oublier: 'SUPPRIMER LA VOIX' }[n] || n);
     }
   });
 
@@ -141,18 +226,15 @@ const PAROLE = (() => {
     const lab = (s) => h('span', { class: 'fre-lab' }, s);
     const actions = KIT.boutons([
       { n: '▶ ÉCOUTER', id: 'parole:ecoute', tap: () => CTRL.fire('parole:ecoute') },
-      { n: '● ENREGISTRER SUR LE PAD', aria: 'LA PHRASE DEVIENT L’ÉCHANTILLON DU PAD CHOISI', id: 'parole:pad', tap: () => CTRL.fire('parole:pad') }], { cls: 'fre-actions' });
+      { n: '● ENREGISTRER SUR LE PAD', aria: 'LA PHRASE DEVIENT L’ÉCHANTILLON DU PAD CHOISI', id: 'parole:pad', tap: () => CTRL.fire('parole:pad') },
+      { n: '▶ NATURELLE', aria: 'DIRE LA PHRASE AVEC UNE VOIX NATURELLE DU SYSTÈME (COMME À L’ACCUEIL)', id: 'parole:naturelle', tap: () => CTRL.fire('parole:naturelle') }], { cls: 'fre-actions' });
     const voixAct = KIT.boutons([{ n: 'GARDER', aria: 'GARDER LA VOIX (RÉGLAGES ET TEXTE)', id: 'parole:garder', tap: () => CTRL.fire('parole:garder') },
       { n: 'SUPPR.', aria: 'SUPPRIMER LA VOIX À SOI CHOISIE', id: 'parole:oublier', tap: () => CTRL.fire('parole:oublier') }]);
     const etat = h('div', { class: 'fre-etat' });
     const pistes = KIT.puces([4, 5, 6, 7].map((i) => ({ n: 'T' + (i + 1), v: i, id: 'parole:piste:' + i })), () => B().piste, (v) => CTRL.fire('parole:piste:' + v));
-    const voixBox = h('div', { class: 'par-voix' });
-    let voixP = null, sigV = '';
-    const refaireVoix = () => {
-      const noms = VOIX.concat(Object.keys(mesVoix())), s = noms.join('|'); if (s === sigV && voixP) return; sigV = s;
-      voixP = KIT.puces(noms.map((n) => ({ n, v: n, id: 'parole:voix:' + encodeURIComponent(n) })), () => B().voix || '', (v) => CTRL.fire('parole:voix:' + encodeURIComponent(v)));
-      voixBox.replaceChildren(voixP.el);
-    };
+    const voixNom = h('span', { class: 'par-voix-nom' });
+    const choix = KIT.boutons([{ n: 'VOIX ▸', aria: 'CHOISIR PARMI TOUTES LES VOIX', id: 'parole:choisir', tap: () => CTRL.fire('parole:choisir') }]);
+    const langP = KIT.puces([{ n: 'FR', v: 0, id: 'parole:langue:0' }, { n: 'EN US', v: 1, id: 'parole:langue:1' }], lang, (v) => CTRL.fire('parole:langue:' + v));
     const onglets = KIT.puces([['texte', 'TEXTE'], ['regl', 'RÉGLAGES']].map(([v, n]) => ({ n, v, id: 'parole:onglet:' + v })), () => (B().onglet === 'regl' ? 'regl' : 'texte'), (v) => CTRL.fire('parole:onglet:' + v), { cls: 'fre-onglets' });
     const inp = h('input', { class: 'par-txt', type: 'text', maxlength: 120, placeholder: 'TAPEZ LA PHRASE', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', inputmode: 'text', enterkeyhint: 'done' });
     inp.addEventListener('keydown', (e) => e.stopPropagation());
@@ -167,18 +249,22 @@ const PAROLE = (() => {
     const lignes = REGL.map(([k, n]) => KIT.ligne(() => (estTts() ? 'p:' + B().piste + ':' + k : null), n));
     const pTexte = h('div', { class: 'fre-p' }, inp, h('div', { class: 'fre-aide' }, 'CLAVIER DU SYSTÈME · TOUCHEZ LE CHAMP POUR TAPER')), pRegl = h('div', { class: 'fre-p par-regl' }, ...lignes.map((l) => l.el));
     const el = h('div', { class: 'ech-v ech-v8 par fre' }, actions.el, etat,
-      h('div', { class: 'fre-l' }, lab('PISTE'), pistes.el), h('div', { class: 'fre-l' }, lab('VOIX'), voixBox, voixAct.el), onglets.el, pTexte, pRegl);
-    refaireVoix();
+      h('div', { class: 'fre-l' }, lab('PISTE'), pistes.el),
+      h('div', { class: 'fre-l' }, lab('VOIX'), voixNom, langP.el, choix.el, voixAct.el), onglets.el, pTexte, pRegl);
+    const nomVoix = () => {
+      const nom = B().voix || kv().preset || 'PAROLE';
+      return nom + ' · ' + langNom();
+    };
     let sig = '';
     return {
       el,
       sync() {
-        refaireVoix();
         const i = B().piste, p = host && host.pad && host.pad(), regl = B().onglet === 'regl';
         if (sig !== String(regl)) { sig = String(regl); KIT.cls(pTexte, 'cache', regl); KIT.cls(pRegl, 'cache', !regl); }
         KIT.txt(etat, (estTts() ? 'T' + (i + 1) + ' PARLE' : 'T' + (i + 1) + ' : ' + TB.NAMES[i] + ' (PASSERA EN TEXT TO SPEECH)') + (p ? ' · LA PHRASE IRA SUR LE PAD ' + p.nom + ' (CHOISI À DROITE OU EN BANQUE)' : ''));
+        KIT.txt(voixNom, nomVoix());
         if (document.activeElement !== inp && inp.value !== texte()) inp.value = texte();
-        pistes.sync(); voixP.sync(); actions.sync(); voixAct.sync(); onglets.sync(); for (const l of lignes) l.sync();
+        pistes.sync(); choix.sync(); langP.sync(); actions.sync(); voixAct.sync(); onglets.sync(); for (const l of lignes) l.sync();
       },
       exit() { if (document.activeElement === inp) inp.blur(); }
     };

@@ -52,7 +52,7 @@ const MEM = (() => {
       p.classList.add('wide', 'xwide', 'mem');
       let sig = '';
       const body = h('div', { class: 'mem-b' });
-      const head = h('div', { class: 'pop-row' }, h('span', { class: 'pop-t' }, 'MÉMOIRE'), seg(['SONS', 'KITS', 'PATTERNS', 'SONGS', 'BOUCLES', 'AMBIANCES'], tab, (v) => { tab = v; draw(); }));
+      const head = h('div', { class: 'pop-row mem-head' }, h('span', { class: 'pop-t' }, 'MÉMOIRE'), seg(['SONS', 'KITS', 'PATTERNS', 'SONGS', 'BOUCLES', 'AMBIANCES'], tab, (v) => { tab = v; draw(); }));
       p.append(head, body);
       function draw() {
         body.textContent = ''; sig = '';

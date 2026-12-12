@@ -68,7 +68,7 @@ const mstrDef=()=>({on:1,pre:0,m0:.5,m1:.5,m2:.5,m3:.5}),pfxpDef=()=>({mix:.8,at
 // dest : '' = l'arpège égrène les notes ; sinon identifiant d'un réglage (« cut:5 », « morph:5 », « p:5:atk »…)
 // que l'arpège fait monter et descendre de lo à hi (0..1) au lieu de jouer des notes.
 const arpDef=()=>({on:0,mode:0,rate:3,oct:1,gate:.6,latch:0,dest:'',lo:0,hi:1});
-function fixKit(k){if(k&&k.v){k.v.forEach((kv)=>{if(!kv)return;if(kv.type==='drum'){const a=Math.min(ALG.length-1,Math.max(0,kv.algo|0)),d=drumDef(ALG[a].id,Math.min(ALG[a].modes.length-1,Math.max(0,kv.mode|0)),kv.filt|0,{});kv.algo=a;kv.mode=d.mode;kv.filt=d.filt;kv.choke=kv.choke|0;kv.poly=kv.poly==null?1:kv.poly;kv.p=Object.assign(d.p,kv.p||{});}});k.v.forEach(kv=>{kv.fx=Object.assign(fxDef(),kv.fx||{});
+function fixKit(k){if(k&&k.v){k.v.forEach((kv)=>{if(!kv)return;if(kv.type==='drum'){const a=Math.min(ALG.length-1,Math.max(0,kv.algo|0)),d=drumDef(ALG[a].id,Math.min(ALG[a].modes.length-1,Math.max(0,kv.mode|0)),kv.filt|0,{});kv.algo=a;kv.mode=d.mode;kv.filt=d.filt;kv.choke=kv.choke|0;kv.poly=kv.poly==null?1:kv.poly;kv.p=Object.assign(d.p,kv.p||{});}});k.v.forEach(kv=>{if(MODS[kv.type]&&MODS[kv.type].defaults)kv.p=Object.assign(DEFS[kv.type](),kv.p||{});kv.fx=Object.assign(fxDef(),kv.fx||{});
  // [PRESETS] un son enregistré avant les styles de preset retrouve le sien au chargement
  if(kv.preset&&!kv.style){const st=presetStyleOf(kv.type,kv.preset);if(st)kv.style=st;}});
  const ps=Array.isArray(k.pfxs)?k.pfxs:[];k.pfxs=Array.from({length:9},(_,j)=>ps[j]==null?1:ps[j]);k.mstr=Object.assign(mstrDef(),k.mstr||{});
@@ -602,7 +602,7 @@ function randExoticDrum(kv){STY.genDrum(kv,null,R()<.55?pick(Object.keys(STY.CHA
 // inharmoniques, accords larges, formants déplacés, vitesses d'animal extrêmes, filtres à peigne.
 function randExotic(i){const kv=S.kit.v[i],t=kv.type,p=DEFS[t](),u=rr,P=pick;exoticCommon(p,false);
  if(t=='voix')Object.assign(p,{vowel:R(),vowel2:R(),talk:R(),shift:u(-1,1),buzz:R(),breath:R()*.9,reso:R(),rand:R(),
-  lang:R()<.55?1+(R()*3|0):0,lyric:R()<.3?1+(R()*8|0):0,artic:R(),cons:R(),pos:R()<.2?R()*127|0:0,loop:0,
+  lang:R()<.55?[1,2,3,4][R()*4|0]:0,lyric:R()<.3?1+(R()*8|0):0,artic:R(),cons:R(),pos:R()<.2?R()*127|0:0,loop:0,
   atk:u(.004,.6),rel:u(.08,2.5)});
  else if(t=='animal')Object.assign(p,{mode:R()*5|0,press:u(.35,1),chaos:R()*.8,size:Math.round(u(-18,18)),sweep:u(-1,1),
   rate:.05*Math.pow(800,R()),group:R()*14|0,temp:u(5,40),touch:R()*.7,couple:R()*.8,cap:R(),hyst:u(-1,1),fm:u(0,80),

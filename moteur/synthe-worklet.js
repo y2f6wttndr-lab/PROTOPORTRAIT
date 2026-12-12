@@ -214,7 +214,11 @@ class Track{
   this.p[k]=v;}
  // syllabe courante (même syllabe pour toutes les notes d'un accord → chœur)
  curSyl(t){const p=this.p,key=p.lang+'|'+p.lyric+'|'+p.text;
-  if(key!==this.sylKey){this.sylKey=key;const txt=p.lyric>0?SCAT[(p.lyric-1)%8]:(p.text||'');this.syl=lyricToSyl(txt||(p.lang==3?'ra ra ra':p.lang==2?'la la la':'la la la'),p.lang);this.sylI=-1;}
+  if(key!==this.sylKey){this.sylKey=key;const txt=p.lyric>0&&typeof SCAT!=='undefined'?SCAT[(p.lyric-1)%8]:(p.text||'');
+   const f=this.K&&this.K.syl?this.K.syl:(typeof lyricToSyl=='function'?lyricToSyl:null);
+   this.syl=f?f(txt||'la la la',p.lang):null;
+   if(!this.syl||!this.syl.length){this.syl=[];for(const w of (txt||'la la la').split(/\s+/))if(w)this.syl.push({on:[],v:'a',co:[]});}
+   this.sylI=-1;}
   if(!this.syl.length)return null;
   if(p.pos>0)return this.syl[(p.pos-1)%this.syl.length];
   if(Math.abs(t-this.sylT)>.004){this.sylI=(this.sylI+1)%this.syl.length;this.sylT=t;}return this.syl[this.sylI];}

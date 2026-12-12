@@ -26,6 +26,10 @@ const PH={
  a:{t:'V',f:[750,1250,2550]},e:{t:'V',f:[450,1900,2550]},i:{t:'V',f:[280,2250,2950]},o:{t:'V',f:[460,850,2450]},u:{t:'V',f:[310,800,2300]},
  U:{t:'V',f:[330,1300,2400]},ih:{t:'V',f:[400,1900,2550]},eh:{t:'V',f:[580,1800,2600]},ae:{t:'V',f:[660,1700,2400]},aa:{t:'V',f:[750,1100,2450]},
  ao:{t:'V',f:[600,900,2450]},uh:{t:'V',f:[450,1050,2300]},ah:{t:'V',f:[620,1200,2550]},er:{t:'V',f:[480,1350,1650]},ax:{t:'V',f:[500,1450,2500]},
+ // français : nasales, eu, u, r uvulaire, j de « je », glides
+ an:{t:'V',f:[650,1100,2550]},on:{t:'V',f:[500,900,2450]},in:{t:'V',f:[400,1600,2550]},un:{t:'V',f:[500,1400,2400]},
+ oe:{t:'V',f:[500,1400,2400]},Y:{t:'V',f:[300,1800,2400]},
+ R:{t:'F',v:1,f:[450,1500,1900],fr:[1300,1.2],a:.28},Z:{t:'F',v:1,f:[350,1700,2600],fr:[2600,1.6],a:.7},
  p:{t:'S',v:0,f:[400,900,2300],b:[1100,1],asp:1},b:{t:'S',v:1,f:[400,900,2300],b:[1100,1]},
  t:{t:'S',v:0,f:[400,1700,2700],b:[3800,1.5],asp:1},d:{t:'S',v:1,f:[400,1700,2700],b:[3800,1.5]},
  k:{t:'S',v:0,f:[300,2100,2500],b:[2100,2],asp:1},g:{t:'S',v:1,f:[300,2100,2500],b:[2100,2]},
@@ -68,6 +72,74 @@ function g2pJA(w){const o=[];let i=0;const V='aeiou';
   if(n=='y'){o.push(c=='r'?'r':c,'y');i+=2;continue;}
   if(c=='r'){o.push('r');i++;continue;}if(c=='j'){o.push('j');i++;continue;}
   if(PH[c])o.push(c);i++;}return o;}
+function g2pFR(w){let s=String(w||'').toLowerCase().replace(/[’']/g,'').replace(/œ/g,'oe').replace(/æ/g,'e');
+ // exceptions utiles (mots très fréquents ou irréguliers)
+ const EX={et:['e'],est:['eh'],cest:['s','eh'],sept:['s','eh','t'],six:['s','i','s'],dix:['d','i','s'],huit:['w','i','t'],deux:['d','oe'],
+  trois:['t','R','w','a'],un:['un'],une:['Y','n'],homme:['o','m'],femme:['f','a','m'],monsieur:['m','Y','s','y','oe'],oui:['w','i'],
+  non:['n','on'],cinq:['s','in','k'],les:['l','e'],des:['d','e'],ces:['s','e'],mes:['m','e'],tes:['t','e'],ses:['s','e'],
+  ville:['v','i','l'],mille:['m','i','l'],tranquille:['t','R','an','k','i','l']};
+ if(EX[s])return EX[s].slice();
+ // fin muette AVANT les accents : « synthé » garde son é, « porte » perd son e (et fait sonner le t)
+ let garde=0;
+ if(s.length>2&&/[^éèêë]es$/.test(s)){s=s.slice(0,-1);garde=1;}
+ if(s.length>2&&/e$/.test(s)){s=s.slice(0,-1);garde=1;}
+ if(!garde&&s.length>1){
+  for(let k=0;k<3;k++){const d=s[s.length-1],av=s[s.length-2]||'';
+   if('stdxz'.includes(d)||d==='p'){s=s.slice(0,-1);continue;}
+   if(d==='c'&&'nmr'.includes(av)){s=s.slice(0,-1);continue;}
+   if(d==='g'&&'nm'.includes(av)){s=s.slice(0,-1);continue;}break;}
+  // infinitif en -er : « chanter » → « chanté » (mer, hier, hiver, fer, cher gardent leur r)
+  if(/er$/.test(s)&&s.length>=5&&!/(eur|ier|ver|mer|fer|cher)$/.test(s)){s=s.slice(0,-2)+'e';garde=2;}}
+ s=s.replace(/[àâä]/g,'a').replace(/[é]/g,'1').replace(/[èêë]/g,'E').replace(/[îï]/g,'i').replace(/[ôö]/g,'o')
+  .replace(/[ùûü]/g,'u').replace(/ç/g,'s').replace(/ÿ/g,'i');
+ const o=[],V='aeiouyE1',voy=(k)=>k>=0&&k<s.length&&V.includes(s[k]),n=s.length;
+ for(let i=0;i<n;i++){const c=s[i],n1=s[i+1]||'',n2=s[i+2]||'',n3=s[i+3]||'';
+  if(c==='c'&&n1==='h'){o.push('sh');i++;continue;}
+  if(c==='p'&&n1==='h'){o.push('f');i++;continue;}
+  if(c==='t'&&n1==='h'){o.push('t');i++;continue;}
+  if(c==='g'&&n1==='n'){o.push('ny');i++;continue;}
+  if(c==='q'&&n1==='u'){o.push('k');i++;continue;}
+  if(c==='g'&&n1==='u'&&'eiyE'.includes(n2)){o.push('g');i++;continue;}
+  if((c==='a'||c==='e'||c==='o')&&n1==='i'&&n2==='l'){o.push(c==='a'?'a':c==='e'?'eh':'w','y');i+=2;continue;}
+  if(c==='e'&&n1==='u'&&n2==='i'&&n3==='l'){o.push('oe','y');i+=3;continue;}
+  if(c==='i'&&n1==='l'&&n2==='l'){o.push('i','y');i+=2;continue;}
+  if(c==='t'&&n1==='i'&&n2==='o'&&n3==='n'){o.push('s','y','on');i+=3;continue;}
+  if(s.startsWith('eau',i)){o.push('o');i+=2;continue;}
+  if(c==='i'&&n1==='e'&&n2==='n'){o.push('y','in');i+=2;continue;}
+  if(c==='o'&&n1==='i'&&n2==='n'){o.push('w','in');i+=2;continue;}
+  if((c==='a'||c==='e')&&n1==='i'&&n2==='n'){o.push('in');i+=2;continue;}
+  if('ae'.includes(c)&&(n1==='n'||n1==='m')&&(i+2>=n||!V.includes(n2)&&n2!==n1)){o.push('an');i++;continue;}
+  if(c==='o'&&(n1==='n'||n1==='m')&&(i+2>=n||!V.includes(n2)&&n2!==n1)){o.push('on');i++;continue;}
+  if((c==='i'||c==='y')&&(n1==='n'||n1==='m')&&(i+2>=n||!V.includes(n2)&&n2!==n1)){o.push('in');i++;continue;}
+  if(c==='u'&&(n1==='n'||n1==='m')&&(i+2>=n||!V.includes(n2)&&n2!==n1)){o.push('un');i++;continue;}
+  if(c==='o'&&n1==='i'){o.push('w','a');i++;continue;}
+  if(c==='a'&&n1==='u'){o.push('o');i++;continue;}
+  if(c==='e'&&n1==='u'){o.push('oe');i++;continue;}
+  if((c==='a'||c==='e')&&n1==='i'){o.push('eh');i++;continue;}
+  if(c==='o'&&n1==='u'){o.push('u');i++;continue;}
+  if(c==='a'&&n1==='y'){o.push('eh','i');i++;continue;}
+  if(c==='o'&&n1==='y'){o.push('w','a','i');i++;continue;}
+  if(c==='u'&&n1==='i'){o.push('Y','i');i++;continue;}
+  if(c==='y'&&i===0&&voy(1)){o.push('y');continue;}
+  if(c==='y'){o.push('i');continue;}
+  if(c==='a'){o.push('a');continue;}
+  if(c==='E'){o.push('eh');continue;}
+  if(c==='1'){o.push('e');continue;}
+  if(c==='e'){o.push(i===n-1?(garde===2?'e':'ax'):'e');continue;}
+  if(c==='i'){o.push('i');continue;}
+  if(c==='o'){o.push('o');continue;}
+  if(c==='u'){o.push('Y');continue;}
+  if(c==='c'){o.push(n1&&'eiyE1'.includes(n1)?'s':'k');continue;}
+  if(c==='g'){o.push(n1&&'eiyE1'.includes(n1)?'Z':'g');continue;}
+  if(c==='j'){o.push('Z');continue;}
+  if(c==='s'){o.push(voy(i-1)&&voy(i+1)?'z':'s');continue;}
+  if(c==='r'){o.push('R');continue;}
+  if(c==='x'){o.push('k','s');continue;}
+  if(c==='h')continue;
+  if(c==='w'){o.push('w');continue;}
+  if(c===n1)continue;
+  if('bdfklmnptvz'.includes(c))o.push(c);}
+ return o;}
 function g2pEN(w){const o=[];const R=[['tion',['sh','ax','n']],['igh',['aa','i']],['ough',['ao']],['th',['th']],['sh',['sh']],['ch',['ch']],['ph',['f']],['ck',['k']],['ng',['ng']],['qu',['k','w']],['wh',['w']],
  ['ee',['i']],['ea',['i']],['oo',['u']],['ou',['ah','u']],['ow',['o','u']],['ai',['e','i']],['ay',['e','i']],['oy',['o','i']],['oi',['o','i']],['er',['er']],['ir',['er']],['ur',['er']],['ar',['aa','r']],['or',['ao','r']]];
  const magic=/^[aeiou][bcdfgklmnprstvz]e$/;
@@ -93,9 +165,9 @@ function syllabify(ph){const out=[];let cur={on:[],v:null,co:[]},pend=[];
    pend=[];cur.v=p;continue;}
   pend.push(p);}
  if(cur.v){cur.co.push(...pend);push();}return out;}
-function lyricToSyl(text,lang){text=(text||'').toLowerCase().replace(/[^a-zñáéíóúü_\- ]/g,' ');const ph=[];
+function lyricToSyl(text,lang){const fr=lang==4;if(fr)text=String(text||'').replace(/[’']/g,'_');text=(text||'').toLowerCase().replace((fr?/[^a-zàâäéèêëîïôöùûüÿçœñ_\- ]/g:/[^a-zñáéíóúü_\- ]/g),' ');const ph=[];
  for(const word of text.split(/\s+/).filter(Boolean)){const parts=word.split('_');parts.forEach((w,j)=>{
-  const chunks=w.split(/(-)/);for(const c of chunks){if(c=='-'){ph.push('-');continue;}if(!c)continue;ph.push(...(lang==3?g2pJA(c):lang==2?g2pEN(c):g2pES(c)));}});ph.push('|');}
+  const chunks=w.split(/(-)/);for(const c of chunks){if(c=='-'){ph.push('-');continue;}if(!c)continue;ph.push(...(lang==4?g2pFR(c):lang==3?g2pJA(c):lang==2?g2pEN(c):g2pES(c)));}});ph.push('|');}
  return syllabify(ph);}
 // durées de base (s) de chaque phase de consonne
 function consPhases(p,lang,sc){const P=PH[p];if(!P)return[];const d=x=>x*sc;
@@ -162,6 +234,7 @@ const VOIX={
   let y=x;for(let k=0;k<5;k++)y=krun(s.R[k],y);
   let fz=0;if(s.AF>.002||s.burst>.002){const n2=rnd();fz=(krun(s.F1,n2)*.8+krun(s.F2,n2)*.45)*s.AF*.9+n2*s.burst*.6;s.burst*=.993;}
   return(y*1.6+fz)*.42;}};
+  VOIX.syl=lyricToSyl;
   return VOIX;
  }
 });
