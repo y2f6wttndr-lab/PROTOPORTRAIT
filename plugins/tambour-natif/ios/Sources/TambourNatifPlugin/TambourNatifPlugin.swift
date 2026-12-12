@@ -25,8 +25,12 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "linkState", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "linkSetTempo", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "linkSetPlaying", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "linkSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "linkSetEnabled", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "linkSetStartStop", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "midiNetwork", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "midiNetworkList", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "midiNetworkConnect", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "midiNetworkDisconnect", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "audioRoute", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tcStart", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "tcStop", returnType: CAPPluginReturnPromise),
@@ -581,6 +585,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @objc func linkState(_ call: CAPPluginCall) {
         guard let l = link else { call.resolve(["active": false]); return }
+        // [LINK] la page envoie sa mesure (quantum) à chaque lecture : pas besoin d'un autre appel pour la changer
+        if let q = call.getDouble("quantum"), q > 0 { quantum = q }
         let st = ABLLinkCaptureAppSessionState(l)
         // LECTURE SEULE : surtout PAS de ABLLinkCommitAppSessionState ici. La capture est un membre réutilisé de
         // LinkKit (aucune fuite), et la commettre 30 fois par seconde republie un état périmé dans la session :
@@ -618,29 +624,100 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         call.resolve()
     }
 
-    // réglages Link d'Ableton (activer Link, synchro lecture / arrêt) : LinkKit demande que l'utilisateur l'active ici
-    @objc func linkSettings(_ call: CAPPluginCall) {
+    // [LINK] la page de TAMBOUR a exactement trois réglages : LINK (ON/OFF), SYNC START/STOP, APPAREILS CONNECTÉS.
+    // LinkKit n'expose pas ces interrupteurs en C, mais sa vue de réglages porte les méthodes qui les actionnent
+    // (enableLink:, enableStartStopSync:). On appelle CES méthodes sur SON instance : elle écrit ses propres
+    // préférences et met la session en marche — un seul état, aucune seconde page ouverte par-dessus l'app.
+    private func linkSettingsVC(_ l: ABLLinkRef) -> UIViewController? {
+        guard let vc = ABLLinkSettingsViewController.instance(l) else { return nil }
+        return vc as UIViewController
+    }
+    private func flipLinkSwitch(_ vc: UIViewController, _ nom: String, _ on: Bool) -> Bool {
+        let sel = NSSelectorFromString(nom)
+        guard vc.responds(to: sel) else { return false }
+        let sw = UISwitch()
+        sw.setOn(on, animated: false)
+        _ = vc.perform(sel, with: sw)
+        return true
+    }
+
+    @objc func linkSetEnabled(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             let l = self.ensure()
-            guard let vc = ABLLinkSettingsViewController.instance(l), let host = self.bridge?.viewController else {
-                call.reject("Réglages Link indisponibles"); return
-            }
-            let nav = UINavigationController(rootViewController: vc)
-            vc.navigationItem.rightBarButtonItem = UIBarButtonItem(barButtonSystemItem: .done, target: self, action: #selector(self.closeSettings))
-            nav.modalPresentationStyle = .formSheet
-            host.present(nav, animated: true)
-            call.resolve()
+            guard let vc = self.linkSettingsVC(l) else { call.reject("Réglages Link indisponibles"); return }
+            guard self.flipLinkSwitch(vc, "enableLink:", call.getBool("on") ?? true) else { call.reject("Interrupteur Link indisponible"); return }
+            call.resolve(["enabled": ABLLinkIsEnabled(l), "connected": ABLLinkIsConnected(l), "peers": ABLLinkNumPeers(l)])
         }
     }
 
-    @objc private func closeSettings() {
-        DispatchQueue.main.async { self.bridge?.viewController?.dismiss(animated: true) }
+    @objc func linkSetStartStop(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let l = self.ensure()
+            guard let vc = self.linkSettingsVC(l) else { call.reject("Réglages Link indisponibles"); return }
+            guard self.flipLinkSwitch(vc, "enableStartStopSync:", call.getBool("on") ?? true) else { call.reject("Interrupteur Link indisponible"); return }
+            call.resolve(["startStop": ABLLinkIsStartStopSyncEnabled(l)])
+        }
     }
 
     @objc func midiNetwork(_ call: CAPPluginCall) {
         let s = MIDINetworkSession.default()
         if let on = call.getBool("on") { s.isEnabled = on }
         call.resolve(["enabled": s.isEnabled, "name": s.networkName, "connections": s.connections().count])
+    }
+
+    // ============ [RÉSEAU MIDI] sessions RTP-MIDI visibles et connexion explicite ============
+    // midimittr fait exactement cela : une session CoreMIDI par appareil, et une connexion EXPLICITE
+    // (MIDINetworkSession.addConnection) à celle que l'on veut piloter. Sans addConnection, l'iPad
+    // voit seulement sa propre session et ne rejoint jamais celle du Pi : les messages partent alors
+    // vers la dernière entrée ouverte (le SMC), d'où le mélange.
+    private var netBrowser: NetServiceBrowser?
+    private var netServices: [NetService] = []
+    private var netVus: [[String: Any]] = []
+
+    @objc func midiNetworkList(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if call.getBool("restart") == true || self.netBrowser == nil {
+                self.netBrowser?.stop()
+                self.netServices = []
+                self.netVus = []
+                let b = NetServiceBrowser()
+                b.delegate = self
+                b.searchForServices(ofType: "_apple-midi._udp.", inDomain: "local.")
+                self.netBrowser = b
+            }
+            let s = MIDINetworkSession.default()
+            call.resolve([
+                "sessions": self.netVus,
+                "enabled": s.isEnabled,
+                "name": s.networkName,
+                "connections": s.connections().map { ["name": $0.name, "host": $0.hostName, "port": $0.port] }
+            ])
+        }
+    }
+
+    @objc func midiNetworkConnect(_ call: CAPPluginCall) {
+        guard let host = call.getString("host"), let port = call.getInt("port") else {
+            call.reject("host et port requis"); return
+        }
+        let nom = call.getString("name") ?? host
+        DispatchQueue.main.async {
+            let s = MIDINetworkSession.default()
+            s.isEnabled = true
+            let h = MIDINetworkHost(name: nom, hostName: host, port: port)
+            s.addConnection(h)
+            call.resolve(["connections": s.connections().count, "name": nom])
+        }
+    }
+
+    @objc func midiNetworkDisconnect(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            let s = MIDINetworkSession.default()
+            let host = call.getString("host"), port = call.getInt("port")
+            for c in s.connections() where (host == nil || c.hostName == host) && (port == nil || c.port == port) {
+                s.removeConnection(c)
+            }
+            call.resolve(["connections": s.connections().count])
+        }
     }
 
     // ============ [MIXFADER] position du fader par le SDK Bluetooth LE (pas le MIDI) ============
@@ -895,3 +972,33 @@ final class TCDecoder {
         v = tc; hz = fh; lev = el + er; q = qq
     }
 }
+
+// ============ [RÉSEAU MIDI] découverte Bonjour des sessions RTP-MIDI ============
+// Une session par appareil : le Pi annonce TAMBOUR-PI, chaque iPad annonce la sienne.
+// La page les liste (RÉGLAGES › SYNCHRO › SESSIONS RÉSEAU) et se connecte à celle que l'on choisit.
+extension TambourNatifPlugin: NetServiceBrowserDelegate, NetServiceDelegate {
+    public func netServiceBrowser(_ browser: NetServiceBrowser, didFind service: NetService, moreComing: Bool) {
+        service.delegate = self
+        netServices.append(service)
+        service.resolve(withTimeout: 3)
+    }
+
+    public func netServiceDidResolveAddress(_ sender: NetService) {
+        let hote = sender.hostName ?? ""
+        let port = sender.port
+        if hote.isEmpty || port <= 0 { return }
+        let deja = netVus.contains { ($0["name"] as? String) == sender.name }
+        if deja { return }
+        netVus.append(["name": sender.name, "host": hote, "port": port])
+        notifyListeners("midiNetwork", data: ["sessions": netVus])
+    }
+
+    public func netService(_ sender: NetService, didNotResolve errorDict: [String: NSNumber]) {}
+
+    public func netServiceBrowser(_ browser: NetServiceBrowser, didRemove service: NetService, moreComing: Bool) {
+        netVus.removeAll { ($0["name"] as? String) == service.name }
+        netServices.removeAll { $0 === service }
+        notifyListeners("midiNetwork", data: ["sessions": netVus])
+    }
+}
+
