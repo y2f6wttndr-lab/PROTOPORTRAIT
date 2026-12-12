@@ -1,13 +1,13 @@
-/* TAMBOUR·5 — interface : état de l'interface et cibles réglables
- * Tout ce qui se règle (au doigt, au MIDI, au SMC-Mixer) passe par CTRL, avec un identifiant de cible :
- *   p:<piste|sel>:<réglage>   un réglage d'une piste (sel = piste sélectionnée)
- *   lvl:<piste|sel>  cut:<…>  send:<…>  res:<…>   niveau, filtre, envoi, résonance (batterie ou synthé)
- *   slot:<0..7>      le n-ième réglage de la page affichée de la piste sélectionnée
- *   fx:<chemin>      effets (bbd.time, rev.size, mst.vol…)   bpm  shuf  grv   réglages généraux
- *   morph:<p>        position du morphing A → B de la piste · pfxx:<0..15> réglage d'un effet de jeu
- *   actions : play stop playstop rec (● armé, latché) recv (enregistrement à la volée tant qu'on appuie) undo redo  mute:<p> solo:<p> arm:<p> sel:<p|+1|-1> trig:<p>
- *             edit:<p> (piste + son) trkfx:<p|sel> (effets de la piste) tab:<écran> pg:<mix|edit|clav|fx|morph|reg|+1|-1> (page commune écran + SMC, voir pages.js)
- *             transp:<+1|-1|+12|-12|0>  seqslot:<0..15> (jouer une des 16 séquences)
+﻿/* TAMBOURÂ·5 â€” interface : Ã©tat de l'interface et cibles rÃ©glables
+ * Tout ce qui se rÃ¨gle (au doigt, au MIDI, au SMC-Mixer) passe par CTRL, avec un identifiant de cible :
+ *   p:<piste|sel>:<rÃ©glage>   un rÃ©glage d'une piste (sel = piste sÃ©lectionnÃ©e)
+ *   lvl:<piste|sel>  cut:<â€¦>  send:<â€¦>  res:<â€¦>   niveau, filtre, envoi, rÃ©sonance (batterie ou synthÃ©)
+ *   slot:<0..7>      le n-iÃ¨me rÃ©glage de la page affichÃ©e de la piste sÃ©lectionnÃ©e
+ *   fx:<chemin>      effets (bbd.time, rev.size, mst.volâ€¦)   bpm  shuf  grv   rÃ©glages gÃ©nÃ©raux
+ *   morph:<p>        position du morphing A â†’ B de la piste Â· pfxx:<0..15> rÃ©glage d'un effet de jeu
+ *   actions : play stop playstop rec (â— armÃ©, latchÃ©) recv (enregistrement Ã  la volÃ©e tant qu'on appuie) undo redo  mute:<p> solo:<p> arm:<p> sel:<p|+1|-1> trig:<p>
+ *             edit:<p> (piste + son) trkfx:<p|sel> (effets de la piste) tab:<Ã©cran> pg:<mix|edit|clav|fx|morph|reg|+1|-1> (page commune Ã©cran + SMC, voir pages.js)
+ *             transp:<+1|-1|+12|-12|0>  seqslot:<0..15> (jouer une des 16 sÃ©quences)
  *             rstyle:<p> rfull:<p> rpat:<p> preset:<p>:<+1|-1> page:<+1|-1> fxmode reset:<cible>
  * Licence : GPL-3.0 (voir CREDITS.md).
  */
@@ -15,9 +15,9 @@ const ST = {
   tab: 'pistes', sel: 5, smc: 'ecran', page: 0, fxMode: false,
   userMute: [0, 0, 0, 0, 0, 0, 0, 0], solo: [0, 0, 0, 0, 0, 0, 0, 0], arm: [0, 0, 0, 0, 0, 0, 0, 0],
   rec: 0, recHold: 0, shift: 0, layer: 'mix', fxView: 'bars', fxEng: 0, barBas: true, stepLast: -1, pfxPage: 0, pfxHold: false, ctrls: {}, ledMode: 'notes', ledHold: 150, stepRow: 0, metro: { mode: 0, vol: 0.6, pref: 1 },
-  mpage: 'mix', mixBank: 0, learnMode: false, tips: false, p4mode: 'auto', padMirror: false,   // [ROTATION] AUTO = suit l'iPad (portrait debout, paysage tourné) · [PAD K16-N3] padMirror = gestes du miroir (coupés : le pad est un contrôleur)
+  mpage: 'mix', mixBank: 0, learnMode: false, tips: false, p4mode: 'auto', padMirror: false,   // [ROTATION] AUTO = suit l'iPad (portrait debout, paysage tournÃ©) Â· [PAD K16-N3] padMirror = gestes du miroir (coupÃ©s : le pad est un contrÃ´leur)
   kbZone: 1, kbPin: 0, auTool: 0, auView: [0, 0, 0, 0, 0, 0, 0, 0], auLane: [null, null, null, null, null, null, null, null],
-  styles: [], chars: [], smcNames: {}, light: false, autoSmc: true, smcProfile: true, smcSwap: false, clockIn: 0, clockOut: false,
+  styles: [], chars: [], smcNames: {}, light: false, autoSmc: true, smcProfile: true, smcSwap: false, clockIn: 0, clockOut: false, linkRole: 'bi',   // [LINK] 'bi' = bidirectionnel (défaut), 'maitre' = cet iPad décide, 'esclave' = il obéit
   pos: [-1, -1, -1, -1, -1, -1, -1, -1], flash: [0, 0, 0, 0, 0, 0, 0, 0], regSection: 'role',
   listeners: [], dirty: false
 };
@@ -32,7 +32,7 @@ const CTRL = (() => {
   };
   const emit = (what, id) => { for (const f of ST.listeners) try { f(what, id); } catch (e) { console.error(e); } };
   const track = (a) => (a === 'sel' || a == null ? ST.sel : +a);
-  // cibles ajoutées par les écrans de la nouvelle interface : préfixe → { meta(a), get(a), set(a, v) } ou { fire(r, on), label(r) }
+  // cibles ajoutÃ©es par les Ã©crans de la nouvelle interface : prÃ©fixe â†’ { meta(a), get(a), set(a, v) } ou { fire(r, on), label(r) }
   const EXT = Object.create(null);
   function resolve(id) {
     if (!id) return null;
@@ -40,11 +40,11 @@ const CTRL = (() => {
     switch (a[0]) {
       case 'p': return { kind: 'p', i: track(a[1]), key: a.slice(2).join(':') };
       case 'lvl': case 'cut': case 'send': case 'res': {
-        // « res:-1 » / « res:+1 » ne sont pas des réglages de piste mais les ACTIONS « RÉSOLUTION ◀ / ▶ » (modes.js) :
-        // sans ce garde, resolve() lisait une piste inexistante (kit.v[-1].type) et levait une TypeError à chaque image.
+        // Â« res:-1 Â» / Â« res:+1 Â» ne sont pas des rÃ©glages de piste mais les ACTIONS Â« RÃ‰SOLUTION â—€ / â–¶ Â» (modes.js) :
+        // sans ce garde, resolve() lisait une piste inexistante (kit.v[-1].type) et levait une TypeError Ã  chaque image.
         if (a[0] === 'res' && /^[+-]/.test(String(a[1] == null ? '' : a[1]))) return { kind: 'act', name: 'res', arg: a[1], arg2: a[2], a };
         const i = track(a[1]), kv = TB.S.kit.v[i];
-        if (!kv) return null;                       // piste inexistante (identifiant périmé) : cible ignorée au lieu de lever
+        if (!kv) return null;                       // piste inexistante (identifiant pÃ©rimÃ©) : cible ignorÃ©e au lieu de lever
         const drum = kv.type === 'drum', md = TB.modules && TB.modules[kv.type], al = (md && md.alias) || {};
         const key = { lvl: drum ? 'level' : 'mix.level', cut: drum ? 'cutoff' : al.cut || 'cut', send: drum ? 'send' : 'mix.send', res: drum ? null : al.res || 'res' }[a[0]];
         return key ? { kind: 'p', i, key } : null;
@@ -56,17 +56,17 @@ const CTRL = (() => {
         return key ? { kind: 'p', i: ST.sel, key } : null;
       }
       case 'fx': return { kind: 'fx', path: a[1] };
-      // [ÉCRAN AMBRE] molettes de séquence : sq:0–7 = longueur, résolution, sens, décalage de la piste, puis proba, ratchet, durée, accent du dernier pas touché
+      // [Ã‰CRAN AMBRE] molettes de sÃ©quence : sq:0â€“7 = longueur, rÃ©solution, sens, dÃ©calage de la piste, puis proba, ratchet, durÃ©e, accent du dernier pas touchÃ©
       case 'ly': return { kind: 'ly', n: Math.max(0, Math.min(2, +a[1] | 0)) };
       case 'sq': case 'sn': return typeof MODES !== 'undefined' && MODES.encSet ? { kind: 'sq', set: a[0] === 'sq', n: Math.max(0, Math.min(7, +a[1] | 0)) } : null;
-      // [DJ] crossfader, sa courbe, pitch et volume des platines (dj:xf, dj:curve, dj:pitch:0|1, dj:vol:0|1) : apprenables au MIDI (Mixfader, SMC…)
+      // [DJ] crossfader, sa courbe, pitch et volume des platines (dj:xf, dj:curve, dj:pitch:0|1, dj:vol:0|1) : apprenables au MIDI (Mixfader, SMCâ€¦)
       case 'dj': return ['xf', 'curve', 'pitch', 'vol'].includes(a[1]) && TB.dj ? { kind: 'dj', key: a[1], k: a[2] == null ? 0 : Math.max(0, Math.min(1, +a[2] | 0)) } : null;
       case 'bpm': case 'shuf': case 'grv': return { kind: 'g', key: a[0] };
       case 'morph': return { kind: 'm', i: track(a[1]) };
       case 'pfxx': return { kind: 'pf', k: Math.max(0, Math.min(15, +a[1] | 0)) };
       case 'mac': return { kind: 'mc', i: track(a[1]), k: Math.max(0, Math.min(3, +a[2] | 0)) };
       default: {
-        // [NOUVELLE INTERFACE] cibles déclarées par un écran (CTRL.ext) : réglages (meta/get/set) ou actions (fire)
+        // [NOUVELLE INTERFACE] cibles dÃ©clarÃ©es par un Ã©cran (CTRL.ext) : rÃ©glages (meta/get/set) ou actions (fire)
         const X = EXT[a[0]];
         if (X) return X.meta ? { kind: 'x', x: X, a, key: String(id) } : { kind: 'act', name: a[0], arg: a[1], arg2: a[2], x: X, a };
         return { kind: 'act', name: a[0], arg: a[1], arg2: a[2] };
@@ -78,7 +78,7 @@ const CTRL = (() => {
     if (r.kind === 'p') return PARAMS.meta(r.i, r.key);
     if (r.kind === 'fx') return PARAMS.fxMeta(r.path);
     if (r.kind === 'g') return G[r.key];
-    if (r.kind === 'm') return { type: 'lin', min: 0, max: 1, lbl: 'MORPH A → B', fmt: (x) => (x < 0.02 ? 'A' : x > 0.98 ? 'B' : Math.round(x * 100) + ' %') };
+    if (r.kind === 'm') return { type: 'lin', min: 0, max: 1, lbl: 'MORPH A â†’ B', fmt: (x) => (x < 0.02 ? 'A' : x > 0.98 ? 'B' : Math.round(x * 100) + ' %') };
     if (r.kind === 'pf') return { type: 'lin', min: 0, max: 1, lbl: 'FX ' + TB.pfx.names[r.k], fmt: (x) => PARAMS.pfxText(r.k, x) };
     if (r.kind === 'ly') { const L = TB.couches.get(ST.sel, ST.edLay | 0); return r.n > 2 ? null : { type: 'lin', min: 0, max: 1, lbl: ['QUAND', '1 TOUR SUR N', 'HASARD'][r.n], fmt: () => [TB.couches.W[L.w], 'N = ' + L.n, L.p + ' %'][r.n] }; }
     if (r.kind === 'sq') { const E = MODES.encSet(r.set)[r.n]; return E ? { type: 'lin', min: 0, max: 1, lbl: E.l(), fmt: () => E.v() } : null; }
@@ -129,7 +129,7 @@ const CTRL = (() => {
     if (r.kind === 'fx') { const [x, y] = r.path.split('.'); return DEF[x][y]; }
     return { bpm: 120, shuf: 0, grv: 0 }[r.key];
   }
-  // ---- validation des modifications (annuler / rétablir) ----
+  // ---- validation des modifications (annuler / rÃ©tablir) ----
   let commitT = 0;
   function commitSoon(ms) { clearTimeout(commitT); commitT = setTimeout(() => { TB.commit(); TB.save(); saveSoon(); }, ms == null ? 450 : ms); }
   const api = {
@@ -146,8 +146,8 @@ const CTRL = (() => {
       if (src !== 'midi' && typeof MIDI !== 'undefined') MIDI.uncatch(r);
       emit('value', id); if (src === 'midi') commitSoon(600);
     },
-    // valeur écrite par un modulateur (arpège, cible de réglage) : appliquée sans toucher à l'automation, à
-    // l'historique ni au MIDI learn — c'est une modulation, pas un geste de l'utilisateur
+    // valeur Ã©crite par un modulateur (arpÃ¨ge, cible de rÃ©glage) : appliquÃ©e sans toucher Ã  l'automation, Ã 
+    // l'historique ni au MIDI learn â€” c'est une modulation, pas un geste de l'utilisateur
     mod(id, x) {
       const r = resolve(id), m = meta(r); if (!m) return;
       const v = PARAMS.from01(m, Math.max(0, Math.min(1, +x || 0)));
@@ -159,57 +159,57 @@ const CTRL = (() => {
     nudge(id, d) { this.set01(id, this.get01(id) + d, 'midi'); },
     text(id) { const r = resolve(id), m = meta(r); return m ? PARAMS.fmt(m, getV(r)) : ''; },
     label(id) {
-      const r = resolve(id); if (!r) return '—';
+      const r = resolve(id); if (!r) return 'â€”';
       if (r.kind === 'act') return actLabel(r);
-      const m = meta(r); if (!m) return '—';
-      return (r.kind === 'p' || r.kind === 'mc' ? 'T' + (r.i + 1) + ' ' + TB.NAMES[r.i] + ' · ' : '') + m.lbl;
+      const m = meta(r); if (!m) return 'â€”';
+      return (r.kind === 'p' || r.kind === 'mc' ? 'T' + (r.i + 1) + ' ' + TB.NAMES[r.i] + ' Â· ' : '') + m.lbl;
     },
     reset(id) { const r = resolve(id); if (!r || r.kind === 'act') return; let d = defaultOf(r); if (d == null) { const m = meta(r); d = m && m.def; } if (d == null) return; setV(r, d); emit('value', id); commitSoon(); },
     gestureEnd() { if (typeof AUTO !== 'undefined') AUTO.release(); commitSoon(80); },
-    // déclarer des cibles (réglages ou actions) pour le MIDI learn et le SMC : CTRL.ext('smp', { meta, get, set }) ou CTRL.ext('ech', { fire, label })
+    // dÃ©clarer des cibles (rÃ©glages ou actions) pour le MIDI learn et le SMC : CTRL.ext('smp', { meta, get, set }) ou CTRL.ext('ech', { fire, label })
     ext(prefix, def) { EXT[prefix] = def; },
     fire, emit, commitSoon, DIVS, MULS
   };
   function actLabel(r) {
     if (r.x) return r.x.label ? r.x.label(r) : r.name.toUpperCase();
     const t = r.arg != null && !isNaN(+r.arg) ? ' T' + (+r.arg + 1) : '';
-    const L = { play: 'LECTURE', stop: 'STOP', playstop: 'LECTURE / STOP', rec: 'ENREGISTREMENT ● (ARMÉ)', recv: 'ENREGISTREMENT À LA VOLÉE (TENIR)', metro: 'MÉTRONOME', shift: 'SHIFT', edit: 'CARRÉ : PISTE + SON', trkfx: 'EFFETS DE LA PISTE', tab: 'ÉCRAN',
-      layer: 'PAGE', pg: 'PAGE', res: 'RÉSOLUTION DU PAS', rot: 'DÉCALER LA PISTE', len: 'LONGUEUR', double: 'DOUBLER LES MOTIFS', pfxpage: 'PAGE DES EFFETS DE JEU', pfxs: 'ENVOI AUX EFFETS DE JEU', pfxhold: 'HOLD DES EFFETS', pfxkill: 'COUPER LES EFFETS', mem: 'MÉMOIRE', transp: 'TRANSPOSER', seqslot: 'SÉQUENCE', undo: 'ANNULER', redo: 'RÉTABLIR', mute: 'SOURDINE', solo: 'SOLO',
-      arm: 'ENREGISTREMENT', kbpin: 'CLAVIER ÉPINGLÉ', sel: 'SÉLECTION', trig: 'JOUER', rstyle: 'SON DANS LE STYLE', rfull: 'TOUT ALÉATOIRE', rpat: 'MOTIF ALÉATOIRE', preset: 'PRESET',
-      page: 'PAGE D’ÉDITION', fxmode: 'PAGE EFFETS', reset: 'VALEUR PAR DÉFAUT' };
-    if (r.name === 'seqslot') return r.arg === '+1' || r.arg === '-1' ? 'SÉQUENCE ' + (r.arg === '+1' ? 'SUIVANTE' : 'PRÉCÉDENTE') : 'JOUER LA SÉQUENCE ' + ((+r.arg | 0) + 1);
-    if (r.name === 'tab') return 'ÉCRAN ' + String(r.arg || '').toUpperCase();
-    // [COURBE] action du bouton HAMSTER de l'écran DJ, apprenable comme les autres
+    const L = { play: 'LECTURE', stop: 'STOP', playstop: 'LECTURE / STOP', rec: 'ENREGISTREMENT â— (ARMÃ‰)', recv: 'ENREGISTREMENT Ã€ LA VOLÃ‰E (TENIR)', metro: 'MÃ‰TRONOME', shift: 'SHIFT', edit: 'CARRÃ‰ : PISTE + SON', trkfx: 'EFFETS DE LA PISTE', tab: 'Ã‰CRAN',
+      layer: 'PAGE', pg: 'PAGE', res: 'RÃ‰SOLUTION DU PAS', rot: 'DÃ‰CALER LA PISTE', len: 'LONGUEUR', double: 'DOUBLER LES MOTIFS', pfxpage: 'PAGE DES EFFETS DE JEU', pfxs: 'ENVOI AUX EFFETS DE JEU', pfxhold: 'HOLD DES EFFETS', pfxkill: 'COUPER LES EFFETS', mem: 'MÃ‰MOIRE', transp: 'TRANSPOSER', seqslot: 'SÃ‰QUENCE', undo: 'ANNULER', redo: 'RÃ‰TABLIR', mute: 'SOURDINE', solo: 'SOLO',
+      arm: 'ENREGISTREMENT', kbpin: 'CLAVIER Ã‰PINGLÃ‰', sel: 'SÃ‰LECTION', trig: 'JOUER', rstyle: 'SON DANS LE STYLE', rfull: 'TOUT ALÃ‰ATOIRE', rpat: 'MOTIF ALÃ‰ATOIRE', preset: 'PRESET',
+      page: 'PAGE Dâ€™Ã‰DITION', fxmode: 'PAGE EFFETS', reset: 'VALEUR PAR DÃ‰FAUT' };
+    if (r.name === 'seqslot') return r.arg === '+1' || r.arg === '-1' ? 'SÃ‰QUENCE ' + (r.arg === '+1' ? 'SUIVANTE' : 'PRÃ‰CÃ‰DENTE') : 'JOUER LA SÃ‰QUENCE ' + ((+r.arg | 0) + 1);
+    if (r.name === 'tab') return 'Ã‰CRAN ' + String(r.arg || '').toUpperCase();
+    // [COURBE] action du bouton HAMSTER de l'Ã©cran DJ, apprenable comme les autres
     if (r.name === 'djinv') return 'INVERSER LE CROSSFADER';
     if (/^dj/.test(r.name)) { const D = ' ' + 'AB'[+r.arg | 0];
       if (r.name === 'djpad') return 'PAD ' + ((+r.arg2 | 0) + 1) + D; if (r.name === 'djmode') return 'MODE DES PADS ' + ['HOT CUE', 'BOUCLE', 'ROLL', 'PATTERNS', 'CLAVIER', 'FX', 'COUCHES'][+r.arg2 | 0] + D;
-      // [GRILLE] les commandes de la grille intelligente de chaque platine (noms CTRL de la règle 8)
+      // [GRILLE] les commandes de la grille intelligente de chaque platine (noms CTRL de la rÃ¨gle 8)
       if (r.name === 'djtap') return 'TAP LE TEMPO' + D;
       if (r.name === 'djbpm') { const db = parseFloat(r.arg2) || 0; return 'TEMPO ' + (db > 0 ? '+' : '') + String(db).replace('.', ',') + ' BPM' + D; }
       if (r.name === 'djnudge') return ((+r.arg2 | 0) < 0 ? 'RETENIR LE DISQUE (TENIR)' : 'POUSSER LE DISQUE (TENIR)') + D;
-      if (r.name === 'djstart') return 'DÉBUT DE MESURE (MARQUEUR)' + D;
-      if (r.name === 'djbar') return 'TEMPS FORT DE LA MESURE ' + ((+r.arg2 | 0) < 0 ? '−1' : '+1') + D;
+      if (r.name === 'djstart') return 'DÃ‰BUT DE MESURE (MARQUEUR)' + D;
+      if (r.name === 'djbar') return 'TEMPS FORT DE LA MESURE ' + ((+r.arg2 | 0) < 0 ? 'âˆ’1' : '+1') + D;
       if (r.name === 'djquant') return 'QUANTISATION ' + ((TB.dj && TB.dj.QN) ? (TB.dj.QN[+r.arg2 | 0] || '') : (+r.arg2 | 0)) + D;
-      if (r.name === 'djhalf') return 'TEMPO ×½ (DEMI-TEMPS)' + D;
-      if (r.name === 'djdouble') return 'TEMPO ×2 (DOUBLE TEMPS)' + D;
-      if (r.name === 'djgrid') return 'GRILLE : DÉBUT, TEMPS FORT, QUANTISATION' + D;
-      if (r.name === 'djgridreset') return 'GRILLE DE L’ANALYSE' + D;
-      // [MAÎTRE / ESCLAVE] le tour de contrôle du SYNC : maître, suivi, départ, points
-      if (r.name === 'djmaster') return 'MAÎTRE : ' + ['TAMBOUR', 'PLATINE A', 'PLATINE B'][(+r.arg | 0) + 1];
-      if (r.name === 'djhome') return 'RETOUR AU DÉBUT' + D;
+      if (r.name === 'djhalf') return 'TEMPO Ã—Â½ (DEMI-TEMPS)' + D;
+      if (r.name === 'djdouble') return 'TEMPO Ã—2 (DOUBLE TEMPS)' + D;
+      if (r.name === 'djgrid') return 'GRILLE : DÃ‰BUT, TEMPS FORT, QUANTISATION' + D;
+      if (r.name === 'djgridreset') return 'GRILLE DE Lâ€™ANALYSE' + D;
+      // [MAÃŽTRE / ESCLAVE] le tour de contrÃ´le du SYNC : maÃ®tre, suivi, dÃ©part, points
+      if (r.name === 'djmaster') return 'MAÃŽTRE : ' + ['TAMBOUR', 'PLATINE A', 'PLATINE B'][(+r.arg | 0) + 1];
+      if (r.name === 'djhome') return 'RETOUR AU DÃ‰BUT' + D;
       if (r.name === 'djsetpoint') return 'POSER LE POINT DE CUE' + D;
-      if (r.name === 'djsync') return 'SYNC · SUIVRE LE MAÎTRE' + D;
-      return { djplay: 'LECTURE', djcue: 'CUE · RETOUR AU POINT', djsrc: 'SOURCE VINYLE / INTERNE', djfollow: 'TAMBOUR SUIT LA PLATINE' }[r.name] + D; }
+      if (r.name === 'djsync') return 'SYNC Â· SUIVRE LE MAÃŽTRE' + D;
+      return { djplay: 'LECTURE', djcue: 'CUE Â· RETOUR AU POINT', djsrc: 'SOURCE VINYLE / INTERNE', djfollow: 'TAMBOUR SUIT LA PLATINE' }[r.name] + D; }
     if (r.name === 'pfxs') return +r.arg === 8 ? 'ENVOI DES RETOURS AUX EFFETS DE JEU' : 'ENVOI AUX EFFETS DE JEU' + t;
     if (r.name === 'pfx') return 'EFFET DE JEU ' + (TB.pfx.names[+r.arg | 0] || '') + ' (TENIR)';
-    if (r.name === 'layer') return { pas: 'PAGE ÉDITION', save: 'PAGE RÉGLAGES', morph: 'PAGE MORPHING' }[r.arg] || 'PAGE';
-    if (r.name === 'pg') return r.arg === '+1' ? 'PAGE SUIVANTE' : r.arg === '-1' ? 'PAGE PRÉCÉDENTE' : 'PAGE ' + (typeof PAGES !== 'undefined' ? PAGES.name(r.arg) : r.arg);
+    if (r.name === 'layer') return { pas: 'PAGE Ã‰DITION', save: 'PAGE RÃ‰GLAGES', morph: 'PAGE MORPHING' }[r.arg] || 'PAGE';
+    if (r.name === 'pg') return r.arg === '+1' ? 'PAGE SUIVANTE' : r.arg === '-1' ? 'PAGE PRÃ‰CÃ‰DENTE' : 'PAGE ' + (typeof PAGES !== 'undefined' ? PAGES.name(r.arg) : r.arg);
     if (r.name === 'transp') return 'TRANSPOSER ' + (r.arg === '0' ? '(ANNULER)' : r.arg);
     return (L[r.name] || r.name.toUpperCase()) + t + (r.name === 'preset' || r.name === 'page' ? ' ' + (r.arg2 || r.arg) : '');
   }
   // ---- actions (boutons) ----
   const held = new Map();
-  // vel : vélocité (0–1) d'une note MIDI apprise ou d'un pad touché ; absente = jeu par défaut
+  // vel : vÃ©locitÃ© (0â€“1) d'une note MIDI apprise ou d'un pad touchÃ© ; absente = jeu par dÃ©faut
   function fire(id, on, vel) {
     const r = resolve(id); if (!r || r.kind !== 'act') return;
     const i = r.arg != null && !isNaN(+r.arg) ? +r.arg : ST.sel;
@@ -219,23 +219,23 @@ const CTRL = (() => {
       else if (r.name === 'recv') { ST.recHold = 0; if (typeof AUTO !== 'undefined') AUTO.endRec(); emit('state', id); }
       else if (r.name === 'shift') { ST.shift = 0; emit('state', id); }
       else if (r.name === 'pfx' && typeof PFXC !== 'undefined') { PFXC.release(Math.max(0, Math.min(15, +r.arg | 0))); emit('state', id); }
-      else if (r.name === 'djpad') TB.dj.pad(+r.arg | 0, +r.arg2 | 0, false);   // [DJ] ROLL : relâcher le pad reprend la lecture
-      else if (r.name === 'djnudge') TB.dj.bend(+r.arg | 0, 0);   // [GRILLE] ◀ / ▶ relâchés : la platine reprend sa vitesse
+      else if (r.name === 'djpad') TB.dj.pad(+r.arg | 0, +r.arg2 | 0, false);   // [DJ] ROLL : relÃ¢cher le pad reprend la lecture
+      else if (r.name === 'djnudge') TB.dj.bend(+r.arg | 0, 0);   // [GRILLE] â—€ / â–¶ relÃ¢chÃ©s : la platine reprend sa vitesse
       return;
     }
     if (typeof MODES !== 'undefined' && MODES.act(r, on)) { emit('state', id); saveSoon(); return; }
     switch (r.name) {
       case 'recv': ST.recHold = 1; if (!TB.playing) { TB.play(); } break;
-      case 'metro': { const M = ST.metro; M.mode = M.mode ? 0 : (M.pref || 1); TB.metro.set(M); if (typeof UI !== 'undefined') UI.toast(M.mode ? 'MÉTRONOME ' + (M.mode === 2 ? 'PENDANT L’ENREGISTREMENT' : 'ALLUMÉ') : 'MÉTRONOME ÉTEINT'); break; }
+      case 'metro': { const M = ST.metro; M.mode = M.mode ? 0 : (M.pref || 1); TB.metro.set(M); if (typeof UI !== 'undefined') UI.toast(M.mode ? 'MÃ‰TRONOME ' + (M.mode === 2 ? 'PENDANT Lâ€™ENREGISTREMENT' : 'ALLUMÃ‰') : 'MÃ‰TRONOME Ã‰TEINT'); break; }
       case 'shift': ST.shift = on === 'toggle' ? (ST.shift ? 0 : 1) : 1; break;
       case 'tab': if (typeof UI !== 'undefined') UI.show(r.arg); break;
       case 'edit': select(i); ST.fxMode = 0; ST.page = 0; if (ST.tab === 'reglages' && typeof UI !== 'undefined') UI.show('pistes'); break;
-      case 'trkfx': { const was = ST.fxMode === 2 && ST.sel === i; select(i); ST.fxMode = was ? 0 : 2; ST.page = 0; if (!was && typeof UI !== 'undefined') UI.toast('EFFETS DE LA PISTE T' + (i + 1) + ' ' + TB.NAMES[i] + ' · LES 8 MOLETTES LES RÈGLENT'); break; }
+      case 'trkfx': { const was = ST.fxMode === 2 && ST.sel === i; select(i); ST.fxMode = was ? 0 : 2; ST.page = 0; if (!was && typeof UI !== 'undefined') UI.toast('EFFETS DE LA PISTE T' + (i + 1) + ' ' + TB.NAMES[i] + ' Â· LES 8 MOLETTES LES RÃˆGLENT'); break; }
       case 'play': TB.play(); break;
       case 'stop': TB.stop(); ST.pos.fill(-1); if (typeof AUTO !== 'undefined') AUTO.clearHist(); break;
       case 'playstop': if (TB.playing) { TB.stop(); ST.pos.fill(-1); if (typeof AUTO !== 'undefined') AUTO.clearHist(); } else TB.play(); break;
       case 'rec': ST.rec = ST.rec ? 0 : 1; if (!ST.rec && typeof AUTO !== 'undefined') AUTO.endRec();
-        if (typeof UI !== 'undefined') UI.toast(ST.rec ? (TB.playing ? '● ENREGISTREMENT : NOTES ET GESTES' : '● ARMÉ · ▶ OU UNE NOTE LANCE L’ENREGISTREMENT') : 'ENREGISTREMENT ARRÊTÉ'); break;
+        if (typeof UI !== 'undefined') UI.toast(ST.rec ? (TB.playing ? 'â— ENREGISTREMENT : NOTES ET GESTES' : 'â— ARMÃ‰ Â· â–¶ OU UNE NOTE LANCE Lâ€™ENREGISTREMENT') : 'ENREGISTREMENT ARRÃŠTÃ‰'); break;
       case 'transp': { if (r.arg === '0') TB.transpose.reset(); else TB.transpose.by(+r.arg || 0); TB.save(); const v = TB.transpose.get(); if (typeof UI !== 'undefined') UI.toast('TRANSPOSITION ' + (v > 0 ? '+' : '') + v); break; }
       case 'seqslot': TB.bank.load(Math.max(0, Math.min(15, +r.arg | 0)), true); syncMutesFromUI(); break;
       case 'undo': if (TB.undo()) { syncFromPattern(); TB.save(); } break;
@@ -243,9 +243,9 @@ const CTRL = (() => {
       case 'mute': ST.userMute[i] = ST.userMute[i] ? 0 : 1; applyMutes(); commitSoon(); if (typeof AUTO !== 'undefined') AUTO.touchAct('mute:' + i, i, ST.userMute[i]); break;
       case 'solo': ST.solo[i] = ST.solo[i] ? 0 : 1; applyMutes(); if (typeof AUTO !== 'undefined') AUTO.touchAct('solo:' + i, i, ST.solo[i]); break;
       case 'arm': ST.arm[i] = ST.arm[i] ? 0 : 1; break;
-      // CLAVIER (bouton physique) : le clavier en bandeau sur tous les écrans, sans page à part
-      case 'kbpin': ST.kbPin = ST.kbPin ? 0 : 1; if (typeof UI !== 'undefined') UI.toast(ST.kbPin ? 'CLAVIER ÉPINGLÉ' : 'CLAVIER RANGÉ'); break;
-      // ▲ ▼ : piste suivante / précédente ; en 4 PISTES, seulement parmi les pistes qui tournent
+      // CLAVIER (bouton physique) : le clavier en bandeau sur tous les Ã©crans, sans page Ã  part
+      case 'kbpin': ST.kbPin = ST.kbPin ? 0 : 1; if (typeof UI !== 'undefined') UI.toast(ST.kbPin ? 'CLAVIER Ã‰PINGLÃ‰' : 'CLAVIER RANGÃ‰'); break;
+      // â–² â–¼ : piste suivante / prÃ©cÃ©dente ; en 4 PISTES, seulement parmi les pistes qui tournent
       case 'sel': { const A = TB.pistes.actives, d = r.arg === '+1' ? 1 : r.arg === '-1' ? 7 : 0; let n = d ? (ST.sel + d) % 8 : i;
         if (d) for (let g = 0; g < 8 && !A[n]; g++) n = (n + d) % 8; select(n); break; }
       case 'trig': trigger(i, vel); break;
@@ -256,14 +256,14 @@ const CTRL = (() => {
       case 'page': { const n = ST.pageN ? ST.pageN : ST.fxMode === 2 ? PARAMS.trackFxPages(ST.sel).length : ST.fxMode ? PARAMS.FXPAGES.length : PARAMS.pages(ST.sel).length; ST.page = (ST.page + (r.arg === '-1' ? -1 : 1) + n) % n; break; }
       case 'fxmode': ST.fxMode = !ST.fxMode; ST.page = 0; break;
       case 'pfxs': { const k = Math.max(0, Math.min(8, +r.arg | 0)), on = !TB.S.kit.pfxs[k]; TB.pfx.send(k, on); commitSoon();
-        if (typeof UI !== 'undefined') UI.toast((k < 8 ? 'T' + (k + 1) + ' ' + TB.NAMES[k] : 'RETOURS DELAY · RÉVERB') + (on ? ' → EFFETS DE JEU' : ' : DIRECT (SANS EFFETS DE JEU)')); break; }
+        if (typeof UI !== 'undefined') UI.toast((k < 8 ? 'T' + (k + 1) + ' ' + TB.NAMES[k] : 'RETOURS DELAY Â· RÃ‰VERB') + (on ? ' â†’ EFFETS DE JEU' : ' : DIRECT (SANS EFFETS DE JEU)')); break; }
       case 'reset': api.reset(id.slice(6)); return;
       // [DJ] platines A (0) et B (1) : lecture, cue, sync, source, pads (djpad:platine:pad), mode des pads, TAMBOUR SUIT
       case 'djplay': TB.dj.play(+r.arg | 0); break;
-      case 'djinv': TB.dj.ham(); if (typeof UI !== 'undefined') UI.toast(TB.dj.hamster ? 'CROSSFADER INVERSÉ (HAMSTER)' : 'CROSSFADER NORMAL'); break;
+      case 'djinv': TB.dj.ham(); if (typeof UI !== 'undefined') UI.toast(TB.dj.hamster ? 'CROSSFADER INVERSÃ‰ (HAMSTER)' : 'CROSSFADER NORMAL'); break;
       case 'djcue': TB.dj.cue(+r.arg | 0); break;
       case 'djsync': TB.dj.sync(+r.arg | 0); break;
-      // [MAÎTRE / ESCLAVE] maître (TAMBOUR / A / B), retour au début, pose du point de cue
+      // [MAÃŽTRE / ESCLAVE] maÃ®tre (TAMBOUR / A / B), retour au dÃ©but, pose du point de cue
       case 'djmaster': TB.dj.master(Math.max(-1, Math.min(1, +r.arg | 0))); break;
       case 'djhome': TB.dj.home(+r.arg | 0); break;
       case 'djsetpoint': TB.dj.cueSet(+r.arg | 0); break;
@@ -271,18 +271,18 @@ const CTRL = (() => {
       case 'djfollow': TB.dj.follow(+r.arg | 0); break;
       case 'djpad': TB.dj.pad(+r.arg | 0, +r.arg2 | 0, true); break;
       case 'djmode': TB.dj.padMode(+r.arg | 0, +r.arg2 | 0); break;
-      // [GRILLE] la grille intelligente de chaque platine : TAP, ±BPM, ◀ / ▶ (tenue), début de mesure, temps fort,
-      // quantisation, interprétation ½ / ×2, bulle GRILLE, retour à la grille de l'analyse. Tout est nommé (règle 8).
+      // [GRILLE] la grille intelligente de chaque platine : TAP, Â±BPM, â—€ / â–¶ (tenue), dÃ©but de mesure, temps fort,
+      // quantisation, interprÃ©tation Â½ / Ã—2, bulle GRILLE, retour Ã  la grille de l'analyse. Tout est nommÃ© (rÃ¨gle 8).
       case 'djtap': TB.dj.tap(+r.arg | 0); break;
       case 'djbpm': { const k = +r.arg | 0, d = TB.dj.deck(k), db = parseFloat(r.arg2); if (d.n && isFinite(db)) TB.dj.setBpm(k, (d.bpm || 120) + db); break; }
       case 'djnudge': TB.dj.bend(+r.arg | 0, (+r.arg2 | 0) < 0 ? -1 : 1); break;
-      case 'djstart': { const k = +r.arg | 0; TB.dj.startMarker(k); if (typeof UI !== 'undefined') UI.toast('PLATINE ' + 'AB'[k] + ' · DÉBUT DE MESURE AU POINT DE LECTURE'); break; }
+      case 'djstart': { const k = +r.arg | 0; TB.dj.startMarker(k); if (typeof UI !== 'undefined') UI.toast('PLATINE ' + 'AB'[k] + ' Â· DÃ‰BUT DE MESURE AU POINT DE LECTURE'); break; }
       case 'djbar': TB.dj.bar(+r.arg | 0, (+r.arg2 | 0) < 0 ? -1 : 1); break;
-      case 'djquant': { const k = +r.arg | 0, q = Math.max(0, Math.min(4, +r.arg2 | 0)); TB.dj.setQuant(k, q); if (typeof UI !== 'undefined') UI.toast('PLATINE ' + 'AB'[k] + ' · QUANTISATION ' + TB.dj.QN[q]); break; }
+      case 'djquant': { const k = +r.arg | 0, q = Math.max(0, Math.min(4, +r.arg2 | 0)); TB.dj.setQuant(k, q); if (typeof UI !== 'undefined') UI.toast('PLATINE ' + 'AB'[k] + ' Â· QUANTISATION ' + TB.dj.QN[q]); break; }
       case 'djhalf': TB.dj.tempoX(+r.arg | 0, 0.5); break;
       case 'djdouble': TB.dj.tempoX(+r.arg | 0, 2); break;
       case 'djgrid': if (typeof DJUI !== 'undefined' && DJUI.gridMenu) DJUI.gridMenu(+r.arg | 0); break;
-      case 'djgridreset': { const k = +r.arg | 0; TB.dj.gridReset(k); if (typeof UI !== 'undefined') UI.toast('PLATINE ' + 'AB'[k] + ' · GRILLE DE L’ANALYSE'); break; }
+      case 'djgridreset': { const k = +r.arg | 0; TB.dj.gridReset(k); if (typeof UI !== 'undefined') UI.toast('PLATINE ' + 'AB'[k] + ' Â· GRILLE DE Lâ€™ANALYSE'); break; }
     }
     emit('state', id); saveSoon();
   }
@@ -297,7 +297,7 @@ const CTRL = (() => {
     TB.S.pat.t.forEach((T, i) => { T.mute = ST.userMute[i] || (anySolo && !ST.solo[i]) ? 1 : 0; });
   }
   function syncFromPattern() {
-    // après annuler / chargement : les sourdines du motif redeviennent les sourdines de l'interface
+    // aprÃ¨s annuler / chargement : les sourdines du motif redeviennent les sourdines de l'interface
     ST.solo.fill(0); TB.S.pat.t.forEach((T, i) => { ST.userMute[i] = T.mute ? 1 : 0; });
     emit('all');
   }
@@ -305,7 +305,7 @@ const CTRL = (() => {
     const kv = TB.S.kit.v[i]; if (!TB.ctx) return;
     if (kv.type === 'drum') TB.hit(i, 0.95); else { const n = TB.tonal.stepNote(i, 0); TB.noteOn(i, n, 0.85); setTimeout(() => TB.noteOff(i, n), 650); }
   }
-  // JOUER une piste : avec la vélocité du contrôleur MIDI quand il y en a une
+  // JOUER une piste : avec la vÃ©locitÃ© du contrÃ´leur MIDI quand il y en a une
   function trigger(i, vel) {
     const kv = TB.S.kit.v[i]; if (!TB.ctx) return;
     if (kv.type === 'drum') { const v = vel == null ? 0.95 : vel; TB.hit(i, v); record(i, null, v, true); }
@@ -314,11 +314,11 @@ const CTRL = (() => {
   function release(i) { if (held.has(i)) { TB.noteOff(i, held.get(i)); held.delete(i); } }
   function presetStep(i, dir) {
     const kv = TB.S.kit.v[i], md = TB.modules && TB.modules[kv.type];
-    // ÉCHANTILLONS : ◀ ▶ PRESET garde son rôle d'origine (échantillon suivant dans la banque)
+    // Ã‰CHANTILLONS : â—€ â–¶ PRESET garde son rÃ´le d'origine (Ã©chantillon suivant dans la banque)
     if (md && md.step && TB.preset.list(kv.type).length === 0) { TB.commit(); if (md.step(kv, dir)) { TB.commit(); TB.save(); audition(i); } return; }
     if (md && md.step && typeof SMP !== 'undefined' && SMP.names(kv.p.bank).length) { TB.commit(); if (md.step(kv, dir)) { TB.commit(); TB.save(); audition(i); } return; }
     if (kv.type === 'drum') { const n = TB.ALGOS.length, a = (kv.algo + dir + n) % n; TB.setParam(i, 'algo', a); TB.setParam(i, 'mode', 0); TB.commit(); audition(i); return; }
-    // tous les moteurs à presets : module (TB-303, BASSLINE, TTS…), VOIX, ANIMAUX, FM, NAPPES
+    // tous les moteurs Ã  presets : module (TB-303, BASSLINE, TTSâ€¦), VOIX, ANIMAUX, FM, NAPPES
     const list = TB.preset.list(kv.type);
     if (list.length) {
       const k = list.indexOf(kv.preset), n = list[(k + dir + list.length) % list.length];
@@ -331,29 +331,29 @@ const CTRL = (() => {
   }
   api.presetName = (i) => {
     const kv = TB.S.kit.v[i], md = TB.modules && TB.modules[kv.type];
-    if (md) return md.desc ? ((kv.preset ? kv.preset + ' · ' : '') + md.desc(kv)) : (kv.preset || md.n + (kv.style ? ' · ' + kv.style.toUpperCase() : ''));
-    if (kv.type === 'drum') return TB.ALGOS[kv.algo].n.toUpperCase() + ' · ' + (TB.ALGOS[kv.algo].modes[kv.mode] || '').toUpperCase();
+    if (md) return md.desc ? ((kv.preset ? kv.preset + ' Â· ' : '') + md.desc(kv)) : (kv.preset || md.n + (kv.style ? ' Â· ' + kv.style.toUpperCase() : ''));
+    if (kv.type === 'drum') return TB.ALGOS[kv.algo].n.toUpperCase() + ' Â· ' + (TB.ALGOS[kv.algo].modes[kv.mode] || '').toUpperCase();
     if (kv.type === 'voix' || kv.type === 'animal') return kv.preset || (kv.style ? 'STYLE ' + kv.style.toUpperCase() : (kv.type === 'animal' ? TB.AMODES[kv.p.mode | 0] : 'VOIX LIBRE'));
-    if (kv.type === 'fm') return kv.preset || ('FM · ALGO ' + ((kv.p.alg | 0) + 1));
-    return kv.preset || (['SUPERSAW', 'CORDES PWM', 'CRISTAL', 'DRONE'][kv.p.eng | 0] + ' · ' + TB.CHORDS_N[kv.p.chord | 0].toUpperCase());
+    if (kv.type === 'fm') return kv.preset || ('FM Â· ALGO ' + ((kv.p.alg | 0) + 1));
+    return kv.preset || (['SUPERSAW', 'CORDES PWM', 'CRISTAL', 'DRONE'][kv.p.eng | 0] + ' Â· ' + TB.CHORDS_N[kv.p.chord | 0].toUpperCase());
   };
   api.presetStep = presetStep; api.select = select; api.applyMutes = applyMutes; api.syncFromPattern = syncFromPattern; api.audition = audition;
   api.anySolo = () => ST.solo.some((x) => x);
   api.mutedNow = (i) => !!TB.S.pat.t[i].mute;
 
-  // ---- enregistrement en direct dans les pas (pistes armées, pendant la lecture) ----
+  // ---- enregistrement en direct dans les pas (pistes armÃ©es, pendant la lecture) ----
   const hist = Array.from({ length: 8 }, () => []);
   api.onPos = (e) => { const h = hist[e.v]; h.push({ pos: e.pos, t: e.t }); if (h.length > 32) h.shift(); if (typeof AUTO !== 'undefined') AUTO.onPos(e); };
-  // demi-tons pour un pas : relatif à la racine de la piste et à la transposition, SANS plafond (un plafond à ±24 transposait les notes hors plage)
-  // piste de pads (TB.tonal.fixe) : la note écrite est le pad, sans la transposition
+  // demi-tons pour un pas : relatif Ã  la racine de la piste et Ã  la transposition, SANS plafond (un plafond Ã  Â±24 transposait les notes hors plage)
+  // piste de pads (TB.tonal.fixe) : la note Ã©crite est le pad, sans la transposition
   const ntOf = (kv, note, i) => Math.round(kv.type === 'drum' ? note - 60 : note - kv.root - (i != null && TB.tonal.fixe && TB.tonal.fixe(i) ? 0 : TB.transpose.get()));
   function record(i, note, vel, fromPad) {
     if (!TB.ctx || !(ST.arm[i] || ST.rec || ST.recHold)) return;
-    // [ARPÈGE] arpège allumé : la touche tenue ne s'écrit pas, ce sont les notes de l'arpège qui s'écrivent (recordArp)
+    // [ARPÃˆGE] arpÃ¨ge allumÃ© : la touche tenue ne s'Ã©crit pas, ce sont les notes de l'arpÃ¨ge qui s'Ã©crivent (recordArp)
     const arp = TB.KIND[i] !== 'drum' && TB.arp && TB.arp.get(i).on;
     if (!TB.playing) {
       if (!ST.rec) return;
-      // ● armé : la note lance la lecture et s'écrit au premier pas
+      // â— armÃ© : la note lance la lecture et s'Ã©crit au premier pas
       TB.play(); if (arp) return; const T = TB.S.pat.t[i], st = T.s[0], kv = TB.S.kit.v[i], dur = 60 / TB.S.bpm / 4 * DIVS[T.div] / MULS[T.mul];
       st.on = 1; st.acc = vel > 0.86 ? 1 : 0; if (note != null) st.nt = ntOf(kv, note, i); if (kv.type !== 'drum') st.gt = 1;
       emit('pattern', i); commitSoon(300); return { i, k: 0, t: TB.ctx.currentTime, dur, st };
@@ -370,7 +370,7 @@ const CTRL = (() => {
     emit('pattern', i); commitSoon(300);
     return { i, k, t: now, dur, st };
   }
-  // fin d'une note enregistrée : sa durée tenue devient la durée du pas (synthés)
+  // fin d'une note enregistrÃ©e : sa durÃ©e tenue devient la durÃ©e du pas (synthÃ©s)
   const GTS = [0.25, 0.5, 1, 2, 3, 4, 8, 16];
   function recordEnd(r) {
     if (!r || !TB.ctx || TB.KIND[r.i] === 'drum') return;
@@ -378,8 +378,8 @@ const CTRL = (() => {
     for (const g of GTS) { const d = Math.abs(Math.log(Math.max(0.05, n) / g)); if (d < bd) { bd = d; best = g; } }
     r.st.gt = best; emit('pattern', r.i); commitSoon(300);
   }
-  // [ARPÈGE] chaque note de l'arpège s'écrit sur le pas le plus proche de son heure, avec sa vélocité et sa durée (GATE).
-  // Un arpège plus rapide que la grille de la piste (1/32 sur des pas en 1/16) ne garde qu'une note par pas.
+  // [ARPÃˆGE] chaque note de l'arpÃ¨ge s'Ã©crit sur le pas le plus proche de son heure, avec sa vÃ©locitÃ© et sa durÃ©e (GATE).
+  // Un arpÃ¨ge plus rapide que la grille de la piste (1/32 sur des pas en 1/16) ne garde qu'une note par pas.
   function recordArp(e) {
     const i = e.v;
     if (!TB.ctx || !TB.playing || !(ST.arm[i] || ST.rec || ST.recHold)) return;
@@ -388,7 +388,7 @@ const CTRL = (() => {
     for (const x of h) if (Math.abs(x.t - e.t) < Math.abs(best.t - e.t)) best = x;
     const T = TB.S.pat.t[i], kv = TB.S.kit.v[i], dur = 60 / TB.S.bpm / 4 * DIVS[T.div] / MULS[T.mul], len = Math.max(1, T.len);
     const k = ((best.pos + Math.round((e.t - best.t) / dur)) % len + len) % len, st = T.s[k];
-    // les octaves de l'arpège peuvent dépasser ±24 demi-tons : la note est ramenée par octaves dans la plage des pas
+    // les octaves de l'arpÃ¨ge peuvent dÃ©passer Â±24 demi-tons : la note est ramenÃ©e par octaves dans la plage des pas
     let nt = e.n - kv.root - TB.transpose.get(); while (nt > 24) nt -= 12; while (nt < -24) nt += 12;
     st.on = 1; st.acc = (e.vel || 0.8) > 0.86 ? 1 : 0; st.nt = nt;
     const n = (e.g || dur) / dur; let g = 1, bd = 1e9;
@@ -398,17 +398,17 @@ const CTRL = (() => {
   }
   api.record = record; api.recordEnd = recordEnd; api.recordArp = recordArp;
 
-  // ---- sauvegarde de l'interface (le motif et les sons sont sauvés par le moteur) ----
+  // ---- sauvegarde de l'interface (le motif et les sons sont sauvÃ©s par le moteur) ----
   const KEY = 'tambour5.interface.v1';
   let saveT = 0;
   function saveSoon() { clearTimeout(saveT); saveT = setTimeout(saveUI, 800); }
   function saveUI() {
     try {
       const o = { sel: ST.sel, smc: ST.smc, smcNames: ST.smcNames, styles: ST.styles, chars: ST.chars, light: ST.light, autoSmc: ST.autoSmc, smcProfile: ST.smcProfile, smcSwap: ST.smcSwap,
-        clockIn: ST.clockIn, clockOut: ST.clockOut, userMute: ST.userMute, kbZone: ST.kbZone, kbPin: ST.kbPin, auView: ST.auView, ctrls: ST.ctrls, ledMode: ST.ledMode, ledHold: ST.ledHold, pfxPage: ST.pfxPage, metro: ST.metro,
-        mpage: ST.mpage, mixBank: ST.mixBank, tips: ST.tips, barBas: ST.barBas, hideT: ST.hideT, projet: ST.projet, ecran: ST.ecran, grille: ST.grille, onde: ST.onde, fxView: ST.fxView, fxEng: ST.fxEng, netIn: ST.netIn, netOut: ST.netOut, persoId: ST.persoId, knobXY: ST.knobXY, xyA: ST.xyA, xyHold: ST.xyHold, p4mode: ST.p4mode, p4b: ST.p4b, ecranStyle: ST.ecranStyle, ech: ST.ech, kbOct: ST.kbOct, jeu: ST.jeu, netMode: ST.netMode, quatreAuto: ST.quatreAuto, padMirror: ST.padMirror,
-        entrees: ST.entrees, veille: ST.veille, facade: ST.facade,   // options SANS MIDI, veille de l'iPad, couleur de façade
-        fre: ST.fre,                                                  // FREDONNE : entrée micro choisie, rôle, gain, sons appris
+        clockIn: ST.clockIn, clockOut: ST.clockOut, linkRole: ST.linkRole, userMute: ST.userMute, kbZone: ST.kbZone, kbPin: ST.kbPin, auView: ST.auView, ctrls: ST.ctrls, ledMode: ST.ledMode, ledHold: ST.ledHold, pfxPage: ST.pfxPage, metro: ST.metro,
+        mpage: ST.mpage, mixBank: ST.mixBank, tips: ST.tips, barBas: ST.barBas, hideT: ST.hideT, projet: ST.projet, ecran: ST.ecran, grille: ST.grille, onde: ST.onde, fxView: ST.fxView, fxEng: ST.fxEng, netOut: ST.netOut, persoId: ST.persoId, knobXY: ST.knobXY, xyA: ST.xyA, xyHold: ST.xyHold, p4mode: ST.p4mode, p4b: ST.p4b, ecranStyle: ST.ecranStyle, ech: ST.ech, kbOct: ST.kbOct, jeu: ST.jeu, netMode: ST.netMode, quatreAuto: ST.quatreAuto, padMirror: ST.padMirror,
+        entrees: ST.entrees, veille: ST.veille, facade: ST.facade,   // options SANS MIDI, veille de l'iPad, couleur de faÃ§ade
+        fre: ST.fre,                                                  // FREDONNE : entrÃ©e micro choisie, rÃ´le, gain, sons appris
         p4selAlt: ST.p4selAlt,
         maps: typeof MIDI !== 'undefined' ? MIDI.exportMaps() : [] };
       localStorage.setItem(KEY, JSON.stringify(o));
@@ -417,16 +417,16 @@ const CTRL = (() => {
   function loadUI() {
     try {
       const s = localStorage.getItem(KEY); if (!s) return false; const o = JSON.parse(s);
-      for (const k of ['sel', 'smc', 'smcNames', 'styles', 'chars', 'light', 'autoSmc', 'smcProfile', 'smcSwap', 'clockIn', 'clockOut', 'userMute', 'kbZone', 'kbPin', 'auView', 'ctrls', 'ledMode', 'ledHold', 'pfxPage', 'metro', 'mpage', 'mixBank', 'tips', 'barBas', 'hideT', 'projet', 'ecran', 'grille', 'onde', 'fxView', 'fxEng', 'netIn', 'netOut', 'persoId', 'knobXY', 'xyA', 'xyHold', 'p4mode', 'p4b', 'p4selAlt', 'ecranStyle', 'ech', 'kbOct', 'jeu', 'netMode', 'quatreAuto', 'entrees', 'veille', 'facade', 'fre', 'padMirror']) if (o[k] != null) ST[k] = o[k];
-      // [ROTATION] une seule fois : les copies installées avant la rotation automatique gardaient p4mode 'oui'
-      // (portrait forcé, y compris à plat). On repasse ce réglage en AUTO pour que l'iPad puisse pivoter ;
+      for (const k of ['sel', 'smc', 'smcNames', 'styles', 'chars', 'light', 'autoSmc', 'smcProfile', 'smcSwap', 'clockIn', 'clockOut', 'linkRole', 'userMute', 'kbZone', 'kbPin', 'auView', 'ctrls', 'ledMode', 'ledHold', 'pfxPage', 'metro', 'mpage', 'mixBank', 'tips', 'barBas', 'hideT', 'projet', 'ecran', 'grille', 'onde', 'fxView', 'fxEng', 'netOut', 'persoId', 'knobXY', 'xyA', 'xyHold', 'p4mode', 'p4b', 'p4selAlt', 'ecranStyle', 'ech', 'kbOct', 'jeu', 'netMode', 'quatreAuto', 'entrees', 'veille', 'facade', 'fre', 'padMirror']) if (o[k] != null) ST[k] = o[k];
+      // [ROTATION] une seule fois : les copies installÃ©es avant la rotation automatique gardaient p4mode 'oui'
+      // (portrait forcÃ©, y compris Ã  plat). On repasse ce rÃ©glage en AUTO pour que l'iPad puisse pivoter ;
       // ensuite le choix de l'utilisateur (AUTO / TOUJOURS / JAMAIS) reste tel quel.
       try {
         if (!localStorage.getItem('tambour5.rotation.v1')) {
           if (ST.p4mode === 'oui') { ST.p4mode = 'auto'; saveSoon(); }
           localStorage.setItem('tambour5.rotation.v1', '1');
         }
-      } catch (e) { /* stockage indisponible : on garde le réglage lu */ }
+      } catch (e) { /* stockage indisponible : on garde le rÃ©glage lu */ }
       if (ST.metro) TB.metro.set(ST.metro);
       if (!['notes', 'carre', 'reprise', 'eteint'].includes(ST.ledMode)) ST.ledMode = 'notes';
       if (o.maps && typeof MIDI !== 'undefined') MIDI.importMaps(o.maps);
@@ -434,10 +434,10 @@ const CTRL = (() => {
     } catch (e) { return false; }
   }
   api.saveSoon = saveSoon; api.saveUI = saveUI; api.loadUI = loadUI;
-  // couleur de l'écran : l'ambre des écrans et des témoins devient la couleur choisie (variables CSS)
+  // couleur de l'Ã©cran : l'ambre des Ã©crans et des tÃ©moins devient la couleur choisie (variables CSS)
   const ECRANS = { AMBRE: ['#FFB13D', '255,177,61'], VERT: ['#7CF59A', '124,245,154'], BLEU: ['#7FD8FF', '127,216,255'], BLANC: ['#EEF4FF', '238,244,255'], ROSE: ['#FF9EC7', '255,158,199'], '8 BITS': ['#29ADFF', '41,173,255'] };
   api.ECRANS = ECRANS;
-  // une couleur de la liste, ou #RRGGBB (posée par un skin généré) ; sans choix enregistré : l'écran 8 BITS
+  // une couleur de la liste, ou #RRGGBB (posÃ©e par un skin gÃ©nÃ©rÃ©) ; sans choix enregistrÃ© : l'Ã©cran 8 BITS
   const coul = (n) => ECRANS[n] || (/^#[0-9a-f]{6}$/i.test(n || '') ? [n, [1, 3, 5].map((k) => parseInt(n.slice(k, k + 2), 16)).join(',')] : null);
   api.amb = () => (coul(ST.ecran) || ECRANS['8 BITS'])[0];
   api.rgba = (a) => 'rgba(' + (coul(ST.ecran) || ECRANS['8 BITS'])[1] + ',' + a + ')';
@@ -446,7 +446,7 @@ const CTRL = (() => {
     if (!coul(ST.ecran)) ST.ecran = '8 BITS';
     const c = coul(ST.ecran), r = document.documentElement.style;
     r.setProperty('--amb', c[0]); r.setProperty('--amb-rgb', c[1]);
-    if (typeof CRT !== 'undefined') CRT.apply();   // style de l'écran (CRT 80, 8 BITS)
+    if (typeof CRT !== 'undefined') CRT.apply();   // style de l'Ã©cran (CRT 80, 8 BITS)
   };
   api.projectJSON = () => JSON.stringify({ format: 'tambour5-projet', version: 1, nom: ST.projet, moteur: JSON.parse(TB.toJSON()),
     interface: { styles: ST.styles, chars: ST.chars, maps: typeof MIDI !== 'undefined' ? MIDI.exportMaps() : [], sons: typeof MEM !== 'undefined' ? MEM.lib() : null } }, null, 1);
@@ -458,3 +458,5 @@ const CTRL = (() => {
   };
   return api;
 })();
+
+

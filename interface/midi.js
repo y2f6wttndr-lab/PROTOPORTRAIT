@@ -102,7 +102,8 @@ const MIDI = (() => {
     // horloge : mode 2 (TEMPO + POSITION) = le moteur suit le tempo et la position ; mode 1 = départ/arrêt seulement
     const follow = (ST.clockIn | 0) >= 2;
     if (follow) TB.ext.follow(true); else TB.ext.follow(false);
-    // [SYNCHRO] l'horloge MIDI ne prend l'autorité du tempo que si le mode la suit (sinon Ableton Link / TAMBOUR restent maîtres)
+    // [SYNCHRO] priorité déterministe, sans réglage de plus : Ableton Link (dès qu'un appareil rejoint la session) puis
+    // l'horloge MIDI quand elle est suivie, puis TAMBOUR. Rien à choisir deux fois, donc rien qui se contredise.
     TB.sync.set('midi', follow);
     if (s >= 0xF8) {
       // F8 : l'instant du pilote (e.timeStamp) est passé au moteur ; sans horodatage il prend l'heure d'arrivée

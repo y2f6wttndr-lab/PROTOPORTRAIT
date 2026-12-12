@@ -39,20 +39,25 @@ const LINK = (() => {
     try {
       let s; try { s = await p.linkState(); } catch (e) { return; } L.st = s;
       const peers = s ? (s.peers | 0) : 0;
-      // [SYNCHRO] Ableton Link commande le tempo seulement quand la session est réellement partagée (au moins un pair) ;
-      // en solo, l'app est seule maîtresse : TAMBOUR SUIT et le tempo local reprennent la main.
+      // [SYNCHRO] priorité déterministe : Link prend la main dès qu'un appareil rejoint la session (et que Link est activé
+      // côté système). En solo, TAMBOUR reste maître. Aucun réglage à choisir, donc aucune contradiction possible.
       TB.sync.set('link', L.on && !!(s && s.enabled) && peers > 0);
       if (!s || !s.active || !s.enabled) return;
-      // ---- tempo, dans les deux sens (sans pairs, on n'écrase pas le tempo local) ----
-      const bpm = TB.S.bpm;
-      if (Math.abs(bpm - L.sent) > 0.004) { L.sent = bpm; p.linkSetTempo({ bpm }); }
-      else if (peers > 0 && s.tempo && Math.abs(s.tempo - bpm) > 0.004) { TB.setBpm(s.tempo); L.sent = s.tempo; }
-      // ---- lecture / arrêt partagés (option des réglages Link) ----
+      // ---- tempo, selon le RÔLE LINK (BIDIRECTIONNEL par défaut, ou MAÎTRE / ESCLAVE imposé) ----
+      //   BIDIRECTIONNEL : on envoie un changement local, et on suit celui des autres ;
+      //   MAÎTRE : on envoie, on ne suit jamais (cet iPad décide) ;
+      //   ESCLAVE : on suit, on n'envoie jamais (cet iPad obéit).
+      const bpm = TB.S.bpm, role = ST.linkRole || 'bi';
+      if (role !== 'esclave' && Math.abs(bpm - L.sent) > 0.004) { L.sent = bpm; p.linkSetTempo({ bpm }); }
+      else if (role !== 'maitre' && peers > 0 && s.tempo && Math.abs(s.tempo - bpm) > 0.004) { TB.setBpm(s.tempo); L.sent = s.tempo; }
+      // ---- lecture / arrêt partagés (option des réglages Link) : même règle de rôle ----
       if (s.startStop) {
-        if (s.playing !== L.linkPlaying) { L.linkPlaying = s.playing; if (s.playing && !TB.playing) CTRL.fire('play'); else if (!s.playing && TB.playing) CTRL.fire('stop'); }
-        else if (TB.playing !== L.wasPlaying) p.linkSetPlaying({ playing: TB.playing });
+        if (role !== 'maitre' && s.playing !== L.linkPlaying) { L.linkPlaying = s.playing; if (s.playing && !TB.playing) CTRL.fire('play'); else if (!s.playing && TB.playing) CTRL.fire('stop'); }
+        else if (role !== 'esclave' && TB.playing !== L.wasPlaying) p.linkSetPlaying({ playing: TB.playing });
       }
       L.wasPlaying = TB.playing; if (!s.startStop) L.linkPlaying = s.playing;
+      // un MAÎTRE ne se recale pas sur les autres : il donne le temps, il ne le prend pas
+      if (role === 'maitre') return;
       // ---- temps et mesure : correction de phase BORNÉE (zone morte 0,012 temps, gain 0,5, ±2,5 ms par tick de 33 ms) ----
       // au-delà d'un quart de temps on ne saute pas : la rampe part à la borne et converge ; rien si TAMBOUR ne joue pas.
       const b = TB.transport.beat();

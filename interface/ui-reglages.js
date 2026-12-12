@@ -173,12 +173,33 @@ const REG = (() => {
     // [LINK] Ableton Link (app iPad), MIDI réseau
     sync() {
       const st = h('span', { class: 'rtxt' });
+      const mst = h('span', { class: 'rtxt' }, '');
+      const clk = h('span', { class: 'rtxt' }, '');
       live.push(() => { const s = LINK.state; st.textContent = !LINK.available ? 'INDISPONIBLE ICI (APP iPAD SEULEMENT)' : !LINK.on ? 'ÉTEINT' : !s ? 'DÉMARRAGE…' : !s.enabled ? 'À ACTIVER DANS LES RÉGLAGES LINK' :
         (s.peers | 0) + ' APPAREIL(S) · ' + (s.tempo ? s.tempo.toFixed(2) : '—') + ' BPM · TEMPS ' + (s.phase != null ? (s.phase + 1).toFixed(1) : '—') + ' / ' + LINK.quantum + (s.startStop ? ' · LECTURE PARTAGÉE' : ''); });
+      // [SYNCHRO] AUCUN choix de maître : la priorité est fixe (Link dès qu'un appareil rejoint la session, sinon l'horloge
+      // MIDI suivie, sinon TAMBOUR) et on l'AFFICHE. Deux interrupteurs réels seulement : Link, et suivre l'horloge MIDI.
+      live.push(() => { const o = (typeof TB !== 'undefined' && TB.sync && TB.sync.owner) || '';
+        const peers = (LINK.state && LINK.state.peers) | 0;
+        const t = o === 'link' ? 'LINK — ' + peers + ' APPAREIL(S)' : o === 'midi' ? 'HORLOGE MIDI'
+          : (LINK.on && !peers ? 'TAMBOUR — LINK ALLUMÉ, AUCUN APPAREIL' : 'TAMBOUR — AUCUNE SYNCHRO EXTERNE');
+        if (mst.textContent !== t) mst.textContent = t; });
+      let lastC = -1, tC = 0;
+      live.push(() => { const c = (typeof MIDI !== 'undefined' ? MIDI.clock : 0) | 0, now = performance.now();
+        if (c !== lastC) { lastC = c; tC = now; }
+        const t = now - tC < 1200 ? 'HORLOGE REÇUE' : 'PAS D’HORLOGE'; if (clk.textContent !== t) clk.textContent = t; });
       const off = h('input', { type: 'range', min: -200, max: 200, step: 1, value: LINK.offset, class: 'pd-rg', 'aria-label': 'Décalage Link' }), offV = h('span', { class: 'rtxt' }, LINK.offset + ' ms');
       off.addEventListener('input', () => { LINK.setOffset(+off.value); offV.textContent = LINK.offset + ' ms'; });
       return [
-        line('ABLETON LINK', seg(['ÉTEINT', 'ALLUMÉ'], LINK.on ? 1 : 0, async (v) => { if (!(await LINK.enable(!!v))) toast(LINK.err.toUpperCase() || 'LINK INDISPONIBLE'); else if (v) LINK.settings(); open('sync'); }), st),
+        line('QUI COMMANDE LE TEMPO', mst, h('span', { class: 'rnote' }, 'automatique : LINK dès qu’un appareil rejoint la session, sinon l’HORLOGE MIDI si elle est suivie, sinon TAMBOUR — rien à choisir, donc rien qui se contredise')),
+        line('ABLETON LINK', seg(['ÉTEINT', 'ALLUMÉ'], LINK.on ? 1 : 0, async (v) => {
+          if (!(await LINK.enable(!!v))) toast(LINK.err.toUpperCase() || 'LINK INDISPONIBLE');
+          else { CTRL.saveSoon(); if (v) LINK.settings(); }
+          open('sync');
+        }), st),
+        line('RÔLE LINK', seg([{ n: 'BIDIRECTIONNEL', v: 'bi' }, { n: 'MAÎTRE', v: 'maitre' }, { n: 'ESCLAVE', v: 'esclave' }], ST.linkRole || 'bi', (v) => { ST.linkRole = v; CTRL.saveSoon(); }),
+          h('span', { class: 'rnote' }, 'BIDIRECTIONNEL : le premier changement de tempo l’emporte · MAÎTRE : cet iPad envoie et ne suit jamais · ESCLAVE : il suit et n’envoie jamais')),
+        line('HORLOGE MIDI', seg(['IGNORER', 'SUIVRE'], ST.clockIn ? 1 : 0, (v) => { ST.clockIn = v ? 2 : 0; CTRL.saveSoon(); }), clk, h('span', { class: 'rnote' }, 'SUIVRE : le tempo et la position viennent de l’horloge reçue (Elle ne prend la main que si LINK n’a aucun appareil)')),
         line('RÉGLAGES LINK', btn('OUVRIR (ACTIVER, LECTURE PARTAGÉE)', () => { LINK.settings().then((ok) => { if (!ok) toast('APP iPAD SEULEMENT'); }); })),
         line('MESURE (QUANTUM)', seg([4, 8, 16].map((n) => ({ n: n + ' TEMPS', v: n })), LINK.quantum, (v) => LINK.setQuantum(v))),
         line('DÉCALAGE', off, offV, h('span', { class: 'rnote' }, 'si cet iPad sonne en retard sur les autres, avancez-le (valeur négative)')),
@@ -265,16 +286,19 @@ const REG = (() => {
           const redraw = () => { CTRL.saveSoon(); MIDI.bind(); pr = -1; };
           const what = D.virtuel ? (D.kind === 'keypad' ? 'KEYPAD USB · LU PAR WEBHID (PAS LE CLAVIER)' : 'SANS MIDI · ' + D.port) : D.smc ? 'SMC-MIXER · ' + (D.role === 'principal' ? 'SUIT LES PAGES DE L’ÉCRAN' : 'SECOND · SA PAGE : ' + PAGES.name(D.page)) + (D.outs ? '' : ' · AUCUNE SORTIE POUR LES VOYANTS') : 'CLAVIER / CONTRÔLEUR';
           const rows = [h('div', { class: 'port' }, led, h('span', { class: 'pn' }, D.name), seg(['ARRÊT', 'ACTIF'], c.on ? 1 : 0, (v) => { c.on = v; redraw(); }), h('span', { class: 'rk2' }, what))];
-          // [ENTRÉES VIRTUELLES, SURFACES] nom choisi, export et import des affectations de cet appareil
-          const nMaps = MIDI.maps.filter((m) => m.port === D.key).length;
-          const nom = h('input', { class: 'txt rnom', type: 'text', value: c.nom || '', placeholder: D.port, maxlength: 40 });
-          nom.addEventListener('change', () => { c.nom = nom.value.trim(); redraw(); });
-          rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'NOM'), nom, h('span', { class: 'rk2' }, nMaps + ' AFFECTATION' + (nMaps > 1 ? 'S' : '')),
-            btn('EXPORTER LA SURFACE', () => exporterSurface(D)), btn('IMPORTER UNE SURFACE', () => importerSurface(D))));
+          // [SIMPLICITÉ] par défaut : ACTIF/ARRÊT et le nom, rien d'autre. Le nom choisi, les affectations exportées et
+          // le type forcé sont des réglages de studio : ils n'apparaissent qu'avec RÉGLAGES AVANCÉS.
+          if (adv) {
+            const nMaps = MIDI.maps.filter((m) => m.port === D.key).length;
+            const nom = h('input', { class: 'txt rnom', type: 'text', value: c.nom || '', placeholder: D.port, maxlength: 40 });
+            nom.addEventListener('change', () => { c.nom = nom.value.trim(); redraw(); });
+            rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'NOM'), nom, h('span', { class: 'rk2' }, nMaps + ' AFFECTATION' + (nMaps > 1 ? 'S' : '')),
+              btn('EXPORTER LA SURFACE', () => exporterSurface(D)), btn('IMPORTER UNE SURFACE', () => importerSurface(D))));
+          }
           if (D.virtuel) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'NON AFFECTÉ'), seg(['NE JOUE PAS', 'JOUE DES NOTES'], c.jouer ? 1 : 0, (v) => { c.jouer = v; redraw(); }),
             h('span', { class: 'rnote' }, 'un geste appris fait toujours son affectation ; ceci ne vaut que pour les gestes non appris')));
           if (D.smc && nSmc > 1) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'RÔLE'), seg([{ n: 'PREMIER (SUIT L’ÉCRAN)', v: 'principal' }, { n: 'SECOND (SA PROPRE PAGE, ⏪ + CARRÉ)', v: 'second' }], D.role, (v) => { c.role = v; redraw(); })));
-          if (!D.smc) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'NOTES VERS'), seg([{ n: 'PISTE CHOISIE', v: -1 }].concat([...Array(8)].map((_, k) => ({ n: 'T' + (k + 1), v: k }))), c.target == null ? -1 : c.target, (v) => { c.target = v; redraw(); })));
+          if (adv && !D.smc) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'NOTES VERS'), seg([{ n: 'PISTE CHOISIE', v: -1 }].concat([...Array(8)].map((_, k) => ({ n: 'T' + (k + 1), v: k }))), c.target == null ? -1 : c.target, (v) => { c.target = v; redraw(); })));
           if (adv) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'TYPE'), seg([{ n: 'AUTO', v: 'auto' }, { n: 'SMC (MACKIE)', v: 'smc' }, { n: 'CLAVIER / AUTRE', v: 'clavier' }], c.type || 'auto', (v) => { c.type = v; redraw(); }),
             h('span', { class: 'rnote' }, 'ports : ' + MIDI.ins.filter((x) => x.phys === D.key).map((x) => x.name).join(' + ') + ' · sorties : ' + (MIDI.outs.filter((o) => o.phys === D.key).map((o) => o.name).join(' + ') || 'aucune'))));
           ins.append(h('div', { class: 'ctrl' + (c.on ? '' : ' off') }, ...rows));
@@ -297,7 +321,13 @@ const REG = (() => {
       const hold = stepper(() => Math.round((+ST.ledHold >= 40 ? +ST.ledHold : 150) / 10), (v) => { ST.ledHold = v * 10; CTRL.saveSoon(); }, (v) => v * 10 + ' MS', 6, 40);   // par pas de 10 ms
       const W = [
         line('ÉTAT', status, btn(MIDI.ok ? 'RELIRE LES PORTS' : 'ACTIVER LE MIDI', () => { localStorage.setItem('tambour5.midi', 'oui'); MIDI.enable().then(() => { rev = -1; }); })),
-        line('MIDI RÉSEAU', net, h('span', { class: 'rnote' }, 'les autres iPad s’y connectent (Réglages audio-MIDI sur Mac, ou leur app MIDI) ; il apparaît alors dans MIDI')),
+        line('MIDI RÉSEAU', net, btn('OUVRIR / FERMER', async () => {
+          const r0 = await LINK.midiNet();
+          await LINK.midiNet(!(r0 && r0.enabled));
+          const r = await LINK.midiNet();
+          net.textContent = r ? (r.enabled ? 'OUVERT · « ' + r.name + ' » · ' + r.connections + ' CONNEXION(S)' : 'FERMÉ') : 'APP iPAD SEULEMENT';
+          toast(r && r.enabled ? 'MIDI RÉSEAU OUVERT' : 'MIDI RÉSEAU FERMÉ');
+        }), h('span', { class: 'rnote' }, 'sans session OUVERTE, rien n’entre par le réseau ; le Pi (RTP-MIDI) apparaît alors dans APPAREILS')),
         // [ENTRÉES VIRTUELLES] appareils sans MIDI rendus apprenables (entrees.js)
         ...(typeof ENTREES !== 'undefined' ? [
           line('CLAVIER USB', seg(['NON', 'OUI'], ENTREES.options.clavier ? 1 : 0, (v) => ENTREES.regler('clavier', v)), h('span', { class: 'rnote' }, 'les touches du vrai clavier (pavé numérique, F13–F24) deviennent un appareil à apprendre : notes 36 et plus. LE PAD K16-N3, LUI, EST UN CONTRÔLEUR À PART : RÉGLAGES › MANETTES › PAD K16-N3 (WEBHID), SANS CONFLIT AVEC LE CLAVIER')),
@@ -306,15 +336,23 @@ const REG = (() => {
           line('MOUVEMENT', seg(['NON', 'OUI'], ENTREES.options.mouvement ? 1 : 0, (v) => ENTREES.regler('mouvement', v)), h('span', { class: 'rnote' }, 'gyroscope et accéléromètre des manettes qui le donnent (manette Pro) : CC 24 à 31, 30 fois par seconde'))] : []),
         h('div', { class: 'rl col' }, h('span', { class: 'rk' }, 'APPAREILS'), ins),
         h('p', { class: 'rpara' }, 'SMC-Mixer en mode DAW : branchez-le et passez de page en page (onglets du haut, ou ⏪ puis un carré ■1–■6 sur le SMC, « » = page précédente / suivante). Ce que fait chaque bouton dans chaque page : section PAGES DU SMC. Pour vos propres affectations : AFFECTATIONS (LEARN sur chaque brique).'),
-        line('VOYANT DE PISTE', seg([{ n: 'À CHAQUE NOTE', v: 'notes' }, { n: 'CARRÉ ■ À CHAQUE NOTE', v: 'carre' }, { n: 'REPRISE DU FADER', v: 'reprise' }, { n: 'ÉTEINT', v: 'eteint' }], ST.ledMode || 'notes', (v) => { ST.ledMode = v; CTRL.saveSoon(); }), test),
-        line('DURÉE DE L’ÉCLAT', hold, h('span', { class: 'rnote' }, 'allongez si le voyant rate des notes, raccourcissez si les notes rapides se fondent')),
-        h('p', { class: 'rpara' }, 'Le voyant au-dessus de chaque fader du SMC clignote quand le fader n’est pas à la valeur que le logiciel lui renvoie (le SMC ne sait pas encore l’allumer fixe). À CHAQUE NOTE : TAMBOUR·5 renvoie la position exacte de chaque fader (voyant éteint) et le fait clignoter un court instant à chaque note de la piste ; bougez une fois chaque fader après avoir branché le SMC, pour que sa position soit connue. CARRÉ ■ : c’est le voyant du carré de la piste qui s’allume à chaque note. REPRISE : le voyant clignote tant que le fader n’a pas rejoint la valeur (après un changement de page). ESSAYER fait passer un éclat de la tranche 1 à la tranche 8.'),
+        // [SMC] les voyants au-dessus des faders ne concernent que le SMC-Mixer : réglages avancés seulement
+        ...(adv ? [
+          line('VOYANT DE PISTE', seg([{ n: 'À CHAQUE NOTE', v: 'notes' }, { n: 'CARRÉ ■ À CHAQUE NOTE', v: 'carre' }, { n: 'REPRISE DU FADER', v: 'reprise' }, { n: 'ÉTEINT', v: 'eteint' }], ST.ledMode || 'notes', (v) => { ST.ledMode = v; CTRL.saveSoon(); }), test),
+          line('DURÉE DE L’ÉCLAT', hold, h('span', { class: 'rnote' }, 'allongez si le voyant rate des notes, raccourcissez si les notes rapides se fondent')),
+          h('p', { class: 'rpara' }, 'Le voyant au-dessus de chaque fader du SMC clignote quand le fader n’est pas à la valeur que le logiciel lui renvoie (le SMC ne sait pas encore l’allumer fixe). À CHAQUE NOTE : TAMBOUR·5 renvoie la position exacte de chaque fader (voyant éteint) et le fait clignoter un court instant à chaque note de la piste ; bougez une fois chaque fader après avoir branché le SMC, pour que sa position soit connue. CARRÉ ■ : c’est le voyant du carré de la piste qui s’allume à chaque note. REPRISE : le voyant clignote tant que le fader n’a pas rejoint la valeur (après un changement de page). ESSAYER fait passer un éclat de la tranche 1 à la tranche 8.')
+        ] : []),
         // [TÉLÉCOMMANDE] table TAMBOUR RÉSEAU (canal 16) : recevoir ici, ou piloter un autre TAMBOUR
-        line('TÉLÉCOMMANDE REÇUE', seg(['NON', 'OUI'], ST.netIn !== false ? 1 : 0, (v) => { ST.netIn = !!v; CTRL.saveSoon(); }), h('span', { class: 'rnote' }, 'canaux 16 et 15 : un autre TAMBOUR en rôle TÉLÉCOMMANDE pilote celui-ci, sans rien à apprendre' + (NET.pilote ? ' · PILOTÉ EN CE MOMENT' : ''))),
+        // [TÉLÉCOMMANDE] état EFFECTIF calculé, pas une case à cocher : une seule règle (PILOTER PAR = PERSONNE → reçoit)
+        (() => { const e = h('span', { class: 'rtxt' }, '');
+          live.push(() => { const t = NET.remote ? 'PILOTE — NE REÇOIT PAS' : (NET.pilote ? 'PILOTÉ — REÇOIT' : 'PRÊT — REÇOIT');
+            if (e.textContent !== t) e.textContent = t; });
+          return line('TÉLÉCOMMANDE', e, h('span', { class: 'rnote' }, 'reçoit quand « PILOTER PAR » est sur PERSONNE · canaux 16 (table fixe) et 15 (NRPN)')); })(),
         line('PILOTER PAR', seg([{ n: 'PERSONNE (JOUER ICI)', v: '' }, { n: 'TOUTES LES SORTIES', v: '*' }].concat((MIDI.outs || []).filter((o) => !/smc/i.test(o.name)).map((o) => ({ n: o.label || o.name, v: o.key }))), NET.remote ? NET.target || '*' : '',
           (v) => { ST.netMode = v !== ''; NET.setTarget(v === '*' ? '' : v); NET.setMode(v !== ''); CTRL.saveSoon(); open('midi'); }),
           h('span', { class: 'rnote' }, NET.remote ? 'AUCUN SON ICI : vos gestes partent vers l’autre iPad (lecture et tempo reviennent de lui)' : 'choisissez la sortie vers l’autre iPad (MIDI réseau : « Session 1 »)')),
-        line('', btn(adv ? 'MASQUER LES RÉGLAGES AVANCÉS ▴' : 'RÉGLAGES AVANCÉS ▾', () => { adv = !adv; open('midi'); }))
+        line('', btn(adv ? 'MASQUER LES RÉGLAGES AVANCÉS ▴' : 'RÉGLAGES AVANCÉS ▾', () => { adv = !adv; open('midi'); })),
+        line('HORLOGE SORTIE', seg(['NON', 'OUI'], ST.clockOut ? 1 : 0, (v) => { ST.clockOut = !!v; CTRL.saveSoon(); }), h('span', { class: 'rnote' }, 'TAMBOUR émet départ, impulsions et arrêt ; jamais vers le SMC')),
       ];
       if (!adv) return W;
       const wiz = h('div', { class: 'wiz' });
@@ -345,8 +383,6 @@ const REG = (() => {
           h('span', { class: 'rnote' }, 'les 16 touches les plus graves d’un clavier lancent les séquences 1 à 16')),
         line('PITCH BEND', stepper(() => M.pbr, (v) => { M.pbr = v; saveMidi(); }, (v) => '± ' + v + ' DEMI-TONS', 1, 24)),
         line('VÉLOCITÉ', seg([{ n: 'DOUCE', v: 0.6 }, { n: 'LINÉAIRE', v: 1 }, { n: 'DURE', v: 1.6 }], M.vcurve, (v) => { M.vcurve = v; saveMidi(); })),
-        line('HORLOGE MIDI', seg(['IGNORER', 'START / STOP', 'TEMPO + POSITION'], ST.clockIn | 0, (v) => { ST.clockIn = v; CTRL.saveSoon(); }), clk),
-        line('HORLOGE SORTIE', seg(['NON', 'OUI'], ST.clockOut ? 1 : 0, (v) => { ST.clockOut = !!v; CTRL.saveSoon(); })),
         line('AU DÉMARRAGE', btn('NE PLUS OUVRIR LE MIDI TOUT SEUL', () => { localStorage.setItem('tambour5.midi', 'non'); toast('LE MIDI NE S’OUVRIRA PLUS TOUT SEUL'); })),
         h('div', { class: 'rl col' }, h('span', { class: 'rk' }, 'MONITEUR'), mon),
         h('p', { class: 'rpara' }, 'Le MIDI fonctionne dans Chrome, Edge ou Opera sur ordinateur (Mac, Windows, Linux) et sur Android. Safari, l’iPad et l’iPhone n’ont pas de MIDI dans le navigateur : sur iPad, tout se joue au doigt, avec les mêmes pages.')]);

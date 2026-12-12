@@ -45,9 +45,14 @@ const ROLE = (() => {
       if (!opt.boot) UI.toast('RÔLE ' + R.n + ' : MODE ÉCO ' + (R.eco ? 'ALLUMÉ' : 'ÉTEINT') + ' AU PROCHAIN DÉMARRAGE (RÉGLAGES › AUDIO › RELANCER)');
     }
     if (R.skin && typeof SKIN !== 'undefined') SKIN.apply(R.skin);
-    // [TÉLÉCOMMANDE] rôle télécommande (ou PILOTER PAR choisi à la main) : aucun son ici, les gestes partent par MIDI
-    if (typeof NET !== 'undefined') { if (opt.boot) NET.setTarget(ST.netOut || ''); NET.setMode(!!R.remote || !!ST.netMode);
-      if (R.remote && !opt.boot && !NET.pret()) UI.toast('TÉLÉCOMMANDE : AUCUNE SORTIE MIDI · RÉGLAGES › MIDI › PILOTER PAR'); }
+    // [TÉLÉCOMMANDE] une seule décision : « PILOTER PAR » (ST.netMode, RÉGLAGES › MIDI). Le rôle ne fait que la PROPOSER
+    // au moment où on le choisit ; le démarrage, lui, lit le réglage. Un iPad qui pilote ne reçoit pas — une seule règle.
+    if (typeof NET !== 'undefined') {
+      if (opt.boot) NET.setTarget(ST.netOut || '');
+      else if (R.remote && !ST.netMode) { ST.netMode = true; CTRL.saveSoon(); }
+      NET.setMode(!!ST.netMode);
+      if (ST.netMode && !opt.boot && !NET.pret()) UI.toast('TÉLÉCOMMANDE : AUCUNE SORTIE MIDI · RÉGLAGES › MIDI › PILOTER PAR');
+    }
     if (R.ui && typeof PERSO !== 'undefined' && UI.screens.perso) UI.screens.perso.use(R.ui);
     // [MODULE DJ] coupé : un rôle qui partait sur l'écran DJ part sur le mixeur
     // [LIEN] #portrait / ?p4=oui : revenir sur le MIXEUR, car le mode portrait ne s'applique qu'aux écrans pistes/sampler

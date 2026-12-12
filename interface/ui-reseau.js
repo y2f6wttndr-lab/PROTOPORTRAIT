@@ -11,7 +11,8 @@
  *   la télécommande les affiche (touche ▶ allumée, tempo).
  * Côté télécommande : AUCUN SON. Le moteur audio n'est pas démarré (ui-base.js) ; lecture, enregistrement et métronome ne partent
  * que vers l'autre iPad ; les autres gestes s'appliquent aussi ici, pour que l'écran montre les valeurs.
- * Recevoir : RÉGLAGES › MIDI › TÉLÉCOMMANDE REÇUE (OUI par défaut). Piloter : rôle TÉLÉCOMMANDE, ou RÉGLAGES › MIDI › PILOTER PAR.
+ * Recevoir : la session MIDI réseau ouverte (RÉGLAGES › MIDI › MIDI RÉSEAU) ET « PILOTER PAR » sur PERSONNE.
+ * Piloter : RÉGLAGES › MIDI › PILOTER PAR (une sortie). Un iPad qui pilote ne reçoit pas — une seule règle, pas deux.
  * Licence : GPL-3.0 (voir CREDITS.md).
  */
 const NET = (() => {
@@ -79,7 +80,7 @@ const NET = (() => {
       if (d1 === 38) { const id = r.defs.get(r.n); if (id) recvX(id, ((r.msb << 7) | d2) / 16383, x); return true; }
       return false;
     }
-    if (ch !== CH || ST.netIn === false || mode) return false;
+    if (ch !== CH || mode) return false;
     if (st === 0xB0 && ccId[d1]) { noterPilote(x); apply(ccId[d1], d2 / 127); return true; }
     if ((st === 0x90 || st === 0x80) && ntId[d1]) { noterPilote(x); act(ntId[d1], st === 0x90 && d2 > 0); return true; }
     return false;
@@ -91,7 +92,7 @@ const NET = (() => {
       else if (id === 'bpm') { distant.bpm = 40 + v * 200; CTRL.set01('bpm', v, 'net'); }
       distant.t = performance.now(); return;
     }
-    if (ST.netIn === false || id.startsWith('etat:')) return;
+    if (id.startsWith('etat:')) return;
     noterPilote(x);
     const r = CTRL.resolve(id); if (!r) return;
     if (r.kind === 'act') { if (v <= 0) CTRL.fire(id, false); else CTRL.fire(id, true, v); }
@@ -139,6 +140,25 @@ const NET = (() => {
   }
   CTRL.ext('pas', { fire: (r, on) => pas(r, on, false), label: (r) => 'PAS ' + ((+r.arg2 | 0) + 1) + ' DE T' + ((+r.arg | 0) + 1) });
   CTRL.ext('pasacc', { fire: (r, on) => pas(r, on, true), label: (r) => 'ACCENT DU PAS ' + ((+r.arg2 | 0) + 1) + ' DE T' + ((+r.arg | 0) + 1) });
+
+  // ---- [MIROIR] vidage du motif : « renvoi:motif » reçu d'une télécommande renvoie TOUT le motif ----
+  // Le pilote peut alors afficher la matrice de cet iPad (miroir). On n'envoie que les pas allumés pour les accents,
+  // mais chaque pas reçoit son état (0 ou 1) pour que la grille du pilote soit exacte, y compris les extinctions.
+  function dumpMotif() {
+    for (let i = 0; i < 8; i++) {
+      const T = TB.S.pat.t[i], n = Math.max(1, Math.min(64, T.len | 0));
+      send('len:' + i, (n - 1) / 63);
+      for (let k = 0; k < n; k++) {
+        const st = T.s[k];
+        send('pas:' + i + ':' + k, st.on ? 1 : 0);
+        if (st.on && st.acc) send('pasacc:' + i + ':' + k, 1);
+      }
+    }
+    send('bpm', (TB.S.bpm - 40) / 200);
+    if (TB.bank && TB.bank.slot >= 0) send('seqslot:' + TB.bank.slot, true);
+    return true;
+  }
+  CTRL.ext('renvoi', { fire: (r, on) => { if (on === false) return false; return dumpMotif(); }, label: () => 'RENVOI DU MOTIF' });
 
   // ---- mode télécommande : le son est coupé ici (s'il avait démarré) ; sans télécommande, il revient ----
   function setMode(on) {
