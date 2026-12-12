@@ -204,7 +204,8 @@ const REG = (() => {
         if (!r) { netBox.append(h('div', { class: 'rnote' }, 'APP iPAD SEULEMENT')); return; }
         const conns = r.connections || [];
         (r.sessions || []).forEach((s) => {
-          const lie = conns.some((c) => c.port === s.port && c.host === s.host);
+          // [XCODE 26] l'hôte d'une connexion est son adresse résolue ; on reconnaît la session à son nom d'abord
+          const lie = conns.some((c) => c.name === s.name || (c.port === s.port && c.host === s.host));
           const b = lie ? btn('RELIÉ', () => { LINK.netDisconnect(s).then(() => { netBox.textContent = ''; netBox.append(h('div', { class: 'rnote' }, 'déconnecté')); }); }, 'on')
                         : btn('CONNECTER', () => { LINK.netConnect(s).then((x) => { toast('SESSION ' + s.name + ' : ' + ((x && x.connections) || '?') + ' CONNEXION(S)'); }); });
           netBox.append(h('div', { class: 'port' }, h('span', { class: 'pn' }, s.name), b, h('span', { class: 'rnote' }, s.host + ':' + s.port)));

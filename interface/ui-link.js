@@ -83,7 +83,7 @@ const LINK = (() => {
   // On les découvre par Bonjour et on se connecte explicitement à celle que l'on veut, comme le fait midimittr.
   async function netList(restart) { const p = P(); if (!p || !p.midiNetworkList) return null; try { return await p.midiNetworkList({ restart: !!restart }); } catch (e) { return null; } }
   async function netConnect(s) { const p = P(); if (!p || !p.midiNetworkConnect) return null; try { return await p.midiNetworkConnect({ name: s.name, host: s.host, port: s.port }); } catch (e) { return null; } }
-  async function netDisconnect(s) { const p = P(); if (!p || !p.midiNetworkDisconnect) return null; try { return await p.midiNetworkDisconnect({ host: s.host, port: s.port }); } catch (e) { return null; } }
+  async function netDisconnect(s) { const p = P(); if (!p || !p.midiNetworkDisconnect) return null; try { return await p.midiNetworkDisconnect({ name: s.name, host: s.host, port: s.port }); } catch (e) { return null; } }
   // reprise au démarrage : l'instance Link existe tout de suite, l'état est ensuite lu en continu
   setTimeout(() => { if (P()) activate(); }, 1500);
   return {

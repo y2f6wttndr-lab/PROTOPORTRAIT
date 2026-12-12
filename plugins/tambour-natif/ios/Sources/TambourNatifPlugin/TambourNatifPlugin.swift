@@ -690,7 +690,9 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
                 "sessions": self.netVus,
                 "enabled": s.isEnabled,
                 "name": s.networkName,
-                "connections": s.connections().map { ["name": $0.name, "host": $0.hostName, "port": $0.port] }
+                // [XCODE 26] une connexion MIDINetworkConnection n'a pas de nom, d'hôte ni de port : ils vivent
+                // sur son MIDINetworkHost (host.name, host.address, host.port). Lire la connexion ne compile pas.
+                "connections": s.connections().map { ["name": $0.host.name, "host": $0.host.address, "port": $0.host.port] }
             ])
         }
     }
@@ -703,21 +705,35 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             let s = MIDINetworkSession.default()
             s.isEnabled = true
-            let h = MIDINetworkHost(name: nom, hostName: host, port: port)
-            s.addConnection(h)
+            // [XCODE 26] l'hôte se construit à partir du service Bonjour résolu (hostWithName:netService:),
+            // sinon à partir de l'adresse et du port. addConnection: veut une MIDINetworkConnection, pas un hôte.
+            let h: MIDINetworkHost
+            if let svc = self.netServices.first(where: { $0.name == nom && $0.hostName != nil && $0.port > 0 }) {
+                h = MIDINetworkHost(name: nom, netService: svc)
+            } else {
+                h = MIDINetworkHost(name: nom, address: host, port: port)
+            }
+            _ = s.addConnection(MIDINetworkConnection(host: h))
             call.resolve(["connections": s.connections().count, "name": nom])
         }
     }
 
     @objc func midiNetworkDisconnect(_ call: CAPPluginCall) {
-        DispatchQueue.main.async {
-            let s = MIDINetworkSession.default()
-            let host = call.getString("host"), port = call.getInt("port")
-            for c in s.connections() where (host == nil || c.hostName == host) && (port == nil || c.port == port) {
-                s.removeConnection(c)
-            }
-            call.resolve(["connections": s.connections().count])
+        // [XCODE 26] le corps de la fermeture est extrait dans une méthode : la fermeture d'une seule ligne
+        // évite l'ambiguïté async(execute:) / async(execute: DispatchWorkItem) qui faisait échouer la compilation.
+        DispatchQueue.main.async { self.retirerConnexions(call) }
+    }
+    private func retirerConnexions(_ call: CAPPluginCall) {
+        let s = MIDINetworkSession.default()
+        let nom = call.getString("name"), hote = call.getString("host"), port = call.getInt("port")
+        for c in s.connections() {
+            // une connexion n'a ni name ni hostName : tout est sur son hôte (MIDINetworkHost)
+            let parNom = nom.map { c.host.name == $0 } ?? false
+            let parHote = hote.map { c.host.address == $0 || c.host.name == $0 } ?? false
+            let parPort = port.map { c.host.port == $0 } ?? true
+            if (parNom || parHote) && parPort { s.removeConnection(c) }
         }
+        call.resolve(["connections": s.connections().count])
     }
 
     // ============ [MIXFADER] position du fader par le SDK Bluetooth LE (pas le MIDI) ============
