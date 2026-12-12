@@ -174,66 +174,47 @@ const REG = (() => {
     sync() {
       const st = h('span', { class: 'rtxt' });
       const ap = h('span', { class: 'rtxt' });
-      const mst = h('span', { class: 'rtxt' }, '');
-      const clk = h('span', { class: 'rtxt' }, '');
-      // [LINK] trois lignes, rien de plus : ON/OFF, SYNC START/STOP, APPAREILS CONNECTÉS — l'état vient du module natif
-      live.push(() => { const s = LINK.state, n = s ? (s.peers | 0) : 0;
+      const mst = h('span', { class: 'rtxt' });
+      const clk = h('span', { class: 'rtxt' });
+      live.push(() => {
+        const s = LINK.state, n = s ? (s.peers | 0) : 0;
         st.textContent = !LINK.available ? 'INDISPONIBLE ICI (APP iPAD SEULEMENT)' : !s ? 'DÉMARRAGE…' : !s.enabled ? 'ÉTEINT' : 'ALLUMÉ';
         ap.textContent = !LINK.available ? 'APP iPAD SEULEMENT' : !s ? '—' : n === 0 ? 'AUCUN APPAREIL' : n === 1 ? '1 APPAREIL' : n + ' APPAREILS';
-        if (s && s.enabled && n) ap.textContent += ' · ' + (s.tempo ? s.tempo.toFixed(2) : '—') + ' BPM · TEMPS ' + (s.phase != null ? (s.phase + 1).toFixed(1) : '—') + ' / ' + LINK.quantum + (s.startStop ? ' · LECTURE PARTAGÉE' : ''); });
-      // [SYNCHRO] AUCUN choix de maître : la priorité est fixe (Link dès qu'un appareil rejoint la session, sinon l'horloge
-      // MIDI suivie, sinon TAMBOUR) et on l'AFFICHE. Trois interrupteurs réels seulement : Link, SYNC START/STOP, l'horloge MIDI.
-      live.push(() => { const o = (typeof TB !== 'undefined' && TB.sync && TB.sync.owner) || '';
+        if (s && s.enabled && n) ap.textContent += ' · ' + (s.tempo ? s.tempo.toFixed(2) : '—') + ' BPM · TEMPS ' + (s.phase != null ? (s.phase + 1).toFixed(1) : '—') + ' / ' + LINK.quantum + (s.startStop ? ' · LECTURE PARTAGÉE' : '');
+      });
+      live.push(() => {
+        const o = (typeof TB !== 'undefined' && TB.sync && TB.sync.owner) || '';
         const peers = (LINK.state && LINK.state.peers) | 0;
         const t = o === 'link' ? 'LINK — ' + peers + ' APPAREIL(S)' : o === 'midi' ? 'HORLOGE MIDI'
           : (LINK.on && !peers ? 'TAMBOUR — LINK ALLUMÉ, AUCUN APPAREIL' : 'TAMBOUR — AUCUNE SYNCHRO EXTERNE');
-        if (mst.textContent !== t) mst.textContent = t; });
+        if (mst.textContent !== t) mst.textContent = t;
+      });
       let lastC = -1, tC = 0;
-      live.push(() => { const c = (typeof MIDI !== 'undefined' ? MIDI.clock : 0) | 0, now = performance.now();
+      live.push(() => {
+        const c = (typeof MIDI !== 'undefined' ? MIDI.clock : 0) | 0, now = performance.now();
         if (c !== lastC) { lastC = c; tC = now; }
-        const t = now - tC < 1200 ? 'HORLOGE REÇUE' : 'PAS D’HORLOGE'; if (clk.textContent !== t) clk.textContent = t; });
-      const off = h('input', { type: 'range', min: -200, max: 200, step: 1, value: LINK.offset, class: 'pd-rg', 'aria-label': 'Décalage Link' }), offV = h('span', { class: 'rtxt' }, LINK.offset + ' ms');
+        const t = now - tC < 1200 ? 'HORLOGE REÇUE' : 'PAS D’HORLOGE';
+        if (clk.textContent !== t) clk.textContent = t;
+      });
+      const off = h('input', { type: 'range', min: -200, max: 200, step: 1, value: LINK.offset, class: 'pd-rg', 'aria-label': 'Décalage Link' });
+      const offV = h('span', { class: 'rtxt' }, LINK.offset + ' ms');
       off.addEventListener('input', () => { LINK.setOffset(+off.value); offV.textContent = LINK.offset + ' ms'; });
-      // [SESSIONS RÉSEAU] chaque appareil RTP-MIDI est une session à part entière : le Pi (TAMBOUR-PI),
-      // chaque iPad (la sienne), le SMC… On se connecte explicitement à celle que l'on veut piloter,
-      // comme le fait midimittr. Sans cette connexion, l'iPad ne rejoint jamais la session du Pi.
-      const netBox = h('div', { class: 'rl col' }, h('span', { class: 'rk' }, 'SESSIONS RÉSEAU'));
-      const afficheNet = (r) => {
-        netBox.textContent = '';
-        netBox.append(h('span', { class: 'rk' }, 'SESSIONS RÉSEAU'));
-        if (!r) { netBox.append(h('div', { class: 'rnote' }, 'APP iPAD SEULEMENT')); return; }
-        const conns = r.connections || [];
-        (r.sessions || []).forEach((s) => {
-          // [XCODE 26] l'hôte d'une connexion est son adresse résolue ; on reconnaît la session à son nom d'abord
-          const lie = conns.some((c) => c.name === s.name || (c.port === s.port && c.host === s.host));
-          const b = lie ? btn('RELIÉ', () => { LINK.netDisconnect(s).then(() => { netBox.textContent = ''; netBox.append(h('div', { class: 'rnote' }, 'déconnecté')); }); }, 'on')
-                        : btn('CONNECTER', () => { LINK.netConnect(s).then((x) => { toast('SESSION ' + s.name + ' : ' + ((x && x.connections) || '?') + ' CONNEXION(S)'); }); });
-          netBox.append(h('div', { class: 'port' }, h('span', { class: 'pn' }, s.name), b, h('span', { class: 'rnote' }, s.host + ':' + s.port)));
-        });
-        if (!(r.sessions || []).length) netBox.append(h('div', { class: 'rnote' }, 'aucune session visible · le Pi doit annoncer TAMBOUR-PI'));
-      };
-      if (LINK.available) setTimeout(() => LINK.netList(true).then(() => setTimeout(() => LINK.netList(false).then(afficheNet), 1500)), 300);
       return [
-        line('LINK', seg(['ÉTEINT', 'ALLUMÉ'], LINK.on ? 1 : 0, async (v) => {
-          if (!LINK.available) { toast('APP iPAD SEULEMENT'); return; }
-          if (!(await LINK.setEnabled(!!v))) toast(LINK.err.toUpperCase() || 'LINK INDISPONIBLE');
+        line('QUI COMMANDE LE TEMPO', mst, h('span', { class: 'rnote' }, 'automatique : LINK dès qu’un appareil rejoint la session, sinon l’HORLOGE MIDI si elle est suivie, sinon TAMBOUR — rien à choisir')),
+        line('ABLETON LINK', seg(['ÉTEINT', 'ALLUMÉ'], LINK.on ? 1 : 0, async (v) => {
+          if (!(await LINK.enable(!!v))) toast(LINK.err.toUpperCase() || 'LINK INDISPONIBLE');
+          else { CTRL.saveSoon(); if (v) LINK.settings(); }
           open('sync');
         }), st),
-        line('SYNC START/STOP', seg(['NON', 'OUI'], LINK.startStop ? 1 : 0, async (v) => {
-          if (!LINK.available) { toast('APP iPAD SEULEMENT'); return; }
-          if (!(await LINK.setStartStop(!!v))) toast(LINK.err.toUpperCase() || 'LINK INDISPONIBLE');
-          open('sync');
-        }), h('span', { class: 'rnote' }, 'PARTAGE ▶ ET ■ AVEC LES APPAREILS QUI L’ACTIVENT AUSSI (ABLETON LIVE, UN AUTRE TAMBOUR)')),
         line('APPAREILS CONNECTÉS', ap),
-        line('QUI COMMANDE LE TEMPO', mst, h('span', { class: 'rnote' }, 'automatique : LINK dès qu’un appareil rejoint la session, sinon l’HORLOGE MIDI si elle est suivie, sinon TAMBOUR — rien à choisir, donc rien qui se contredise')),
-        line('SESSIONS RÉSEAU', btn('CHERCHER', () => { netBox.textContent = ''; netBox.append(h('div', { class: 'rnote' }, 'recherche…')); LINK.netList(true).then(() => setTimeout(() => LINK.netList(false).then(afficheNet), 1500)); }),
-          h('span', { class: 'rnote' }, 'chaque appareil RTP-MIDI est une session : le PI = TAMBOUR-PI, chaque iPad = la sienne · CONNECTER rejoint celle que l’on veut piloter')),
-        netBox,
-        line('HORLOGE MIDI', seg(['IGNORER', 'SUIVRE'], ST.clockIn ? 1 : 0, (v) => { ST.clockIn = v ? 2 : 0; CTRL.saveSoon(); }), clk, h('span', { class: 'rnote' }, 'SUIVRE : le tempo et la position viennent de l’horloge reçue (Elle ne prend la main que si LINK n’a aucun appareil)')),
+        line('RÔLE LINK', seg([{ n: 'BIDIRECTIONNEL', v: 'bi' }, { n: 'MAÎTRE', v: 'maitre' }, { n: 'ESCLAVE', v: 'esclave' }], ST.linkRole || 'bi', (v) => { ST.linkRole = v; CTRL.saveSoon(); }),
+          h('span', { class: 'rnote' }, 'MAÎTRE : cet iPad envoie et ne suit jamais · ESCLAVE : il suit et n’envoie jamais')),
+        line('RÉGLAGES LINK', btn('OUVRIR (ACTIVER, LECTURE PARTAGÉE)', () => { LINK.settings().then((ok) => { if (!ok) toast('APP iPAD SEULEMENT'); }); })),
+        line('HORLOGE MIDI', seg(['IGNORER', 'SUIVRE'], ST.clockIn ? 1 : 0, (v) => { ST.clockIn = v ? 2 : 0; CTRL.saveSoon(); }), clk),
         line('MESURE (QUANTUM)', seg([4, 8, 16].map((n) => ({ n: n + ' TEMPS', v: n })), LINK.quantum, (v) => LINK.setQuantum(v))),
-        line('DÉCALAGE', off, offV, h('span', { class: 'rnote' }, 'si cet iPad sonne en retard sur les autres, avancez-le (valeur négative)')),
+        line('DÉCALAGE', off, offV),
         line('TEMPO', slider('bpm')),
-        h('p', { class: 'rpara' }, 'Link (Wi-Fi local) partage le tempo, les temps et la mesure entre les iPad, Ableton Live, djay… Le séquenceur, l’arpège, les effets calés sur le tempo et les platines en SYNC suivent. Trois réglages seulement : LINK (ON/OFF), SYNC START/STOP et la liste des APPAREILS CONNECTÉS.')
+        h('p', { class: 'rpara' }, 'Link (Wi-Fi local) partage le tempo, les temps et la mesure entre les iPad, Ableton Live, djay… La source qui commande le tempo est automatique et affichée en haut. Les sessions MIDI réseau se choisissent dans RÉGLAGES › MIDI.')
       ];
     },
     audio() {
@@ -363,6 +344,25 @@ const REG = (() => {
           line('PAD K16-N3', btn('CONNECTER / TESTER', () => { open('manettes'); }), h('span', { class: 'rnote' }, 'CONTRÔLEUR USB À PART (WEBHID, CHROME / EDGE / BRAVE SUR PC) : 16 TOUCHES, 3 ENCODEURS · ON LE CONNECTE ET ON VÉRIFIE CHAQUE TOUCHE DANS RÉGLAGES › MANETTES · IL APPARAÎT ICI, DANS APPAREILS, DÈS QU’IL EST CONNECTÉ')),
           line('MANETTES', seg(['NON', 'OUI'], ENTREES.options.manettes ? 1 : 0, (v) => ENTREES.regler('manettes', v)), h('span', { class: 'rnote' }, 'boutons = notes, sticks = CC 20 à 23, gâchettes = CC 28 et 29 ; appairez la manette dans les réglages Bluetooth de l’iPad, puis appuyez sur un bouton')),
           line('MOUVEMENT', seg(['NON', 'OUI'], ENTREES.options.mouvement ? 1 : 0, (v) => ENTREES.regler('mouvement', v)), h('span', { class: 'rnote' }, 'gyroscope et accéléromètre des manettes qui le donnent (manette Pro) : CC 24 à 31, 30 fois par seconde'))] : []),
+        (() => {
+          const box = h('div', { class: 'rl col' }, h('span', { class: 'rk' }, 'SESSIONS RÉSEAU'));
+          const aff = (r) => {
+            box.textContent = '';
+            box.append(h('span', { class: 'rk' }, 'SESSIONS RÉSEAU'));
+            if (!r) { box.append(h('div', { class: 'rnote' }, 'APP iPAD SEULEMENT')); return; }
+            const conns = r.connections || [];
+            (r.sessions || []).forEach((x) => {
+              const lie = conns.some((c) => c.port === x.port && c.host === x.host);
+              box.append(h('div', { class: 'port' }, h('span', { class: 'pn' }, x.name),
+                lie ? btn('RELIÉ', () => { LINK.netDisconnect(x); }, 'on')
+                    : btn('CONNECTER', () => { LINK.netConnect(x).then(() => { toast('SESSION ' + x.name + ' DEMANDÉE'); }); }),
+                h('span', { class: 'rnote' }, 'ENTRÉE + SORTIE · ' + x.host + ':' + x.port)));
+            });
+            if (!(r.sessions || []).length) box.append(h('div', { class: 'rnote' }, 'aucune session visible · le Pi annonce PI MIDI'));
+          };
+          if (LINK.available) setTimeout(() => LINK.netList(true).then(() => setTimeout(() => LINK.netList(false).then(aff), 1500)), 300);
+          return box;
+        })(),
         h('div', { class: 'rl col' }, h('span', { class: 'rk' }, 'APPAREILS'), ins),
         h('p', { class: 'rpara' }, 'SMC-Mixer en mode DAW : branchez-le et passez de page en page (onglets du haut, ou ⏪ puis un carré ■1–■6 sur le SMC, « » = page précédente / suivante). Ce que fait chaque bouton dans chaque page : section PAGES DU SMC. Pour vos propres affectations : AFFECTATIONS (LEARN sur chaque brique).'),
         // [SMC] les voyants au-dessus des faders ne concernent que le SMC-Mixer : réglages avancés seulement
