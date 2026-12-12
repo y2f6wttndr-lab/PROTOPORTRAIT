@@ -1,0 +1,352 @@
+/* TAMBOUR·5 — interface : MODE MAPPING (RÉGLAGES › MAPPING).
+ *
+ * La façade du SMC-Mixer à l'écran : on touche un contrôle, on lui donne un nom et un message,
+ * et on choisit la page de TAMBOUR que chaque page du SMC affiche (■1–■6).
+ *
+ * Ce que ça fait :
+ *   - les affectations (nom + type + canal + numéro) sont gardées dans localStorage et exportables ;
+ *   - la liaison PAGE SMC ↔ VUE applique vraiment PAGES.D[id].sc et PAGES.D[id].n :
+ *     appuyer sur ⏪ puis ■3 sur le boîtier affichera la vue choisie.
+ *
+ * Licence : GPL-3.0 (voir CREDITS.md).
+ */
+const MAPPING = (() => {
+  'use strict';
+
+  const KEY = 'tambour5.mapping.v1';
+  const VUES = [
+    ['pistes', 'MIXEUR'], ['clavier', 'CLAVIER'], ['effets', 'EFFETS'], ['reglages', 'RÉGLAGES'],
+    ['dj', 'DJ'], ['sampler', 'SAMPLER'], ['parole', 'PAROLE'], ['pads', 'PADS']
+  ];
+  const PAGES_SMC = ['mix', 'edit', 'clav', 'fx', 'morph', 'reg'];
+  const NAV = [
+    ['play', '⏵', 94], ['pause', '⏸', 93], ['rec', '⏺', 95], ['rew', '⏪', 91], ['ff', '⏩', 92],
+    ['prev', '«', 46], ['next', '»', 47], ['up', '▲', 96], ['down', '▼', 97], ['left', '◀', 98], ['right', '▶', 99]
+  ];
+
+  // -------------------------------------------------------------------------
+  // Les 61 éléments, avec ce que le boîtier envoie réellement
+  // -------------------------------------------------------------------------
+  const ELEMENTS = [];
+  for (let i = 1; i <= 8; i++) {
+    ELEMENTS.push({ id: 'knob_' + i, kind: 'knob', n: i, label: 'MOLETTE ' + i, src: 'CC ' + (15 + i), type: 'cc', ch: 1, num: 15 + i });
+  }
+  for (let i = 1; i <= 8; i++) {
+    ELEMENTS.push({ id: 'fader_' + i, kind: 'fader', n: i, label: 'FADER ' + i, src: 'PITCH ch' + i, type: 'pb', ch: i, num: 0 });
+  }
+  [['M', 'M', 16], ['S', 'S', 8], ['R', 'R', 0], ['SEL', '■', 24]].forEach(([key, lbl, base]) => {
+    for (let i = 1; i <= 8; i++) {
+      ELEMENTS.push({ id: 'btn_' + key + '_' + i, kind: 'btn', n: i, sub: key, label: lbl + ' T' + i, src: 'NOTE ' + (base + i - 1), type: 'note', ch: 1, num: base + i - 1 });
+    }
+  });
+  NAV.forEach(([k, lbl, note]) => {
+    ELEMENTS.push({ id: 'tr_' + k, kind: 'nav', sub: k, label: lbl, src: 'NOTE ' + note, type: 'note', ch: 1, num: note });
+  });
+  ELEMENTS.push({ id: 'special_bt', kind: 'special', label: 'BT', src: 'aucun message', type: 'none', ch: 0, num: 0 });
+  ELEMENTS.push({ id: 'special_shift', kind: 'special', label: 'SHIFT', src: 'aucun message', type: 'none', ch: 0, num: 0 });
+
+  const byId = (id) => ELEMENTS.find((e) => e.id === id);
+
+  // -------------------------------------------------------------------------
+  // Données gardées
+  // -------------------------------------------------------------------------
+  const vide = () => ({ pages: {}, controls: {} });
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      const o = raw ? JSON.parse(raw) : null;
+      if (!o || typeof o !== 'object') return vide();
+      const d = vide();
+      d.pages = o.pages && typeof o.pages === 'object' ? o.pages : {};
+      d.controls = o.controls && typeof o.controls === 'object' ? o.controls : {};
+      return d;
+    } catch (e) { return vide(); }
+  }
+  let data = load();
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(data)); } catch (e) { /* stockage refusé */ }
+  }
+  const controls = () => (data.controls = data.controls || {});
+  const pageData = (id) => (data.pages[id] = data.pages[id] || {});
+
+  // -------------------------------------------------------------------------
+  // Liaison page SMC ↔ vue de TAMBOUR
+  // -------------------------------------------------------------------------
+  const originaux = {};
+  function snapshot() {
+    if (typeof PAGES === 'undefined' || !PAGES.D) return;
+    PAGES_SMC.forEach((id) => {
+      if (PAGES.D[id]) originaux[id] = { n: PAGES.D[id].n, sc: PAGES.D[id].sc };
+    });
+  }
+  function applyPages() {
+    if (typeof PAGES === 'undefined' || !PAGES.D) return 0;
+    let n = 0;
+    PAGES_SMC.forEach((id) => {
+      const d = data.pages[id];
+      if (!d || !PAGES.D[id]) return;
+      if (d.vue) { PAGES.D[id].sc = d.vue; n++; }
+      if (d.nom) PAGES.D[id].n = d.nom;
+    });
+    return n;
+  }
+  function resetPages() {
+    if (typeof PAGES !== 'undefined' && PAGES.D) {
+      Object.keys(originaux).forEach((id) => {
+        PAGES.D[id].n = originaux[id].n;
+        PAGES.D[id].sc = originaux[id].sc;
+      });
+    }
+    data.pages = {};
+    save();
+  }
+
+  // -------------------------------------------------------------------------
+  // Fabriques
+  // -------------------------------------------------------------------------
+  const el = (tag, cls, txt) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (txt != null) e.textContent = txt;
+    return e;
+  };
+
+  function styles() {
+    const s = el('style');
+    s.textContent = [
+      '.mapm{display:flex;flex-direction:column;gap:12px}',
+      '.mapm p{margin:0;font:400 11px/1.55 inherit;opacity:.72}',
+      '.mapm .face{border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px;background:rgba(0,0,0,.28)}',
+      '.mapm .rowk{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-bottom:6px}',
+      '.mapm .rowk button{height:26px;border-radius:5px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:inherit;font:700 9px/1 ui-monospace,monospace;cursor:pointer}',
+      '.mapm .strips{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-bottom:6px}',
+      '.mapm .strip{display:flex;flex-direction:column;gap:3px}',
+      '.mapm .strip button{height:22px;border-radius:4px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:inherit;font:700 8px/1 ui-monospace,monospace;cursor:pointer}',
+      '.mapm .strip button.f{height:28px}',
+      '.mapm button.on{outline:2px solid #ff7a2f;outline-offset:1px;background:rgba(255,122,47,.18)}',
+      '.mapm button.done{box-shadow:inset 0 0 0 1px rgba(89,166,255,.9)}',
+      '.mapm .rowb{display:grid;grid-template-columns:repeat(11,1fr);gap:4px}',
+      '.mapm .rowb button{height:24px;border-radius:4px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:inherit;font:700 10px/1 ui-monospace,monospace;cursor:pointer}',
+      '.mapm .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}',
+      '.mapm label{display:flex;flex-direction:column;gap:3px;font:700 8px/1 ui-monospace,monospace;letter-spacing:.1em;opacity:.65}',
+      '.mapm input,.mapm select{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.16);border-radius:6px;color:inherit;padding:7px 8px;font:600 11px/1 inherit}',
+      '.mapm .wide{grid-column:1/-1}',
+      '.mapm .btnrow{display:flex;gap:7px;grid-column:1/-1;margin-top:6px}',
+      '.mapm .btnrow button{flex:1;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:inherit;padding:8px;font:700 9px/1 ui-monospace,monospace;letter-spacing:.06em;cursor:pointer}',
+      '.mapm .btnrow .go{background:rgba(255,122,47,.22);border-color:rgba(255,122,47,.6)}',
+      '.mapm table{width:100%;border-collapse:collapse;font:600 10px/1.3 ui-monospace,monospace}',
+      '.mapm th{text-align:left;opacity:.55;font-size:8px;letter-spacing:.12em;padding-bottom:4px}',
+      '.mapm td{padding:3px 2px}',
+      '.mapm td input,.mapm td select{width:100%;padding:5px 6px;font-size:10px}',
+      '.mapm .note{font:400 10px/1.45 inherit;opacity:.6}'
+    ].join('\n');
+    return s;
+  }
+
+  // -------------------------------------------------------------------------
+  // Panneau
+  // -------------------------------------------------------------------------
+  let sel = null;
+  let nodes = new Map();
+  let refs = {};
+
+  function panel(K) {
+    snapshot();
+    applyPages();
+    nodes = new Map();
+    sel = null;
+
+    const wrap = el('div', 'mapm');
+    wrap.append(styles());
+    wrap.append(el('p', null, 'Touche un contrôle sur la façade, donne-lui un nom et un message, puis AFFECTER. La liaison « page SMC ↔ vue de TAMBOUR » s’applique tout de suite : sur le boîtier, ⏪ puis ■1–■6 affichera la vue choisie.'));
+
+    // ---- façade ----
+    const face = el('div', 'face');
+
+    const rowk = el('div', 'rowk');
+    ELEMENTS.filter((e) => e.kind === 'knob').forEach((e) => {
+      const b = el('button', null, 'K' + e.n);
+      b.title = 'MOLETTE ' + e.n + ' · CC ' + e.num;
+      b.onclick = () => select(e.id);
+      rowk.append(b);
+      nodes.set(e.id, b);
+    });
+    face.append(rowk);
+
+    const strips = el('div', 'strips');
+    for (let i = 1; i <= 8; i++) {
+      const col = el('div', 'strip');
+      ['M', 'S', 'R', 'SEL'].forEach((k) => {
+        const e = byId('btn_' + k + '_' + i);
+        const b = el('button', null, k === 'SEL' ? '■' : k);
+        b.title = e.label + ' · ' + e.src;
+        b.onclick = () => select(e.id);
+        col.append(b);
+        nodes.set(e.id, b);
+      });
+      const f = byId('fader_' + i);
+      const fb = el('button', 'f', null, 'F' + i);
+      fb.title = 'FADER ' + i + ' · ' + f.src;
+      fb.onclick = () => select(f.id);
+      col.append(fb);
+      nodes.set(f.id, fb);
+      strips.append(col);
+    }
+    face.append(strips);
+
+    const rowb = el('div', 'rowb');
+    NAV.forEach(([k, lbl, note]) => {
+      const e = byId('tr_' + k);
+      const b = el('button', null, lbl);
+      b.title = e.label + ' · note ' + note;
+      b.onclick = () => select(e.id);
+      rowb.append(b);
+      nodes.set(e.id, b);
+    });
+    face.append(rowb);
+    wrap.append(face);
+
+    // ---- formulaire ----
+    const form = el('div', 'form');
+    const selName = el('div', 'note wide', 'Aucun contrôle choisi.');
+
+    const fType = el('select');
+    [['cc', 'CC (Control Change)'], ['note', 'Note On/Off'], ['pb', 'Pitch Bend'],
+     ['pc', 'Program Change'], ['none', 'Aucun']].forEach(([v, t]) => {
+      const o = el('option', null, t);
+      o.value = v;
+      fType.append(o);
+    });
+
+    const fCh = el('input'); fCh.type = 'number'; fCh.min = 1; fCh.max = 16; fCh.value = 1;
+    const fNum = el('input'); fNum.type = 'number'; fNum.min = 0; fNum.max = 127; fNum.value = 0;
+    const fNom = el('input'); fNom.type = 'text'; fNom.maxLength = 32; fNom.placeholder = 'ex. Volume Deck 1';
+
+    const lab = (t, node) => { const l = el('label', null, t); l.append(node); return l; };
+    form.append(selName, lab('TYPE', fType), lab('CANAL', fCh), lab('NUMÉRO (CC / note)', fNum), lab('NOM DE LA FONCTION', fNom));
+
+    const btnrow = el('div', 'btnrow');
+    const bDo = el('button', 'go', 'AFFECTER');
+    const bDel = el('button', null, 'EFFACER');
+    btnrow.append(bDel, bDo);
+    form.append(btnrow);
+    wrap.append(form);
+
+    bDo.onclick = () => {
+      if (!sel) return;
+      const e = byId(sel);
+      controls()[sel] = {
+        type: fType.value,
+        ch: Math.max(1, Math.min(16, +fCh.value || 1)),
+        num: (fType.value === 'pb' || fType.value === 'none') ? 0 : Math.max(0, Math.min(127, +fNum.value || 0)),
+        nom: (fNom.value || '').trim() || e.label
+      };
+      save();
+      paint();
+      if (K && K.toast) K.toast('AFFECTÉ · ' + e.label);
+    };
+    bDel.onclick = () => {
+      if (!sel) return;
+      delete controls()[sel];
+      save();
+      select(sel);
+      if (K && K.toast) K.toast('AFFECTATION EFFACÉE');
+    };
+    fType.onchange = () => { fNum.disabled = (fType.value === 'pb' || fType.value === 'none'); };
+
+    // ---- pages SMC ↔ vues ----
+    const table = el('table');
+    const thead = el('thead');
+    const trh = el('tr');
+    ['PAGE', 'NOM', 'VUE DE TAMBOUR'].forEach((t) => trh.append(el('th', null, t)));
+    thead.append(trh);
+    const tbody = el('tbody');
+
+    PAGES_SMC.forEach((id, k) => {
+      const tr = el('tr');
+      tr.append(el('td', null, '■' + (k + 1)));
+
+      const tdN = el('td');
+      const inp = el('input');
+      inp.value = (data.pages[id] && data.pages[id].nom) || (originaux[id] ? originaux[id].n : id.toUpperCase());
+      inp.onchange = () => {
+        pageData(id).nom = (inp.value || '').trim().toUpperCase() || (originaux[id] ? originaux[id].n : id.toUpperCase());
+        applyPages();
+        save();
+      };
+      tdN.append(inp);
+
+      const tdV = el('td');
+      const selVue = el('select');
+      VUES.forEach(([v, t]) => { const o = el('option', null, t); o.value = v; selVue.append(o); });
+      selVue.value = (data.pages[id] && data.pages[id].vue) || (originaux[id] ? originaux[id].sc : 'pistes');
+      selVue.onchange = () => {
+        pageData(id).vue = selVue.value;
+        applyPages();
+        save();
+        if (K && K.toast) K.toast('■' + (k + 1) + ' → ' + selVue.options[selVue.selectedIndex].text);
+      };
+      tdV.append(selVue);
+
+      tr.append(tdN, tdV);
+      tbody.append(tr);
+    });
+
+    table.append(thead, tbody);
+    wrap.append(table);
+    wrap.append(el('p', 'note', 'Appuyer sur ⏪ puis sur un carré ■1–■6 du boîtier ouvre la vue choisie ici. Les noms et les vues sont gardés dans l’app.'));
+
+    // ---- export / remise à zéro ----
+    const brow = el('div', 'btnrow');
+    const bExp = el('button', null, 'EXPORTER LE MAPPING (JSON)');
+    const bReset = el('button', null, 'REMETTRE LES PAGES D’ORIGINE');
+    brow.append(bExp, bReset);
+    wrap.append(brow);
+
+    bExp.onclick = () => {
+      const out = {
+        format: 'tambour5-smc-mapping', version: 1,
+        date: new Date().toISOString(),
+        pages: data.pages, controls: data.controls
+      };
+      const blob = new Blob([JSON.stringify(out, null, 2)], { type: 'application/json' });
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = 'tambour-smc-mapping.json';
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+      if (K && K.toast) K.toast('MAPPING EXPORTÉ');
+    };
+    bReset.onclick = () => {
+      resetPages();
+      if (K && K.toast) K.toast('PAGES REMISES D’ORIGINE');
+    };
+
+    refs = { selName, fType, fCh, fNum, fNom };
+    paint();
+    return [wrap];
+  }
+
+  function select(id) {
+    sel = id;
+    const e = byId(id);
+    if (!e) return;
+    const m = controls()[id];
+    refs.selName.textContent = e.label + ' · le boîtier envoie ' + e.src;
+    refs.fType.value = m ? m.type : (e.type === 'none' ? 'none' : e.type);
+    refs.fCh.value = m ? m.ch : (e.ch || 1);
+    refs.fNum.value = m ? m.num : (e.num || 0);
+    refs.fNom.value = m ? m.nom : '';
+    refs.fNum.disabled = (refs.fType.value === 'pb' || refs.fType.value === 'none');
+    paint();
+  }
+
+  function paint() {
+    nodes.forEach((node, id) => {
+      node.classList.toggle('on', sel === id);
+      node.classList.toggle('done', !!controls()[id]);
+    });
+  }
+
+  return { panel, applyPages, resetPages, data: () => data };
+})();
