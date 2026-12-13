@@ -283,6 +283,24 @@ const REG = (() => {
         line('COMPRESSEUR', slider('fx:mst.thr', 150), slider('fx:mst.amt', 150)),
         line('BUS BATTERIE', slider('fx:bus.thr', 150), slider('fx:bus.amt', 150)),
         line('SÉCURITÉ', btn('PANIQUE · TOUT COUPER', () => { MIDI.panic(); toast('TOUTES LES NOTES SONT COUPÉES'); }, 'warn'), btn('ÉCOUTER LA PISTE CHOISIE', () => CTRL.audition(ST.sel))),
+        // [SOURDINES] deux états différents peuvent couper le séquenceur sans que JOUER ne s'arrête :
+        //  1. la sourdine/solo « manuel » (ST.userMute / ST.solo, touches M et S) ;
+        //  2. la sourdine/solo ENREGISTRÉ EN AUTOMATION (courbes mute:i / solo:i, invisibles sur les touches M/S).
+        // Ces deux boutons remettent l'un ou l'autre à zéro, sans toucher au motif.
+        line('SOURDINES', btn('TOUT DÉMUTER · EFFACER LES SOLOS', () => {
+          ST.userMute.fill(0); ST.solo.fill(0); CTRL.applyMutes(); CTRL.commitSoon(); CTRL.emit('pattern');
+          toast('SOURDINES ET SOLOS EFFACÉS');
+        }, 'warn'), btn('EFFACER LES MUTES/SOLOS AUTOMATISÉS', () => {
+          let n = 0;
+          if (typeof AUTO !== 'undefined' && AUTO.lanes) {
+            for (let i = 0; i < 8; i++) {
+              const a = AUTO.lanes(i); if (!a) continue;
+              Object.keys(a).forEach((id) => { if (/^(mute|solo):/.test(id)) { AUTO.remove(i, id); n++; } });
+            }
+          }
+          CTRL.emit('pattern'); CTRL.saveSoon();
+          toast(n ? n + ' COURBE(S) MUTE/SOLO EFFACÉE(S)' : 'AUCUNE COURBE MUTE/SOLO ENREGISTRÉE');
+        }, 'warn'), h('span', { class: 'rnote' }, 'UNE SOURDINE OU UN SOLO ENREGISTRÉ EN AUTOMATION N’EST PAS SUR LES TOUCHES M/S : LE SÉQUENCEUR LA REJOUE, ALORS QUE JOUER LA CONTOURNE')),
         h('p', { class: 'rpara' }, 'Sur iPad : si rien ne sort, vérifiez le volume et le bouton silencieux, puis touchez l’écran une fois. Pour un plein écran, ajoutez la page à l’écran d’accueil (Partager → Sur l’écran d’accueil).')
       ];
     },
