@@ -113,32 +113,35 @@ const MAPPING = (() => {
 
   function styles() {
     const s = el('style');
+    // Panneau « papier » : le MAPPING vivait sur fond noir avec des traits translucides et des textes à 8–9 px :
+    // sur l'écran RÉGLAGES (lui aussi très sombre), l'ensemble devenait illisible. On reprend la matière des bulles
+    // (papier crème, encre brune), avec des tailles de texte lisibles sur iPad.
     s.textContent = [
-      '.mapm{display:flex;flex-direction:column;gap:12px}',
-      '.mapm p{margin:0;font:400 11px/1.55 inherit;opacity:.72}',
-      '.mapm .face{border:1px solid rgba(255,255,255,.12);border-radius:12px;padding:10px;background:rgba(0,0,0,.28)}',
+      '.mapm{display:flex;flex-direction:column;gap:12px;background:#EFE7D5;color:#241C14;border-radius:10px;padding:14px 16px 16px;box-shadow:0 2px 10px rgba(0,0,0,.35), inset 0 1px 0 rgba(255,255,255,.8)}',
+      '.mapm p{margin:0;font:400 12px/1.55 inherit;color:#3B2E22}',
+      '.mapm .face{border:1px solid rgba(60,45,30,.28);border-radius:10px;padding:10px;background:rgba(255,255,255,.5)}',
       '.mapm .rowk{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-bottom:6px}',
-      '.mapm .rowk button{height:26px;border-radius:5px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.05);color:inherit;font:700 9px/1 ui-monospace,monospace;cursor:pointer}',
+      '.mapm .rowk button{height:28px;border-radius:5px;border:1px solid rgba(60,45,30,.30);background:rgba(255,255,255,.75);color:#241C14;font:700 10px/1 ui-monospace,monospace;cursor:pointer}',
       '.mapm .strips{display:grid;grid-template-columns:repeat(8,1fr);gap:5px;margin-bottom:6px}',
       '.mapm .strip{display:flex;flex-direction:column;gap:3px}',
-      '.mapm .strip button{height:22px;border-radius:4px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:inherit;font:700 8px/1 ui-monospace,monospace;cursor:pointer}',
-      '.mapm .strip button.f{height:28px}',
-      '.mapm button.on{outline:2px solid #ff7a2f;outline-offset:1px;background:rgba(255,122,47,.18)}',
-      '.mapm button.done{box-shadow:inset 0 0 0 1px rgba(89,166,255,.9)}',
+      '.mapm .strip button{height:24px;border-radius:4px;border:1px solid rgba(60,45,30,.28);background:rgba(255,255,255,.75);color:#241C14;font:700 9px/1 ui-monospace,monospace;cursor:pointer}',
+      '.mapm .strip button.f{height:30px}',
+      '.mapm button.on{outline:2px solid #C2571E;outline-offset:1px;background:rgba(255,122,47,.25)}',
+      '.mapm button.done{box-shadow:inset 0 0 0 1px #2D6BB3}',
       '.mapm .rowb{display:grid;grid-template-columns:repeat(11,1fr);gap:4px}',
-      '.mapm .rowb button{height:24px;border-radius:4px;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.04);color:inherit;font:700 10px/1 ui-monospace,monospace;cursor:pointer}',
+      '.mapm .rowb button{height:26px;border-radius:4px;border:1px solid rgba(60,45,30,.28);background:rgba(255,255,255,.75);color:#241C14;font:700 11px/1 ui-monospace,monospace;cursor:pointer}',
       '.mapm .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}',
-      '.mapm label{display:flex;flex-direction:column;gap:3px;font:700 8px/1 ui-monospace,monospace;letter-spacing:.1em;opacity:.65}',
-      '.mapm input,.mapm select{background:rgba(0,0,0,.35);border:1px solid rgba(255,255,255,.16);border-radius:6px;color:inherit;padding:7px 8px;font:600 11px/1 inherit}',
+      '.mapm label{display:flex;flex-direction:column;gap:3px;font:700 9px/1 ui-monospace,monospace;letter-spacing:.1em;color:#3B2E22;opacity:1}',
+      '.mapm input,.mapm select{background:#FFFDF7;border:1px solid rgba(60,45,30,.35);border-radius:6px;color:#241C14;padding:8px 9px;font:600 12px/1 inherit}',
       '.mapm .wide{grid-column:1/-1}',
       '.mapm .btnrow{display:flex;gap:7px;grid-column:1/-1;margin-top:6px}',
-      '.mapm .btnrow button{flex:1;border-radius:7px;border:1px solid rgba(255,255,255,.16);background:rgba(255,255,255,.06);color:inherit;padding:8px;font:700 9px/1 ui-monospace,monospace;letter-spacing:.06em;cursor:pointer}',
-      '.mapm .btnrow .go{background:rgba(255,122,47,.22);border-color:rgba(255,122,47,.6)}',
-      '.mapm table{width:100%;border-collapse:collapse;font:600 10px/1.3 ui-monospace,monospace}',
-      '.mapm th{text-align:left;opacity:.55;font-size:8px;letter-spacing:.12em;padding-bottom:4px}',
+      '.mapm .btnrow button{flex:1;border-radius:7px;border:1px solid rgba(60,45,30,.30);background:rgba(255,255,255,.7);color:#241C14;padding:9px;font:700 10px/1 ui-monospace,monospace;letter-spacing:.06em;cursor:pointer}',
+      '.mapm .btnrow .go{background:rgba(194,87,30,.18);border-color:rgba(194,87,30,.6)}',
+      '.mapm table{width:100%;border-collapse:collapse;font:600 11px/1.3 ui-monospace,monospace;color:#241C14}',
+      '.mapm th{text-align:left;color:#3B2E22;font-size:9px;letter-spacing:.12em;padding-bottom:4px}',
       '.mapm td{padding:3px 2px}',
-      '.mapm td input,.mapm td select{width:100%;padding:5px 6px;font-size:10px}',
-      '.mapm .note{font:400 10px/1.45 inherit;opacity:.6}'
+      '.mapm td input,.mapm td select{width:100%;padding:6px 7px;font-size:11px}',
+      '.mapm .note{font:400 11px/1.45 inherit;color:#3B2E22;opacity:1}'
     ].join('\n');
     return s;
   }

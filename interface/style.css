@@ -267,6 +267,11 @@ body.leger .pad img { transition: none; }
 .kb-tab { border: 0; cursor: pointer; touch-action: none; }
 .kb-tab.off { background: transparent; color: #F2C27A; box-shadow: inset 0 0 0 1px rgba(var(--amb-rgb),.5); }
 .arp-body .tn-row { margin: 4px 0; } .arp-body .tn-k { width: 64px; } .arp-body .tn-k.sm { width: auto; margin-left: 6px; }
+/* [ARPÈGE] six rangées + les onglets ne tiennent pas dans les 268 px du panneau : on rend le corps défilable
+   au lieu de laisser la fin (CIBLE, DURÉE, TOUT COUPER) coupée par l'overflow hidden du cadre. */
+.arp-body { height: 200px; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-y; scrollbar-width: thin; }
+.arp-body .tn-row { margin: 2px 0; }
+.arp-body .sbtn { min-height: 24px; padding: 2px 6px; }
 .arp-body .seg { flex: none; } .arp-body .seg.wrap { flex: 1 1 0; min-width: 0; }
 .arp-body .sbtn { min-height: 26px; padding: 3px 6px; }
 .kb-t { display: inline-block; font: 700 11px var(--lbl); letter-spacing: .16em; color: #170F06; background: var(--amb); padding: 1px 9px; border-radius: 2px; margin-bottom: 4px; box-shadow: 0 0 10px rgba(255,170,60,.5); }

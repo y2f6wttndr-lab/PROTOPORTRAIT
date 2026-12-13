@@ -306,7 +306,10 @@ function noteOn(i,note,vel=1,t){if(!ctx)return;const live=t==null;t=live?ctx.cur
  if(live&&arpNoteOn(i,note,clamp(vel)))return;   // [ARPÈGE] la note tenue nourrit l'arpège au lieu de sonner
  post(i,{y:'on',n:note,v:clamp(vel),t});emit({t,type:'on',v:i,n:note});}
 function noteOff(i,note,t){if(!ctx||KIND[i]=='drum')return;if(t==null&&arpNoteOff(i,note))return;post(i,{y:'off',n:note,t:t==null?ctx.currentTime:t});}
-function allOff(){for(let i=4;i<NV;i++)post(i,{y:'all'});for(const id in MODS){const pl=MODS[id].player;if(pl&&pl.allOff&&ctx)pl.allOff(API);}}
+function allOff(){for(let i=4;i<NV;i++){post(i,{y:'all'}); if(typeof arpCfg==='function'&&arpCfg(i).latch)arpClear(i);}for(const id in MODS){const pl=MODS[id].player;if(pl&&pl.allOff&&ctx)pl.allOff(API);}}
+// [PANIQUE] coupe TOUT, y compris un arpège MAIN-TENU (MAINTIEN) qui continuerait à l'arrêt : le STOP ordinaire
+// laisse l'arpège d'un accord réellement tenu, mais le bouton PANIQUE doit toujours rendre le silence.
+function panicAll(){for(let i=4;i<NV;i++)arpClear(i);allOff();}
 function setByPath(o,k,v){const ks=k.split('.');if(ks.length==2){const m=ks[0].match(/^op(\d)$/);if(m){o.ops[+m[1]-1][ks[1]]=v;return;}o[ks[0]][ks[1]]=v;return;}o[k]=v;}
 function getByPath(o,k){const ks=k.split('.');if(ks.length==2){const m=ks[0].match(/^op(\d)$/);if(m)return o.ops[+m[1]-1][ks[1]];return o[ks[0]][ks[1]];}return o[k];}
 function setParam(i,k,v,t){const kv=S.kit.v[i];
@@ -1603,7 +1606,7 @@ function actSet(a){S.act=Array.isArray(a)&&a.length===NV&&!a.every(Boolean)?a.ma
 const API={get ctx(){return ctx},get G(){return G},get S(){return S},get O(){return !!O},emit,clamp,get playing(){return playing}};
 syncKinds();commit();
 return{get S(){return S},get ctx(){return ctx},get playing(){return playing},NAMES,KIND,ALGOS:ALG,FTYPES,GROUPS,AMODES,CHORDS_N:['Unisson','Octave','Quinte','Majeur','Mineur','Sus2','Sus4','7','Maj7','m7','9','m9','add9','Quartes','Quinte+oct'],
- init,play,stop,setBpm,noteOn,noteOff,allOff,hit:(i,vel=1,nt=0,t)=>{if(ctx)drumHit(i,t==null?ctx.currentTime:t,vel,null,nt);},
+ init,play,stop,setBpm,noteOn,noteOff,allOff,panicAll,hit:(i,vel=1,nt=0,t)=>{if(ctx)drumHit(i,t==null?ctx.currentTime:t,vel,null,nt);},
  setParam,getParam,setFx,labels,styles,on:f=>listeners.push(f),
  random:{clone:randClone,style:(i,s,c)=>act(()=>randStyle(i,s,c)),full:(i,s,c)=>act(()=>randFull(i,s,c)),kit:(g,s,c)=>act(()=>randKit(g,s,c)),pattern:(i)=>act(()=>genTrack(i)),all:(poly,g)=>act(()=>genAll(poly,g))},
  preset:{animal:(i,n)=>act(()=>presetAnimal(i,n)),voix:(i,n)=>act(()=>presetVoix(i,n)),module:(i,n)=>act(()=>presetModule(i,n)),list:presets},

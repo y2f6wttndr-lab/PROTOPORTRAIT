@@ -231,7 +231,7 @@ const MIDI = (() => {
     owner.clear();
     for (const s of src.values()) { s.sus = 0; s.susT.clear(); s.pb = 0; s.pbT.clear(); s.mw = 0; s.mwT.clear(); }
     for (let i = 4; i < 8; i++) { TB.ctl(i, 'sus', 0); TB.ctl(i, 'pb', 0); TB.ctl(i, 'mw', 0); }
-    TB.allOff();
+    if (typeof TB.panicAll === 'function') TB.panicAll(); else TB.allOff();
   }
 
   // ---------- affectations (MIDI learn) ----------

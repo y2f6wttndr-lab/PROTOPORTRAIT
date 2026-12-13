@@ -214,7 +214,12 @@ const KEYS = (() => {
       const g = GATES.reduce((a, b) => (Math.abs(b - C.gate) < Math.abs(a - C.gate) ? b : a));
       const modes = seg(TB.arp.MODES, C.mode, (v) => set({ mode: v })); modes.classList.add('wrap');
       const [cible, autre] = arpCible(i, C, set);
+      // [SÉCURITÉ] une note tenue peut survivre à un STOP quand MAINTIEN est actif : ce bouton coupe TOUT
+      // (moteur, arpèges, MIDI) sans avoir à quitter l'écran ni à retrouver le panneau RÉGLAGES.
+      const coupe = h('button', { class: 'sbtn' }, 'TOUT COUPER');
+      press(coupe, { tap: () => { MIDI.panic(); toast('NOTES COUPÉES'); } });
       const rows = [
+        row('SÉCURITÉ', coupe),
         row('ARPÈGE', seg(['NON', 'OUI'], C.on, (v) => set({ on: v })), h('span', { class: 'tn-k sm' }, 'MAINTIEN'), seg(['NON', 'OUI'], C.latch, (v) => set({ latch: v }))),
         row('MODE', modes),
         row('VITESSE', seg(TB.arp.RATES, C.rate, (v) => set({ rate: v }))),
