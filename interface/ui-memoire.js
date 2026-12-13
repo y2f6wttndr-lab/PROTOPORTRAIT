@@ -45,7 +45,7 @@ const MEM = (() => {
     while (ex.has(nm + ' ' + n)) n++; return nm + ' ' + n;
   }
 
-  let loopBars = 4, tab = 0, mode = 0, track = null, delMode = false, confirmK = -1;
+  let loopBars = 4, tab = 0, mode = 0, track = null, delMode = false, confirmK = -1, ambCur = '';
   function open(anchor) {
     if (track == null) track = ST.sel;
     pop(anchor, (p) => {
@@ -104,16 +104,28 @@ const MEM = (() => {
           h('div', { class: 'mem-n' }, 'Charger un song remplace le projet en cours (↶ pour revenir). Les boucles audio restent dans BOUCLES.'));
       }
       // ---- ambiances (presets intelligents, voir sources/moteur/22-ambiances.js) ----
+      // [SECTIONS] les ambiances sont rangées par famille (moteur : AMB, champ g) : HIP-HOP, CLUB / ÉLECTRO, ROCK,
+      // ATMOSPHÈRE. La famille vient du moteur : ajouter une ambiance dans AMB suffit, l'interface la range seule.
       function drawAmb() {
         body.append(h('div', { class: 'pop-s' }, 'UNE AMBIANCE RÈGLE LE TEMPO, LE SHUFFLE ET LES SONS DU KIT (LA PISTE 5 GARDE LE SIEN) · LES PAS NE CHANGENT PAS · ANNULER ↶ REVIENT AUX SONS D’AVANT'));
         const go = (id) => {
-          const r = TB.ambiance.apply(id), a = TB.ambiance.list.find((x) => x.id === r); TB.save(); UI.kitRev++; CTRL.emit('state', 'all');
+          const r = TB.ambiance.apply(id); if (!r) { toast('AMBIANCE INTROUVABLE'); return; }
+          const a = TB.ambiance.list.find((x) => x.id === r); ambCur = r;
+          // [STYLE] le sélecteur STYLE (écran d'édition) et le CARACTÈRE des 4 batteries suivent ce que l'ambiance
+          // vient de tirer : SON DANS LE STYLE continue donc dans le même genre, au lieu de repartir au hasard.
+          for (let i = 0; i < 8; i++) ST.styles[i] = TB.S.kit.v[i].style || '';
+          for (let i = 0; i < 4; i++) ST.chars[i] = TB.S.kit.v[i].char || '';
+          CTRL.saveSoon(); TB.save(); UI.kitRev++; CTRL.emit('state', 'all'); draw();
           if (a) toast('AMBIANCE ' + a.n.toUpperCase() + ' · ' + a.bpm + ' BPM · LES PAS DU MOTIF NE CHANGENT PAS');
         };
-        const row = h('div', { class: 'pop-row' });
-        TB.ambiance.list.forEach((a) => row.append(pbtn(a.n.toUpperCase() + ' · ' + a.bpm + ' BPM', () => go(a.id))));
-        row.append(pbtn('AU HASARD', () => go('')));
-        body.append(row, h('div', { class: 'pop-s' }, 'L’ARPÈGE DE LA PISTE 6 (FM) EST PRÉPARÉ POUR CHAQUE AMBIANCE : ALLUMEZ-LE DANS CLAVIER › ARPÈGE.'));
+        let grp = null, row = null;
+        TB.ambiance.list.forEach((a) => {
+          if (a.g !== grp) { grp = a.g; row = h('div', { class: 'pop-row' }); body.append(h('div', { class: 'pop-s' }, grp || 'PRESETS'), row); }
+          row.append(pbtn(a.n.toUpperCase() + ' · ' + a.bpm + ' BPM', () => go(a.id), ambCur === a.id ? 'on' : ''));
+        });
+        body.append(h('div', { class: 'pop-s' }, 'AU HASARD'), h('div', { class: 'pop-row' }, pbtn('UNE AMBIANCE AU HASARD', () => go(''))),
+          h('div', { class: 'pop-s' }, 'L’ARPÈGE DE LA PISTE 6 (FM) EST PRÉPARÉ POUR CHAQUE AMBIANCE : ALLUMEZ-LE DANS CLAVIER › ARPÈGE.'),
+          h('div', { class: 'pop-s' }, 'LES SECTIONS HIP-HOP, CLUB / ÉLECTRO ET ROCK TIRENT LEURS BATTERIES DANS LES STYLES DE GENRE (TECHNO KICK, TRAP 808, DNB SNARE…) : CES STYLES SONT AUSSI DANS STYLE (ÉCRAN D’ÉDITION), OÙ SON DANS LE STYLE EN TIRE UN AUTRE DU MÊME GENRE.'));
       }
       // ---- sons ----
       function drawSons() {

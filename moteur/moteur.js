@@ -943,12 +943,26 @@ function arpSet(i,o){const C=arpCfg(i);if(!o)return clone(C);
 // aux pistes 6 (FM), 7 (texture : animal ou voix) et 8 (nappe). La piste 5 garde son son, la séquence n'est pas touchée
 // (GÉNÉRER s'en charge). L'arpège de la piste FM est préparé (mode, vitesse, octaves) mais reste éteint.
 // Batteries, dans l'ordre des pistes : KICK, TOM (perc), SNARE, HATS — noms des styles de aleatoire.js (DRUM, CHAR, FSTY, NSTY, APRE, VPRE).
+// g : section de MÉMOIRE › AMBIANCES (l'interface range les boutons par famille, dans cet ordre).
+// [GENRES] les sections HIP-HOP, CLUB / ÉLECTRO, ROCK emploient les styles de genre de aleatoire.js : technokick,
+// housekick, trapkick (Trap 808), boombapkick, dnbkick, rockkick, technoclap, houseclap, dnbsnare, boombapsnare,
+// trapsnare, rocksnare, et les caractères club et sub. Chaque style reste choisissable à la main (STYLE).
 const AMB=[
- {id:'lofi',n:'Lo-fi hip hop',bpm:85,shuf:.36,char:'lofi',drums:['kick','perc','snare','hat'],fm:'epiano',tex:{type:'animal',style:'machine',preset:'CMOS BUG'},pad:'sombre',arp:{mode:2,rate:1,oct:1}},
- {id:'cyberpunk',n:'Cyberpunk / synthwave',bpm:110,shuf:0,char:'electro',drums:['kick','synth','clap','hat'],fm:'basse',tex:{type:'voix',style:'robot',preset:'ROBOT EN'},pad:'supersaw',arp:{mode:0,rate:3,oct:2}},
- {id:'organique',n:'Ambiance organique',bpm:95,shuf:.12,char:'acoustique',drums:['tom','foley','rim','snap'],fm:'drone',tex:{type:'animal',style:'oiseau',preset:'DOVE'},pad:'evolutive',arp:{mode:4,rate:3,oct:2}},
- {id:'cinematique',n:'Cinématique sombre',bpm:70,shuf:0,char:'rond',drums:['kick','foley','tom','metal'],fm:'cloche',tex:{type:'voix',style:'choeur',preset:'WORD CHOIR'},pad:'drone',arp:{mode:5,rate:1,oct:3}},
- {id:'retro8bit',n:'Rétro 8-bit',bpm:130,shuf:0,char:'sec',drums:['kick','metal','snare','hat'],fm:'orgue',tex:{type:'animal',style:'insecte',preset:'CRICKET'},pad:'cristal',arp:{mode:0,rate:5,oct:2}}];
+ // ---- HIP-HOP ----
+ {id:'lofi',n:'Lo-fi hip hop',bpm:85,shuf:.36,char:'lofi',drums:['kick','perc','snare','hat'],fm:'epiano',tex:{type:'animal',style:'machine',preset:'CMOS BUG'},pad:'sombre',arp:{mode:2,rate:1,oct:1},g:'HIP-HOP'},
+ {id:'boombap',n:'Boombap',bpm:90,shuf:.28,char:'vintage',drums:['boombapkick','snap','boombapsnare','hat'],fm:'epiano',tex:{type:'voix',style:'scat',preset:'SCAT EN'},pad:'cordes',arp:{mode:1,rate:1,oct:1},g:'HIP-HOP'},
+ {id:'trap',n:'Trap',bpm:140,shuf:0,char:'sub',drums:['trapkick','snap','trapsnare','hat'],fm:'basse',tex:{type:'voix',style:'parle',preset:'NIGHT EN'},pad:'sombre',arp:{mode:2,rate:1,oct:1},g:'HIP-HOP'},
+ // ---- CLUB / ÉLECTRO ----
+ {id:'cyberpunk',n:'Cyberpunk / synthwave',bpm:110,shuf:0,char:'electro',drums:['kick','synth','clap','hat'],fm:'basse',tex:{type:'voix',style:'robot',preset:'ROBOT EN'},pad:'supersaw',arp:{mode:0,rate:3,oct:2},g:'CLUB / ÉLECTRO'},
+ {id:'techno',n:'Techno',bpm:132,shuf:0,char:'club',drums:['technokick','synth','technoclap','hat'],fm:'basse',tex:{type:'voix',style:'robot',preset:'ROBOT EN'},pad:'sombre',arp:{mode:0,rate:3,oct:2},g:'CLUB / ÉLECTRO'},
+ {id:'house',n:'House',bpm:124,shuf:.04,char:'rond',drums:['housekick','perc','houseclap','hat'],fm:'pluck',tex:{type:'voix',style:'choeur',preset:'CHŒUR FR'},pad:'brillante',arp:{mode:0,rate:2,oct:2},g:'CLUB / ÉLECTRO'},
+ {id:'dnb',n:'Drum & bass',bpm:174,shuf:0,char:'club',drums:['dnbkick','rim','dnbsnare','hat'],fm:'basse',tex:{type:'animal',style:'machine',preset:'SONAR'},pad:'drone',arp:{mode:1,rate:5,oct:2},g:'CLUB / ÉLECTRO'},
+ // ---- ROCK ----
+ {id:'rock',n:'Rock',bpm:120,shuf:.02,char:'acoustique',drums:['rockkick','tom','rocksnare','hat'],fm:'orgue',tex:{type:'voix',style:'chant',preset:'HOMME FR'},pad:'cordes',arp:{mode:3,rate:1,oct:1},g:'ROCK'},
+ // ---- ATMOSPHÈRE ----
+ {id:'organique',n:'Ambiance organique',bpm:95,shuf:.12,char:'acoustique',drums:['tom','foley','rim','snap'],fm:'drone',tex:{type:'animal',style:'oiseau',preset:'DOVE'},pad:'evolutive',arp:{mode:4,rate:3,oct:2},g:'ATMOSPHÈRE'},
+ {id:'cinematique',n:'Cinématique sombre',bpm:70,shuf:0,char:'rond',drums:['kick','foley','tom','metal'],fm:'cloche',tex:{type:'voix',style:'choeur',preset:'WORD CHOIR'},pad:'drone',arp:{mode:5,rate:1,oct:3},g:'ATMOSPHÈRE'},
+ {id:'retro8bit',n:'Rétro 8-bit',bpm:130,shuf:0,char:'sec',drums:['kick','metal','snare','hat'],fm:'orgue',tex:{type:'animal',style:'insecte',preset:'CRICKET'},pad:'cristal',arp:{mode:0,rate:5,oct:2},g:'ATMOSPHÈRE'}];
 // id d'une ambiance, ou '' / 'hasard' pour en tirer une ; renvoie l'id appliqué
 function ambiance(id){const A=AMB.find(x=>x.id===id)||(!id||id==='hasard'?pick(AMB):null);if(!A)return null;
  setBpm(A.bpm);S.pat.shuf=A.shuf;
@@ -1635,7 +1649,8 @@ return{get S(){return S},get ctx(){return ctx},get playing(){return playing},NAM
  random:{clone:randClone,style:(i,s,c)=>act(()=>randStyle(i,s,c)),full:(i,s,c)=>act(()=>randFull(i,s,c)),kit:(g,s,c)=>act(()=>randKit(g,s,c)),pattern:(i)=>act(()=>genTrack(i)),all:(poly,g)=>act(()=>genAll(poly,g))},
  preset:{animal:(i,n)=>act(()=>presetAnimal(i,n)),voix:(i,n)=>act(()=>presetVoix(i,n)),module:(i,n)=>act(()=>presetModule(i,n)),list:presets},
  arp:{MODES:ARP_MODES,RATES:ARP_RATES.map(r=>r.n),get:i=>clone(arpCfg(i)),set:(i,o)=>act(()=>arpSet(i,o)),held:i=>ARPS[i].held.slice(),running:i=>!!ARPS[i].run},
- ambiance:{list:AMB.map(a=>({id:a.id,n:a.n,bpm:a.bpm})),apply:id=>act(()=>ambiance(id))},
+  // g : section de l'interface (MÉMOIRE › AMBIANCES) ; char : le caractère tiré par l'ambiance
+  ambiance:{list:AMB.map(a=>({id:a.id,n:a.n,bpm:a.bpm,g:a.g,char:a.char})),apply:id=>act(()=>ambiance(id))},
  devst:DEVST,dj:{on:DJ_ON,setOn:setDjOn,fx:djFx,setBpm:djSetBpm,tap:djTap,nudge:djNudge,bend:djBend,FX:{get slot(){return DJFX.slot},get on(){return DJFX.on},get x(){return DJFX.x},get hold(){return DJFX.hold},setHold:b=>{DJFX.hold=b?1:0;emit({type:'djfx'});},set:djfxSet,place:djfxPlace,kill:djfxKill},LAUNCH:LAUNCH_N,get launch(){return S.launch==null?2:S.launch},setLaunch:m=>{S.launch=clamp(m|0,0,5);save();emit({type:'dj'});},get hamster(){return DJ.ham},ham:djHam,get kbTrack(){return DJ.kbT},setKbTrack:i=>{DJ.kbT=clamp(i|0,0,7);},LOOPS:DJ_LOOPS,ROLLS:DJ_ROLLS,BPS:DJ_BPS,deck:k=>DJ.d[k],info:djInfo,load:djLoad,play:djPlay,cue:djCue,seek:djSeek,src:djSrc,pitch:djPitch,sync:djSync,follow:djFollow,
   pad:djPad,padMode:djPadMode,cueClear:djCueClear,loopOff:djLoopOff,vol:(k,v)=>{DJ.d[k].vl=clamp(v);djXf();},
   // [GRILLE] quantisation, marqueur de début, temps fort, interprétation ½/×2 : la grille de chaque platine, éditable

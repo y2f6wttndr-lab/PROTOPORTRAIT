@@ -30,14 +30,51 @@ const DRUM={
  rim:    {n:'Rim',a:[['snap',[2]],['bois',[1]],['karplus',[1]]],r:{tune:[.4,.75],decay:[.05,.25],p1:[.3,.9],p2:[.2,.7],click:[.1,.5]}},
  perc:   {n:'Perc',a:[['karplus',[0,1,2]],['bois',[0,3]],['complex',[2]],['snap',[1]]],r:{tune:[.3,.8],decay:[.15,.45],p1:[.2,.8],p2:[.2,.8]}},
  foley:  {n:'Foley',a:[['foley',[0,1,2,3]]],r:{tune:[.2,.8],decay:[.2,.6],p1:[.1,.9],p2:[.1,.9]}},
- synth:  {n:'Perc synth',a:[['zap',[0,1,2,3]],['complex',[2]],['fold',[2]]],r:{tune:[.15,.7],decay:[.15,.5],p1:[.1,.9],p2:[0,1],sat:[0,.5],crush:[0,.25]}}};
+ synth:  {n:'Perc synth',a:[['zap',[0,1,2,3]],['complex',[2]],['fold',[2]]],r:{tune:[.15,.7],decay:[.15,.5],p1:[.1,.9],p2:[0,1],sat:[0,.5],crush:[0,.25]}},
+ /* ---- [AMBIANCES] styles de genre, un par rôle ----
+  * Les sections TECHNO, DRUM & BASS, BOOMBAP, TRAP, HOUSE et ROCK de MÉMOIRE › AMBIANCES tirent leurs quatre batteries
+  * ici (moteur.js, table AMB) : le kick en T1, la percussion en T2, la caisse claire en T3, les charleston en T4.
+  * Ce sont des styles ordinaires : ils restent choisissables à la main (STYLE de l'écran d'édition) et le bouton
+  * SON DANS LE STYLE les reprend, élargis (w) comme les autres. Plages réglées à l'oreille, par genre. */
+ // KICKS — tune : plus bas = plus de sub ; decay : .3 ≈ 66 ms, .5 ≈ 205 ms, .7 ≈ 640 ms ; pcurve bas = chute de hauteur lente (le « boom »)
+ // (decay donné ici en constante de temps : la durée du coup vaut environ 7 fois cette valeur, plafonnée à 4 s par le moteur)
+ technokick:  {n:'Techno kick',  a:[['fold',[0,1]],['simple',[0]],['wt',[1]]],
+  r:{tune:[.09,.2],decay:[.3,.46],p1:[.05,.3],p2:[.35,.7],click:[.12,.4],punch:[.6,.9],pcurve:[.2,.5],sat:[.15,.45],noise:[0,.08],cutoff:[.85,1]}},
+ housekick:   {n:'House kick',   a:[['simple',[0]],['fold',[0]],['wt',[0]]],
+  r:{tune:[.07,.18],decay:[.32,.48],p1:[.05,.25],p2:[.45,.8],click:[.08,.28],punch:[.45,.8],pcurve:[.2,.45],sat:[.08,.3],noise:0,cutoff:[.8,1]}},
+ trapkick:    {n:'Trap 808',     a:[['simple',[0,1]],['wt',[3]],['fold',[0]]],
+  r:{tune:[.03,.12],decay:[.46,.62],p1:[0,.18],p2:[.15,.45],click:[0,.12],punch:[.15,.45],pcurve:[.1,.35],sat:[.12,.45],noise:0,cutoff:[.9,1]}},
+ boombapkick: {n:'Boombap kick', a:[['fold',[1,2]],['simple',[1]],['wt',[2,5]]],
+  r:{tune:[.08,.2],decay:[.34,.5],p1:[.2,.5],p2:[.35,.65],click:[.02,.2],punch:[.35,.7],pcurve:[.3,.6],sat:[.15,.45],noise:[0,.12],ndec:[.05,.2],ncol:[.3,.6],crush:[0,.2],cutoff:[.7,.95]}},
+ dnbkick:     {n:'DnB kick',     a:[['fold',[0,2]],['simple',[0]],['wt',[0]]],
+  r:{tune:[.08,.19],decay:[.26,.4],p1:[.05,.3],p2:[.4,.75],click:[.1,.35],punch:[.5,.85],pcurve:[.35,.7],sat:[.1,.35],noise:0,cutoff:[.85,1]}},
+ rockkick:    {n:'Rock kick',    a:[['fold',[1]],['simple',[1]],['wt',[4]]],
+  r:{tune:[.1,.24],decay:[.28,.44],p1:[.15,.45],p2:[.35,.7],click:[.15,.4],punch:[.3,.65],pcurve:[.45,.75],sat:[0,.2],noise:[.05,.25],ndec:[.05,.2],ncol:[.4,.7],send:[.05,.2],cutoff:[.75,1]}},
+ // CAISSES CLAIRES — reso 0 : timbre + filet de bruit (p1 = couleur du bruit, p2 = tenue du bruit) ; slap : frottement
+ // (slap allonge le coup de p1 × 1,5 s : on le garde au boombap, où le grain 12 bits fait le disque, pas au DnB ni au rock)
+ dnbsnare:    {n:'DnB snare',    a:[['reso',[0]]],
+  r:{tune:[.3,.5],decay:[.18,.32],p1:[.45,.8],p2:[.18,.4],click:[.1,.32],punch:[.4,.75],pcurve:[.4,.7],sat:[.15,.4],noise:[.2,.45],ndec:[.08,.2],ncol:[.5,.8],cutoff:[.7,.95]}},
+ boombapsnare:{n:'Boombap snare',a:[['reso',[0]],['slap',[2]]],
+  r:{tune:[.22,.42],decay:[.22,.4],p1:[.15,.4],p2:[.3,.55],click:[.02,.18],punch:[.25,.55],pcurve:[.45,.75],sat:[.12,.35],noise:[.2,.5],ndec:[.12,.3],ncol:[.35,.65],crush:[0,.18],cutoff:[.6,.9]}},
+ trapsnare:   {n:'Trap snare',   a:[['snap',[0]],['clap',[0,2]],['ntone',[1]]],
+  r:{tune:[.3,.6],decay:[.12,.28],p1:[.4,.85],p2:[.1,.4],click:[.05,.25],punch:[.3,.65],sat:[.1,.35],noise:[.1,.35],ndec:[.06,.18],ncol:[.55,.9],cutoff:[.8,1]}},
+ rocksnare:   {n:'Rock snare',   a:[['reso',[0]]],
+  r:{tune:[.26,.45],decay:[.22,.4],p1:[.3,.65],p2:[.25,.5],click:[.05,.25],punch:[.2,.5],pcurve:[.5,.8],sat:[0,.18],noise:[.25,.55],ndec:[.15,.35],ncol:[.45,.8],send:[.1,.3],cutoff:[.75,1]}},
+ // CLAPS
+ technoclap:  {n:'Techno clap',  a:[['clap',[0,1]]],
+  r:{tune:[.45,.75],decay:[.14,.3],p1:[.55,.95],p2:[.05,.3],click:[.05,.2],punch:[.2,.5],sat:[.05,.3],cutoff:[.8,1]}},
+ houseclap:   {n:'House clap',   a:[['clap',[0,2]]],
+  r:{tune:[.3,.55],decay:[.25,.42],p1:[.2,.65],p2:[.15,.45],punch:[.1,.35],sat:[.05,.25],send:[.08,.25],cutoff:[.7,.95]}}};
 const CHAR={
  sec:       {n:'Sec',f:p=>{p.decay*=.6;p.punch=Math.max(p.punch,.4);p.send=0;}},
  rond:      {n:'Rond',f:p=>{p.click=0;p.pcurve=Math.min(p.pcurve,.35);p.sat*=.3;p.punch*=.5;}},
  electro:   {n:'Électro',f:p=>{p.sat=Math.max(p.sat,rr(.2,.5));p.click=Math.max(p.click,.25);p.noise*=.5;}},
  vintage:   {n:'Vintage',f:p=>{p.crush=rr(.12,.3);p.cutoff=Math.min(p.cutoff,rr(.6,.8));p.sat=Math.max(p.sat,.15);}},
  lofi:      {n:'Lo-fi',f:p=>{p.crush=rr(.35,.7);p.cutoff=Math.min(p.cutoff,rr(.45,.7));p.var=Math.max(p.var,.3);}},
- acoustique:{n:'Acoustique',f:p=>{p.sat*=.2;p.crush=0;p.noise=Math.max(p.noise,rr(.1,.35));p.var=Math.max(p.var,rr(.2,.45));p.send=Math.max(p.send,rr(.05,.25));}}};
+ acoustique:{n:'Acoustique',f:p=>{p.sat*=.2;p.crush=0;p.noise=Math.max(p.noise,rr(.1,.35));p.var=Math.max(p.var,rr(.2,.45));p.send=Math.max(p.send,rr(.05,.25));}},
+ // [AMBIANCES] deux caractères de plus, pour les sections de genre : CLUB (techno, house, drum & bass) et SUB (trap).
+ club:      {n:'Club',f:p=>{p.click=Math.max(p.click,rr(.2,.45));p.punch=Math.max(p.punch,rr(.5,.8));p.sat=Math.max(p.sat,rr(.2,.45));p.noise*=.4;p.decay=Math.min(1,p.decay*.9);}},
+ sub:       {n:'Sub',f:p=>{p.click*=.3;p.pcurve=Math.min(p.pcurve,.3);p.sat=Math.max(p.sat,rr(.15,.35));p.punch*=.65;p.decay=Math.min(1,p.decay*1.12);}}};
 function genDrum(kv,style,ch,ALG,w){const AI={};ALG.forEach((a,i)=>AI[a.id]=i);const p=kv.p;
  const base={tune:.5,decay:.4,p1:.5,p2:.5,click:0,punch:0,pcurve:.5,sat:0,noise:0,ndec:.3,ncol:.6,crush:0,var:0,cutoff:1,drive:p.drive,send:p.send};
  if(!style||!DRUM[style]){// aléatoire complet
