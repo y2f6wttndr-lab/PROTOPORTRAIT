@@ -123,8 +123,17 @@ const MEM = (() => {
           if (a.g !== grp) { grp = a.g; row = h('div', { class: 'pop-row' }); body.append(h('div', { class: 'pop-s' }, grp || 'PRESETS'), row); }
           row.append(pbtn(a.n.toUpperCase() + ' · ' + a.bpm + ' BPM', () => go(a.id), ambCur === a.id ? 'on' : ''));
         });
-        body.append(h('div', { class: 'pop-s' }, 'AU HASARD'), h('div', { class: 'pop-row' }, pbtn('UNE AMBIANCE AU HASARD', () => go(''))),
-          h('div', { class: 'pop-s' }, 'L’ARPÈGE DE LA PISTE 6 (FM) EST PRÉPARÉ POUR CHAQUE AMBIANCE : ALLUMEZ-LE DANS CLAVIER › ARPÈGE.'),
+        body.append(h('div', { class: 'pop-s' }, 'AU HASARD'), h('div', { class: 'pop-row' }, pbtn('UNE AMBIANCE AU HASARD', () => go(''))));
+        // [MOTIF DU STYLE] l'autre moitié du preset : les pas du genre de l'ambiance appliquée (moteur : ambientMotif)
+        const gn = TB.ambiance.genre(), ga = TB.ambiance.list.find((x) => x.id === gn);
+        body.append(h('div', { class: 'pop-s' }, 'MOTIF DU STYLE'),
+          h('div', { class: 'pop-row' }, pbtn(ga ? 'MOTIF ' + ga.n.toUpperCase() + ' · 8 PISTES' : 'MOTIF DU STYLE · AU HASARD', () => {
+            const g = TB.ambiance.motif(''), a = TB.ambiance.list.find((x) => x.id === g);
+            TB.save(); UI.kitRev++; CTRL.emit('state', 'all'); draw();
+            if (a) toast('MOTIF ' + a.n.toUpperCase() + ' · ' + (TB.S.pat.t[0].len | 0) + ' PAS · LES SONS NE CHANGENT PAS');
+          })),
+          h('div', { class: 'pop-s' }, 'LE MOTIF DU STYLE ÉCRIT LES 8 PISTES (PAS, NOTES, ACCENTS, RAHATS) DANS LE GENRE DE L’AMBIANCE APPLIQUÉE · LES SONS NE CHANGENT PAS · ANNULER ↶ REVIENT AU MOTIF D’AVANT'));
+        body.append(h('div', { class: 'pop-s' }, 'L’ARPÈGE DE LA PISTE 6 (FM) EST PRÉPARÉ POUR CHAQUE AMBIANCE : ALLUMEZ-LE DANS CLAVIER › ARPÈGE.'),
           h('div', { class: 'pop-s' }, 'LES SECTIONS HIP-HOP, CLUB / ÉLECTRO ET ROCK TIRENT LEURS BATTERIES DANS LES STYLES DE GENRE (TECHNO KICK, TRAP 808, DNB SNARE…) : CES STYLES SONT AUSSI DANS STYLE (ÉCRAN D’ÉDITION), OÙ SON DANS LE STYLE EN TIRE UN AUTRE DU MÊME GENRE.'));
       }
       // ---- sons ----

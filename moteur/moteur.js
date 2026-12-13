@@ -94,7 +94,8 @@ const defKit=()=>({v:[
  lfo:{rate:.45,shape:0,sync:1,dest:[0,0,0,5,0,0,0,0],depth:[0,0,0,.3,0,0,0,0]},
  // [ENVOIS] au démarrage, les huit pistes sont en DIRECT : les effets globaux (delay BBD, réverb master, effets de jeu)
  // ne reçoivent rien tant qu'on ne monte pas leur envoi. Seule la ligne RETOURS part aux effets de jeu.
- pfxs:[0,0,0,0,0,0,0,0,1],mstr:mstrDef(),pfxp:pfxpDef(),arp:Array.from({length:NV},arpDef),sig:sigDef(),dmq:dmqDef()});
+ pfxs:[0,0,0,0,0,0,0,0,1],mstr:mstrDef(),pfxp:pfxpDef(),arp:Array.from({length:NV},arpDef),sig:sigDef(),dmq:dmqDef(),
+ amb:''});   // [MOTIF DU STYLE] l'ambiance (donc le genre) appliquée en dernier : elle donne son motif au style
 const newStep=()=>({on:0,acc:0,rat:1,pr:0,odds:0,lk:null,nt:0,gt:1});
 const newTrack=()=>({s:Array.from({length:64},newStep),mode:0,div:0,mul:0,len:16,mute:0,grv:1});
 const newPat=()=>({t:Array.from({length:NV},newTrack),shuf:0,grv:0,galgo:0,ton:{on:0,root:0,sc:0,drums:1}});
@@ -972,7 +973,88 @@ function ambiance(id){const A=AMB.find(x=>x.id===id)||(!id||id==='hasard'?pick(A
  const ok=tt==='animal'?presetAnimal(6,A.tex.preset):presetVoix(6,A.tex.preset);if(!ok)randStyle(6,A.tex.style);
  if(S.kit.v[7].type!=='nappe')setType(7,'nappe');randStyle(7,A.pad);
  Object.assign(arpCfg(5),A.arp);
+ S.kit.amb=A.id;   // [MOTIF DU STYLE] le genre de l'ambiance : c'est lui que reprend le motif du style
  applyParams();emit({type:'ambiance',id:A.id});emit({type:'arp',v:5});return A.id;}
+/* TAMBOUR·5 — moteur · Motif du style : les 8 pistes dans le genre de l'ambiance (four-on-the-floor, breakbeat, rolls trap…).
+ * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
+ */
+/* ============================ [AMBIANCES] MOTIF DU STYLE ============================ */
+// MOTIF DU STYLE écrit la séquence du genre de l'ambiance en cours (S.kit.amb) : les 4 batteries, la basse (T6),
+// la texture (T7), la nappe (T8) et un bourdon (T5). Les sons ne changent pas : c'est l'autre moitié du preset.
+// Une figure par ambiance, en chaînes de 16 pas (32 pour le drum & bass, deux mesures de breakbeat) :
+//   « 9 » coup plein · « 8 » coup accentué · « 7 » 90 % · « 6 »/« 5 » 50 % · « 4 »/« 3 » 25 % · « 2 »/« 1 » 10 %
+// Le chiffre 0 laisse le pas vide. Les rôles suivent les pistes : k kick, p percussion, s caisse claire, h hats ;
+// b basse, bd degrés de la gamme pour la basse, d nappe, pd degrés de la nappe, v texture, vd degrés de la texture.
+// La T5 (bourdon) et ses notes ne sont pas dans la table : une seule note tenue, la fondamentale, pour toutes les ambiances.
+// Après le tirage, chaque pas reçoit un peu de hasard (accents, rahats, notes) : deux appuis ne donnent pas le même motif.
+// « rolls » (trap, drum & bass) : rahats sur la seconde moitié de la mesure, la signature des hats de trap.
+const AMBP={
+ // ---- HIP-HOP ----
+ lofi:       {k:'9000 0060 0090 0000',p:'0004 0000 0004 0000',s:'0000 9000 0000 9000',h:'8909 8909 8909 0909',
+              b:'9000 0000 9000 0000',bd:[0,0,4,0],d:'9000 0000 9000 0000',pd:[0,4],v:'0000 0000 0009 0000',vd:[0,3]},
+ boombap:    {k:'9000 0060 0090 0000',p:'0060 0060 0060 0060',s:'0000 9000 0000 9006',h:'8909 0909 8909 0909',
+              b:'9000 0060 0090 0000',bd:[0,0,4,0],d:'9000 0000 9000 0000',pd:[0,5],v:'0000 0009 0000 0000',vd:[0,3]},
+ trap:       {k:'9000 0009 0090 0000',p:'0006 0000 0006 0000',s:'0000 0000 9000 0000',h:'9999 9999 9999 9999',rolls:1,
+              b:'9000 0000 9000 0000',bd:[0,0,5,3],bg:7.5,d:'9000 0000 0000 0000',pd:[0,0],v:'0000 0009 0000 0000',vd:[0,0]},
+ // ---- CLUB / ÉLECTRO ----
+ cyberpunk:  {k:'9000 9000 9000 9000',p:'0000 0009 0000 0009',s:'0000 9000 0000 9000',h:'9999 9999 9999 9999',
+              b:'9090 9090 9090 9090',bd:[0,0,4,0],d:'9000 0000 9000 0000',pd:[0,4],v:'0000 9000 0000 0000',vd:[0,2]},
+ techno:     {k:'9000 9000 9000 9000',p:'0006 0000 0006 0000',s:'0000 9000 0000 9000',h:'0090 0090 0090 0090',
+              b:'0090 0090 0090 0090',bd:[0,0,0,0],d:'9000 0000 9000 0000',pd:[0,4],v:'0000 0060 0000 0000',vd:[0,3]},
+ house:      {k:'9000 9000 9000 9000',p:'0006 0000 0006 0000',s:'0000 9000 0000 9000',h:'0090 0090 0090 0090',
+              b:'0090 0090 0090 0090',bd:[0,0,4,0],d:'9000 0000 9000 0000',pd:[0,3],v:'0000 0000 0009 0000',vd:[0,4]},
+ dnb:        {len:32,rolls:1,
+              k:'9000 0000 0090 0000 9000 0060 0090 0000',p:'0000 0009 0000 0009 0000 0009 0000 0009',
+              s:'0000 9000 0000 9000 0000 9000 0000 9060',h:'0909 0909 0909 0909 0909 0909 0909 0909',
+              b:'9000 0000 0090 0000 9000 0060 0090 0000',bd:[0,0,0,0],bg:7.5,d:'9000 0000 0000 0000 0000 0000 0000 0000',pd:[0,0],
+              v:'0000 0000 0000 9000 0000 0000 0000 0000',vd:[0,5]},
+ // ---- ROCK ----
+ rock:       {k:'9000 0090 9000 0000',p:'0000 0000 0000 0090',s:'0000 9000 0000 9000',h:'8909 8909 8909 8909',
+              b:'9000 0000 9000 0000',bd:[0,0,4,0],d:'9000 0000 9000 0000',pd:[0,5],v:'0000 0000 0009 0000',vd:[0,2]},
+ // ---- ATMOSPHÈRE ----
+ organique:  {k:'9000 0090 0000 0000',p:'0009 0000 0900 0000',s:'0000 0009 0000 0000',h:'0009 0000 0009 0000',
+              b:'9000 0000 0000 0000',bd:[0],bg:15,d:'9000 0000 0000 0000',pd:[0],v:'0000 0000 0009 0000',vd:[0,4]},
+ cinematique:{k:'9000 0000 0000 0000',p:'0000 0000 9000 0000',s:'0000 0000 0000 9000',h:'0000 0000 0009 0000',
+              b:'9000 0000 0000 0000',bd:[0],bg:15,d:'9000 0000 0000 0000',pd:[0],v:'0000 0000 9000 0000',vd:[0]},
+ retro8bit:  {k:'9000 9000 9000 9000',p:'0000 0009 0000 0009',s:'0000 9000 0000 9000',h:'9999 9999 9999 9999',
+              b:'9090 9090 9090 9090',bd:[0,4,7,4],d:'9000 0000 9000 0000',pd:[0,4],v:'0000 0060 0000 0000',vd:[0,4]}};
+// chiffre (0..9) → probabilité du pas (PROBS : 0 = 100 %, 1 = 90 %, 2 = 50 %, 3 = 25 %, 4 = 10 %)
+const AMBPR=[4,4,4,3,3,2,2,1,0,0];
+// écrit une figure sur une piste : o.mel = piste de notes (deg, gt), sinon batterie (rolls = rahats)
+function ambPut(v,str,o){
+ const T=S.pat.t[v],src=String(str||'0').replace(/[^0-9]/g,''),L=o.len;
+ T.s=Array.from({length:64},newStep);T.len=L;T.div=0;T.mul=0;T.mode=0;
+ const nt=k=>{const sc=o.sc;return sc[((k%sc.length)+sc.length)%sc.length]+12*Math.floor(k/sc.length);};
+ let n=0;
+ for(let j=0;j<L;j++){
+  const d=+(src[j%src.length]||0);if(!d)continue;
+  const st=T.s[j];st.on=1;st.pr=AMBPR[d]||0;
+  st.acc=d===8||(j%4===0&&R()<.25)?1:0;
+  if(o.mel){
+   st.nt=nt(o.deg[n++%o.deg.length]);
+   st.gt=R()<.18?Math.max(.25,o.gt*1.5):o.gt;   // une note sur cinq est tenue plus longtemps
+  }else if(v===3){                                // hats : rahats (2 à 4 coups dans le pas)
+   if(o.rolls&&j>=L/2&&R()<.38)st.rat=pick([2,3,4]);else if(o.rolls&&R()<.2)st.rat=pick([2,3]);
+   else if(R()<.1)st.rat=2;
+  }else if(R()<.08)st.acc=1;
+ }
+}
+// MOTIF DU STYLE : id = une ambiance (vide = celle du kit, sinon une au hasard). Renvoie le genre écrit.
+function ambientMotif(id){
+ let gid=AMBP[id]?id:(AMBP[S.kit.amb]?S.kit.amb:'');
+ if(!gid)gid=pick(Object.keys(AMBP));
+ const G=AMBP[gid],len=G.len|0||16,sc=tonalScale()||SCALES[1];
+ ambPut(0,G.k,{len});
+ ambPut(1,G.p,{len});
+ ambPut(2,G.s,{len});
+ ambPut(3,G.h,{len,rolls:G.rolls});
+ ambPut(4,'9000 0000 0000 0000',{len,mel:1,sc,deg:[0],gt:15});                       // T5 : bourdon tenu
+ ambPut(5,G.b,{len,mel:1,sc,deg:G.bd,gt:G.bg==null?.55:G.bg});                        // T6 : basse (courte, ou 808 tenu)
+ ambPut(6,G.v,{len,mel:1,sc,deg:G.vd,gt:1.2});                                       // T7 : texture
+ ambPut(7,G.d,{len,mel:1,sc,deg:G.pd,gt:7.5});                                       // T8 : nappe
+ S.kit.amb=gid;                      // le genre retenu : le tempo, le shuffle et le groove global restent ceux de l'ambiance
+ for(let i=0;i<NV;i++)resyncTrack(i);
+ emit({type:'motif',v:-1});return gid;}
 /* TAMBOUR·5 — moteur · Sauvegarde : JSON, localStorage.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
@@ -1650,7 +1732,8 @@ return{get S(){return S},get ctx(){return ctx},get playing(){return playing},NAM
  preset:{animal:(i,n)=>act(()=>presetAnimal(i,n)),voix:(i,n)=>act(()=>presetVoix(i,n)),module:(i,n)=>act(()=>presetModule(i,n)),list:presets},
  arp:{MODES:ARP_MODES,RATES:ARP_RATES.map(r=>r.n),get:i=>clone(arpCfg(i)),set:(i,o)=>act(()=>arpSet(i,o)),held:i=>ARPS[i].held.slice(),running:i=>!!ARPS[i].run},
   // g : section de l'interface (MÉMOIRE › AMBIANCES) ; char : le caractère tiré par l'ambiance
-  ambiance:{list:AMB.map(a=>({id:a.id,n:a.n,bpm:a.bpm,g:a.g,char:a.char})),apply:id=>act(()=>ambiance(id))},
+  ambiance:{list:AMB.map(a=>({id:a.id,n:a.n,bpm:a.bpm,g:a.g,char:a.char})),apply:id=>act(()=>ambiance(id)),
+   genre:()=>AMB.some(a=>a.id===S.kit.amb)?S.kit.amb:'',motif:id=>act(()=>ambientMotif(id))},
  devst:DEVST,dj:{on:DJ_ON,setOn:setDjOn,fx:djFx,setBpm:djSetBpm,tap:djTap,nudge:djNudge,bend:djBend,FX:{get slot(){return DJFX.slot},get on(){return DJFX.on},get x(){return DJFX.x},get hold(){return DJFX.hold},setHold:b=>{DJFX.hold=b?1:0;emit({type:'djfx'});},set:djfxSet,place:djfxPlace,kill:djfxKill},LAUNCH:LAUNCH_N,get launch(){return S.launch==null?2:S.launch},setLaunch:m=>{S.launch=clamp(m|0,0,5);save();emit({type:'dj'});},get hamster(){return DJ.ham},ham:djHam,get kbTrack(){return DJ.kbT},setKbTrack:i=>{DJ.kbT=clamp(i|0,0,7);},LOOPS:DJ_LOOPS,ROLLS:DJ_ROLLS,BPS:DJ_BPS,deck:k=>DJ.d[k],info:djInfo,load:djLoad,play:djPlay,cue:djCue,seek:djSeek,src:djSrc,pitch:djPitch,sync:djSync,follow:djFollow,
   pad:djPad,padMode:djPadMode,cueClear:djCueClear,loopOff:djLoopOff,vol:(k,v)=>{DJ.d[k].vl=clamp(v);djXf();},
   // [GRILLE] quantisation, marqueur de début, temps fort, interprétation ½/×2 : la grille de chaque platine, éditable
