@@ -257,11 +257,18 @@ const PISTES = (() => {
     el._syncClav = () => { if (p4cview === 'tts' && p4tts && p4tts.sync) p4tts.sync(); if (p4cview === 'fred' && p4fred && p4fred.sync) p4fred.sync(); };
     // adapte chaque menu du clavier à la hauteur disponible : tout doit s'afficher, sans coupe
     el._fitClav = () => {
-      const H = p4panels.clientHeight; if (!H) return;
+      const W = p4panels.clientWidth, H = p4panels.clientHeight; if (!W || !H) return;
       if (p4panels.scrollTop) p4panels.scrollTop = 0;   // pas de décalage vertical qui couperait le haut du menu
       const node = p4cview === 'accord' ? p4ton : p4cview === 'arp' ? (p4arp && p4arp.el) : p4cview === 'tts' ? (p4tts && p4tts.el) : (p4fred && p4fred.el);
       p4panels.querySelectorAll(':scope > *').forEach((n) => { n.style.transform = ''; n.style.width = ''; n.style.transformOrigin = ''; });
-      if (node) { const h = node.offsetHeight; if (h > H && h > 0) { const s = Math.max(.5, H / h); node.style.transformOrigin = 'top left'; node.style.transform = 'scale(' + s + ')'; node.style.width = (100 / s) + '%'; } }
+      if (!node) return;
+      // [PORTRAIT] le panneau Réglages (tonalité, arpège…) doit tenir EN ENTIER : on le réduit pour la largeur ET la hauteur.
+      const w = Math.max(node.scrollWidth || 0, node.offsetWidth || 0), h = node.offsetHeight || 0;
+      if (w <= W + 1 && h <= H + 1) return;
+      const s = Math.max(.5, Math.min(1, W / Math.max(1, w), H / Math.max(1, h)));
+      node.style.transformOrigin = 'top left';
+      node.style.transform = 'scale(' + s + ')';
+      node.style.width = (100 / s) + '%';
     };
     const p4kbBox = h('div', { class: 'p4-kb-box' }, p4panels, p4kb ? p4kb.el : null, azEl);
     const p4regBox = h('div', { class: 'p4-reg-box' });
@@ -306,7 +313,7 @@ const PISTES = (() => {
     function reglagesSon() {
       closeSons();
       const i = ST.sel, gm = ST.edGrid | 0;
-      ST.fxMode = 0;
+      ST.fxMode = 0; ST.seqPots = 0;   // [MOTIF] le chip du son rend les molettes au son (le bouton MOTIF les rend au séquenceur)
       if (gm === 1 || gm === 3 || gm === 4) { ST.edGrid = 0; ST.edLay = 0; patPage = 0; }
       ST.page = 0;
       if (typeof PAGES !== 'undefined') PAGES.go('edit');
@@ -317,14 +324,24 @@ const PISTES = (() => {
     // chip du TYPE DE SON (au-dessus du graph) : appui court = les réglages des 8 molettes, appui long = le choix du son
     chip._tip = 'APPUI COURT : LES RÉGLAGES DU SON (LES 8 MOLETTES) · APPUI LONG : LE CHOIX DU SON (MOTEUR, BANQUE, PRESETS, STYLE)';
     press(chip, { tap: () => reglagesSon(), long: () => sounds(chip, ST.sel) });
-    patT._tip = 'MATRICE 8×8 : MOTIF (64 pas) · SEQ (toucher = choisir le pas, molettes = ses réglages) · MÉMOIRE (64 mémoires motif + son) · CHAÎNE (enchaînement des mémoires) · COUCHES · PATTERN (8 pistes × 8 pas, page 1–8 / 9–16) · SONG (16 séquences)\nPremier appui (ou appui après une pause) : les réglages des 8 potentiomètres ; appuis suivants : page de la matrice suivante';
-    // [MOTIF] premier appui (ou appui après une pause de 3 s) : les réglages des 8 potentiomètres.
+    patT._tip = 'MATRICE 8×8 : MOTIF (64 pas ; les 8 potentiomètres = réglages du séquenceur) · SEQ (toucher = choisir le pas, molettes = ses réglages) · MÉMOIRE (64 mémoires motif + son) · CHAÎNE (enchaînement des mémoires) · COUCHES · PATTERN (8 pistes × 8 pas, page 1–8 / 9–16) · SONG (16 séquences)\nPremier appui (ou appui après une pause) : le motif et les réglages du séquenceur ; appuis suivants : page de la matrice suivante';
+    // [MOTIF] premier appui (ou appui après une pause de 3 s) : la matrice MOTIF et les 8 potentiomètres du séquenceur
+    // (longueur, résolution, sens, décalage de la piste, puis probabilité, ratchet, durée, accent du dernier pas touché).
     // Les appuis rapprochés font ensuite défiler les pages de la matrice : MOTIF → SEQ → MÉMOIRE → CHAÎNE → …
     let motifT = 0;
     press(patT, { down: () => {
       const t = performance.now(), repos = t - motifT > 3000; motifT = t;
-      if (repos) { reglagesSon(); gmFlash(ST.edGrid | 0); return; }
-      ST.edGrid = ((ST.edGrid | 0) + 1) % GM.length; ST.page = 0; if ((ST.edGrid | 0) === 5 || (ST.edGrid | 0) === 6) { ST.edLay = 0; patPage = 0; } patT.textContent = GM[ST.edGrid]; patSig = ''; gmFlash(ST.edGrid); CTRL.saveSoon(); toast('MATRICE : ' + GM[ST.edGrid]);
+      if (repos) {
+        closeSons();
+        ST.edGrid = 0; ST.page = 0; ST.fxMode = 0; ST.edLay = 0; ST.seqPots = 1;
+        patT.textContent = GM[0]; patSig = ''; gmFlash(0); CTRL.saveSoon();
+        if (typeof PAGES !== 'undefined') PAGES.go('edit');
+        toast('MOTIF · LES 8 POTENTIOMÈTRES = RÉGLAGES DU SÉQUENCEUR');
+        return;
+      }
+      ST.edGrid = ((ST.edGrid | 0) + 1) % GM.length; ST.page = 0; if ((ST.edGrid | 0) === 5 || (ST.edGrid | 0) === 6) { ST.edLay = 0; patPage = 0; }
+      ST.seqPots = (ST.edGrid === 0 || ST.edGrid === 1 || ST.edGrid === 3) ? 1 : 0;
+      patT.textContent = GM[ST.edGrid]; patSig = ''; gmFlash(ST.edGrid); CTRL.saveSoon(); toast('MATRICE : ' + GM[ST.edGrid]);
     }, up: () => gmStop() });
     press(patL, { tap: () => {
       const gm = ST.edGrid | 0;
@@ -340,8 +357,8 @@ const PISTES = (() => {
     const sx = scope.getContext('2d'), ex = env.getContext('2d');
     const hist = new Float32Array(240); let hp = 0, sig = '', envSig = '';
     function relabel() {
-      // [MATRICE] en SEQ et CHAÎNE, les molettes prennent les pages de séquence (même défilement ◀ ▶ qu'en ÉDITION)
-      const gm = ST.edGrid | 0, seqK = !ST.fxMode && (gm === 1 || gm === 3);
+      // [MATRICE] en MOTIF, SEQ et CHAÎNE, les molettes prennent les pages de séquence (même défilement ◀ ▶ qu'en ÉDITION)
+      const gm = ST.edGrid | 0, seqK = !ST.fxMode && (gm === 1 || gm === 3 || (gm === 0 && !!ST.seqPots));
       const SQP = [{ n: 'PISTE · PAS', k: [0, 1, 2, 3, 4, 5, 6, 7].map((n) => '@sq:' + n) }, { n: 'NOTES DE LA RANGÉE', k: [0, 1, 2, 3, 4, 5, 6, 7].map((n) => '@sn:' + n) }];
       const LYP = [{ n: 'COUCHE ' + ((ST.edLay | 0) + 1) + ' · T' + (ST.sel + 1), k: ['@ly:0', '@ly:1', '@ly:2'] }];
       const i = ST.sel, pgs = !ST.fxMode && gm === 4 ? LYP : seqK ? SQP : ST.fxMode === 2 ? PARAMS.trackFxPages(i) : ST.fxMode ? PARAMS.FXPAGES : PARAMS.pages(i); ST.page = Math.min(ST.page, pgs.length - 1);
@@ -352,7 +369,8 @@ const PISTES = (() => {
       knobs.forEach((c, k) => {
         const key = pg.k[k];
         if (!key) { c.setMeta(null, ''); return; }
-        const id = key[0] === '@' ? key.slice(1) : GLOB() ? 'fx:' + key : 'p:' + i + ':' + key, m = CTRL.meta(id);
+        // « # » = cible directe (shuf, grv, galgo, bpm) ; « @ » = page virtuelle ; sinon réglage de piste ou effet global
+        const id = key[0] === '@' || key[0] === '#' ? key.slice(1) : GLOB() ? 'fx:' + key : 'p:' + i + ':' + key, m = CTRL.meta(id);
         c.setMeta(m ? id : null, m ? m.lbl : '');
       });
       envSig = '';
@@ -484,6 +502,7 @@ const PISTES = (() => {
       if (ST.fxMode) {
         const n = PARAMS.FXPAGES[Math.min(ST.page, PARAMS.FXPAGES.length - 1)].n;
         if (n.startsWith('MASTERING')) { const P = TB.mastering.presets[TB.S.kit.mstr.pre | 0]; return { v: 'mstr', t: 'MASTERING · ' + (P ? P.n : '') }; }
+        if (n.startsWith('GROOVE') || n.startsWith('SON SIGNATURE') || n.startsWith('DÉMASQUAGE')) return { v: 'none', t: n };
         if (n.startsWith('ENVOIS')) return { v: 'sends', t: n };
         return { v: n.startsWith('DELAY') ? 'delay' : n.startsWith('BUS') ? 'bus' : 'rev', t: n.startsWith('DELAY') ? 'DELAY' : n.startsWith('BUS') ? 'COMPRESSEUR BUS' : 'RÉVERB · COMP' };
       }
@@ -534,6 +553,7 @@ const PISTES = (() => {
         return 0.62 + Math.log10(Math.max(1e-4, m)) * 0.28;
       }, 120), o);
       switch (V.v) {
+        case 'none': break;   // [GLOBAL] pages sans courbe (groove, son signature, démasquage)
         case 'adsr': {
           if (V.filt) filterResp(p.cut || 18000, p.res || 0, p.ftype | 0, { w: 2, a: 0.45, thin: true, dash: [6, 6] });
           const pts = adsrPts(p.atk == null ? 0.005 : p.atk, p.dec == null ? 0.3 : p.dec, p.sus == null ? 1 : p.sus, p.rel == null ? 0.3 : p.rel);
@@ -762,19 +782,27 @@ const PISTES = (() => {
       c.save(); c.lineWidth = 4; c.strokeStyle = '#FFF2D6'; c.shadowColor = gmAnimColor; c.shadowBlur = 18;
       c.strokeRect(x + 2, y + 2, cs - 4, cs - 4); c.restore();
     }
-    // COUCHES : rangée = piste, colonne = couche (1 = BASE) · toucher = ON / OFF (selon LANCEMENT) · appui long = éditer cette couche en MOTIF
+    // COUCHES : rangée = piste, colonne = couche (0 = BASE, 1–7 = couches d'automation).
+    // Appui long = armer l'enregistrement de l'automation de cette couche (la case clignote) ;
+    // un clic pendant qu'elle clignote = arrêter et enregistrer ; un clic court ensuite = couper / remettre l'automation.
     function drawLay() {
       const c = pgx, W = pat.width, gap = 6, cs = (W - gap * 7) / 8, bl = Math.floor(performance.now() / 250) % 2;
-      let s = 'L' + bl + ST.sel + LY() + TB.couches.filling + '|g' + Math.round(gmAge() * 12) + '|t' + touchK; const A = TB.couches.all();
+      const AUL = ST.auLay ? ST.auLay.i * 8 + ST.auLay.k : -1;
+      let s = 'L' + bl + ST.sel + LY() + TB.couches.filling + '|a' + AUL + '|g' + Math.round(gmAge() * 12) + '|t' + touchK; const A = TB.couches.all();
       for (let r = 0; r < 8; r++) for (let q = 0; q < 8; q++) { const L = A[r][q]; s += (L.want ? 1 : 0) + '' + (L.at ? 1 : 0) + (q && TB.couches.has(r, q) ? 1 : 0) + L.w; }
       if (s === patSig) return; patSig = s;
-      const lt = 'COUCHES'; if (patL.textContent !== lt) patL.textContent = lt;
+      const lt = ST.auLay ? '● AUTOMATION' : 'COUCHES'; if (patL.textContent !== lt) patL.textContent = lt;
       c.clearRect(0, 0, W, W); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 ' + Math.round(cs * 0.2) + 'px ' + getComputedStyle(document.body).getPropertyValue('--lcd');
       for (let r = 0; r < 8; r++) for (let q = 0; q < 8; q++) {
-        const L = A[r][q], x = q * (cs + gap), y = r * (cs + gap), has = q === 0 || TB.couches.has(r, q), on = L.at ? !!bl : !!L.want;
+        const L = A[r][q], x = q * (cs + gap), y = r * (cs + gap), has = q === 0 || TB.couches.has(r, q);
+        const armed = ST.auLay && ST.auLay.i === r && ST.auLay.k === q;
+        const on = armed ? !!bl : L.at ? !!bl : !!L.want;
         c.fillStyle = has ? (on ? ROWC[r] : CTRL.rgba('.22')) : CTRL.rgba('.06'); c.fillRect(x, y, cs, cs);
         c.fillStyle = on && has ? '#140c05' : CTRL.amb(); c.fillText(q ? (has ? TB.couches.W[L.w] : '') : 'BASE', x + cs / 2, y + cs / 2);
-        const sel = r === ST.sel && q === LY(); c.lineWidth = sel ? 4 : 2; c.strokeStyle = sel ? '#7FD8FF' : CTRL.rgba('.3'); c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, cs - c.lineWidth, cs - c.lineWidth);
+        const sel = r === ST.sel && q === LY(); c.lineWidth = armed ? 4 : sel ? 4 : 2;
+        c.strokeStyle = armed ? '#FFF2D6' : sel ? '#7FD8FF' : CTRL.rgba('.3');
+        c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, cs - c.lineWidth, cs - c.lineWidth);
+        if (armed) { c.strokeStyle = '#FF7A2F'; c.lineWidth = 2; c.strokeRect(x + 5, y + 5, cs - 10, cs - 10); }
       }
       gmOverlay(); touchGlow();
     }
@@ -790,7 +818,24 @@ const PISTES = (() => {
         if (!TB.bank.list[k]) { toast('SÉQUENCE ' + (k + 1) + ' VIDE · APPUI LONG POUR Y RANGER LA SÉQUENCE EN COURS'); patSig = ''; return; }
         TB.bank.load(k, false); CTRL.applyMutes(); toast(TB.playing ? 'SÉQUENCE ' + (k + 1) + ' À LA MESURE SUIVANTE' : 'SÉQUENCE ' + (k + 1)); patSig = ''; return;
       }
-      if (gm === 4) { const r = k >> 3, q = k & 7, on = TB.couches.toggle(r, q); ST.sel = r; ST.edLay = q; TB.save(); patSig = ''; toast('T' + (r + 1) + ' · ' + (q ? 'COUCHE ' + (q + 1) : 'BASE') + (on ? ' ON' : ' OFF') + (TB.playing ? ' · ' + TB.dj.LAUNCH[TB.dj.launch] : '')); return; }
+      if (gm === 4) {
+        const r = k >> 3, q = k & 7;
+        // [COUCHES] clic sur la couche en cours d'enregistrement : on arrête et on garde l'automation
+        if (ST.auLay && ST.auLay.i === r && ST.auLay.k === q) {
+          ST.auLay = null; if (typeof AUTO !== 'undefined') AUTO.endRec();
+          ST.edLay = 0; TB.commit(); TB.save(); patSig = ''; CTRL.emit('state', 'all');
+          toast('AUTOMATION ENREGISTRÉE · T' + (r + 1) + ' · COUCHE ' + (q + 1));
+          return;
+        }
+        if (q) {
+          const on = TB.couches.toggle(r, q); ST.sel = r; ST.edLay = q; TB.save(); patSig = '';
+          toast('T' + (r + 1) + ' · AUTOMATION COUCHE ' + (q + 1) + (on ? ' REMISE' : ' COUPÉE'));
+          return;
+        }
+        const on = TB.couches.toggle(r, q); ST.sel = r; ST.edLay = q; TB.save(); patSig = '';
+        toast('T' + (r + 1) + ' · BASE' + (on ? ' ON' : ' OFF') + (TB.playing ? ' · ' + TB.dj.LAUNCH[TB.dj.launch] : ''));
+        return;
+      }
       if (gm === 1) { ST.stepLast = k; ST.stepRow = k >> 3; const st = TB.S.pat.t[i].s[k]; if (st.on && !TB.playing) MODES.auditionStep(i, k); patSig = ''; CTRL.emit('pattern', i); return; }
       if (gm === 2) { if (TB.motif.load(i, k)) { TB.save(); UI.kitRev++; CTRL.emit('pattern', i); toast('T' + (i + 1) + ' ← MÉMOIRE ' + (k + 1) + ' (MOTIF + SON)'); } else toast('MÉMOIRE ' + (k + 1) + ' VIDE · APPUI LONG = ENREGISTRER ICI'); patSig = ''; return; }
       if (k >= 16) { pick = k - 16; toast('MÉMOIRE ' + (pick + 1) + ' CHOISIE · TOUCHEZ UNE CASE DE LA CHAÎNE'); patSig = ''; return; }
@@ -799,7 +844,20 @@ const PISTES = (() => {
     function gridLong(i, k, gm) {
       if (gm === 5) { const r = k >> 3, q = k & 7, step = patPage * 8 + q; ST.sel = r; ST.edLay = 0; stepAcc(r, step); patSig = ''; return; }
       if (gm === 6) { if (k >= 16) return; TB.bank.store(k); TB.save(); toast('SÉQUENCE EN COURS → ' + (k + 1)); patSig = ''; return; }
-      if (gm === 4) { ST.sel = k >> 3; ST.edLay = k & 7; ST.edGrid = 0; patT.textContent = GM[0]; patSig = ''; gmFlash(0); setTimeout(gmStop, 650); CTRL.saveSoon(); toast(ST.edLay ? 'ÉDITION DE LA COUCHE ' + (ST.edLay + 1) + ' DE T' + (ST.sel + 1) + ' · REVENIR À LA BASE : APPUI LONG SUR BASE (COUCHES)' : 'ÉDITION DE LA BASE DE T' + (ST.sel + 1)); return; }
+      if (gm === 4) {
+        const r = k >> 3, q = k & 7;
+        ST.sel = r;
+        if (!q) {
+          ST.edLay = 0; ST.auLay = null; patSig = ''; CTRL.emit('state', 'all');
+          toast('BASE DE T' + (r + 1) + ' · POUR ENREGISTRER UNE AUTOMATION, APPUI LONG SUR UNE COUCHE 1–7');
+          return;
+        }
+        // [COUCHES] appui long = armer CETTE couche : la case clignote et les gestes s'écrivent dedans pendant la lecture
+        ST.edLay = q; ST.auLay = { i: r, k: q };
+        patSig = ''; gmFlash(4); CTRL.emit('state', 'all'); CTRL.saveSoon();
+        toast('AUTOMATION · T' + (r + 1) + ' COUCHE ' + (q + 1) + ' · ARMÉE' + (TB.playing ? ' · ENREGISTREMENT EN COURS' : ' · LANCEZ ▶ PUIS BOUGEZ LES RÉGLAGES'));
+        return;
+      }
       if (gm === 1) { setStep(i, k, !TB.S.pat.t[i].s[k].on); patSig = ''; return; }
       if (gm === 2) { TB.motif.store(i, k); TB.save(); toast('MÉMOIRE ' + (k + 1) + ' ← T' + (i + 1) + ' (MOTIF + SON)'); patSig = ''; return; }
       if (k < 16) { const c = TB.motif.get(i).chain; c[k] = 0; TB.motif.chain(i, c); TB.save(); patSig = ''; }
@@ -971,7 +1029,7 @@ const PISTES = (() => {
       el,
       frame() {
         const kv = TB.S.kit.v[ST.sel];
-        const s = [ST.sel, ST.page, ST.fxMode, kv.type, kv.algo, kv.p && kv.p.mode, kv.p && kv.p.lang, UI.kitRev, ST.edGrid | 0, ST.edLay | 0, ST.projet].join('|');
+        const s = [ST.sel, ST.page, ST.fxMode, kv.type, kv.algo, kv.p && kv.p.mode, kv.p && kv.p.lang, UI.kitRev, ST.edGrid | 0, ST.edLay | 0, ST.seqPots ? 1 : 0, ST.projet].join('|');
         fx.classList.toggle('solid', GLOB()); tfx.classList.toggle('solid', ST.fxMode === 2);
         if (s !== sig) { sig = s; relabel(); }
         // en MODE 4 PISTES, molettes et pad XY sont tous deux à l'écran

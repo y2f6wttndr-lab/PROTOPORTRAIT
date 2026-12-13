@@ -90,7 +90,15 @@ const PARAMS = (() => {
     'bus.thr': lin(0, 1, 'BUS BATT. SEUIL', pct), 'bus.amt': lin(0, 1, 'BUS BATT. QTÉ', pct),
     // mastering intelligent : préréglage de mixage + 4 macros dont le nom (et le rôle) dépend du préréglage
     'mstr.on': en(['ARRÊT', 'MARCHE'], 'MASTERING'),
-    'mstr.pre': en(((typeof TB !== 'undefined' && TB.mastering) ? TB.mastering.presets : []).map((p) => p.n), 'PRÉRÉGLAGE')
+    'mstr.pre': en(((typeof TB !== 'undefined' && TB.mastering) ? TB.mastering.presets : []).map((p) => p.n), 'PRÉRÉGLAGE'),
+    // [SON SIGNATURE] le petit son de bienvenue au démarrage (oscillateur + voix) : réglages dans le menu GLOBAL
+    'sig.on': en(['ARRÊT', 'MARCHE'], 'SON SIGNATURE'),
+    'sig.vol': lin(0, 1, 'VOLUME SIGNATURE', pct),
+    'sig.voix': en(['NON', 'OUI'], 'VOIX SIGNATURE'),
+    'sig.note': int(0, 12, 'NOTE SIGNATURE', (x) => '+' + x + ' DT'),
+    // [DÉMASQUAGE] EQ intelligente entre les pistes (le reste des priorités est dans RÉGLAGES › AUDIO)
+    'dmq.on': en(['ARRÊT', 'MARCHE'], 'DÉMASQUAGE'),
+    'dmq.q': lin(0, 1, 'DÉMASQUAGE QTÉ', pct)
   };
   for (let k = 0; k < 4; k++) {
     const m = { type: 'lin', min: 0, max: 1, def: 0.5, fmt: pct };
@@ -135,7 +143,9 @@ const PARAMS = (() => {
     { n: 'COMB', t: 'up', f: (x) => (1 + x * 19).toFixed(1) + ' ms' }, { n: 'RING', t: 'up', f: (x) => hz(30 * Math.pow(2000 / 30, x)) },
     { n: 'CUTTER', t: 'st', L: ['1 MES.', '1/2', '1/4', '1/8', '1/16', '1/32', '1/64'] }, { n: 'TALKBOX', t: 'up', f: (x) => 'AEIOU'[Math.min(4, Math.round(x * 4))] },
     { n: 'VIBROFLANGE', t: 'bi', hi: 'FLANGER', lo: 'WOBBLE', f: (x) => Math.round(Math.abs(x - 0.5) * 200) + ' %' }, { n: 'DUB', t: 'st', L: ['1/8', '3/16', '1/4', '3/8', '1/2'] },
-    { n: 'TEMPO DELAY', t: 'st', L: ['1/16', '1/8', '3/16', '1/4', '3/8', '1/2'] }, { n: 'GATE', t: 'up', f: (x) => 'SEUIL ' + Math.round(-54 + x * 46) + ' dB' }];
+    { n: 'TEMPO DELAY', t: 'st', L: ['1/16', '1/8', '3/16', '1/4', '3/8', '1/2'] }, { n: 'GATE', t: 'up', f: (x) => 'SEUIL ' + Math.round(-60 + x * 54) + ' dB' },
+    // [DJ] ROLL : répétition calée sur le tempo (1/4 → 1/64), dans la liste des effets des cases STRAWBERRY / VANILLA
+    { n: 'ROLL', t: 'st', L: ['1/4', '1/8', '1/16', '1/32', '1/64'] }];
   const pfxText = (k, x) => { const d = PFX[k]; return d.t === 'st' ? d.L[Math.min(d.L.length - 1, Math.floor(x * d.L.length))] : d.f(x); };
   // ---- résolutions du pas (quantisation) : durée d'un pas de la piste = 1/16 × DIV / MUL ----
   const RESL = [{ n: '1/64', div: 0, mul: 3 }, { n: '1/32', div: 0, mul: 1 }, { n: '1/24', div: 3, mul: 1 }, { n: '1/16', div: 0, mul: 0 }, { n: '1/12', div: 3, mul: 0 }, { n: '1/8', div: 1, mul: 0 }, { n: '1/4', div: 2, mul: 0 }];
@@ -167,6 +177,11 @@ const PARAMS = (() => {
   }
   const FXPAGES = [
     { n: 'MASTERING', k: ['mstr.on', 'mstr.pre', 'mstr.m0', 'mstr.m1', 'mstr.m2', 'mstr.m3', 'mst.vol', null] },
+    // [GLOBAL] deux réglages de séquence qui ne sont plus des modes à part : SWING (shuffle) et GROOVE, avec l'algorithme
+    { n: 'GROOVE · SWING', k: ['#shuf', '#grv', '#galgo', '#bpm', null, null, null, null] },
+    // [GLOBAL] le son de bienvenue et le démasquage, à côté du mastering
+    { n: 'SON SIGNATURE', k: ['sig.on', 'sig.vol', 'sig.voix', 'sig.note', null, null, null, null] },
+    { n: 'DÉMASQUAGE', k: ['dmq.on', 'dmq.q', null, null, null, null, null, null] },
     { n: 'DELAY BBD', k: ['bbd.time', 'bbd.fb', 'bbd.tone', 'bbd.ret', 'bbd.mrate', 'bbd.mdepth', 'bbd.sync', null] },
     { n: 'RÉVERB · MASTER', k: ['rev.size', 'rev.damp', 'rev.pre', 'rev.ret', 'mst.thr', 'mst.amt', 'mst.drive', 'mst.vol'] },
     { n: 'BUS BATTERIE · RETOURS', k: ['bus.thr', 'bus.amt', 'pfxs.8', null, null, null, null, null] },

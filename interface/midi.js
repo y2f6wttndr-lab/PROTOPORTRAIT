@@ -280,8 +280,13 @@ const MIDI = (() => {
         const dir = Math.sign(m.acc); m.acc = 0;
         CTRL.set01(tgt, clamp(CTRL.get01(tgt) + dir / (steps - 1), a, b), 'midi'); return;
       }
-      const speed = Math.abs(d) > 1 ? Math.abs(d) * 1.6 : 1;
-      CTRL.set01(tgt, clamp(CTRL.get01(tgt) + Math.sign(d) * speed * (b - a) / 200, a, b), 'midi'); return;
+      // [VITESSE] les molettes du SMC (et tout codeur relatif) font 1/64 de course par cran, avec accélération
+      // quand on tourne vite : 200 crans pour la course entière était beaucoup trop lent au doigt.
+      const nowT = performance.now(), dtT = nowT - (m.t || 0); m.t = nowT;
+      const boost = dtT < 24 ? 2.6 : dtT < 55 ? 1.8 : dtT < 110 ? 1.35 : 1;
+      const fine = (typeof ST !== 'undefined' && ST.shift) ? .35 : 1;
+      const speed = (Math.abs(d) > 1 ? Math.abs(d) * 1.6 : 1) * boost * fine;
+      CTRL.set01(tgt, clamp(CTRL.get01(tgt) + Math.sign(d) * speed * (b - a) / 64, a, b), 'midi'); return;
     }
     const x = lo + ev.val * (hi - lo);
     if (m.pickup && !caught(m, tgt, x)) return;

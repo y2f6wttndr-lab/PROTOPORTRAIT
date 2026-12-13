@@ -637,8 +637,8 @@ const REG = (() => {
     add('sel', 'MOLETTES DE L’ÉCRAN D’ÉDITION (SUIVENT LA PAGE)', [...Array(8)].map((_, k) => ['slot:' + k, 'MOLETTE ' + (k + 1)]));
     add('fx', 'EFFETS ET SORTIE', Object.keys(PARAMS.FX).map((k) => ['fx:' + k, PARAMS.FX[k].lbl]));
     add('fx', 'MACROS (4 PAR PISTE)', [...Array(8)].flatMap((_, i) => [0, 1, 2, 3].map((k) => ['mac:' + i + ':' + k, 'T' + (i + 1) + ' MACRO ' + (k + 1)])));
-    add('fx', 'EFFETS DE JEU : LANCER (TENIR)', TB.pfx.names.map((n, k) => ['pfx:' + k, n]));
-    add('fx', 'EFFETS DE JEU : RÉGLAGE', TB.pfx.names.map((n, k) => ['pfxx:' + k, n]));
+    add('fx', 'EFFETS DE JEU : LANCER (TENIR)', TB.pfx.names.slice(0, 16).map((n, k) => ['pfx:' + k, n]));
+    add('fx', 'EFFETS DE JEU : RÉGLAGE', TB.pfx.names.slice(0, 16).map((n, k) => ['pfxx:' + k, n]));
     add('fx', 'EFFETS DE JEU : COMMANDES', [['pfxpage:0', 'PAGE STRAWBERRY'], ['pfxpage:1', 'PAGE VANILLA'], ['pfxhold', 'HOLD'], ['pfxkill', 'TOUT COUPER']]);
     add('gen', 'GÉNÉRAL', [['bpm', 'TEMPO'], ['shuf', 'SHUFFLE'], ['grv', 'GROOVE']]);
     add('gen', 'TRANSPORT ET NAVIGATION', [['playstop', 'LECTURE / STOP'], ['play', 'LECTURE'], ['stop', 'STOP'], ['rec', 'ENREGISTREMENT À LA VOLÉE (●)'], ['undo', 'ANNULER'], ['redo', 'RÉTABLIR'],

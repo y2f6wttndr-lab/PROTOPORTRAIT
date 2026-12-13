@@ -85,7 +85,10 @@ const PAGES = (() => {
       R: row('JOUER (TENIR)', () => 'JOUER', sounding, (n) => fire('trig:' + n, true), (n) => fire('trig:' + n, false), (n) => 'trig:' + n),
       SEL: row('CHOISIR LA PISTE', () => 'EDIT', (n) => ST.sel === n, (n) => fire('sel:' + n), null, (n) => 'sel:' + n)
     },
-    vpot: { t: () => { const p = epages()[Math.min(ST.page, epages().length - 1)]; return 'RÉGLAGES · ' + (p ? p.n : ''); }, l: (n) => { const m = CTRL.meta('slot:' + n); return m ? m.lbl : '—'; }, id: (n) => 'slot:' + n },
+    vpot: { t: () => {
+      // [MOTIF] bouton MOTIF : les molettes montrent le séquenceur (page PISTE · PAS ou NOTES DE LA RANGÉE)
+      if (!ST.fxMode && (ST.edGrid | 0) === 0 && ST.seqPots) return (ST.page | 0) ? 'SÉQUENCEUR · NOTES DE LA RANGÉE' : 'SÉQUENCEUR · PISTE · PAS';
+      const p = epages()[Math.min(ST.page, epages().length - 1)]; return 'RÉGLAGES · ' + (p ? p.n : ''); }, l: (n) => { const m = CTRL.meta('slot:' + n); return m ? m.lbl : '—'; }, id: (n) => 'slot:' + n },
     fader: { t: 'NIVEAU', id: faderLvl },
     nav: {
       le: { l: 'PAGE ◀', a: () => fire('page:-1') }, ri: { l: 'PAGE ▶', a: () => fire('page:+1') },
@@ -262,8 +265,17 @@ const PAGES = (() => {
   const faderId = (page, n) => { const F = (D[page] || D.mix).fader; return F ? F.id(n) : 'lvl:' + n; };
   function ring(page, n) { const V = (D[page] || D.mix).vpot; if (V.ring) { const r = V.ring(n); if (r != null) return clamp(r, 0, 1); } const id = V.id && V.id(n); return id && CTRL.meta(id) ? CTRL.get01(id) : null; }
   // boutons du bas : mode, bl/br (page), up/dn (piste), le/ri/ff (selon la page)
+  // [SHIFT] seconde couche de fonctions : les 8 flèches après ⏺ (⏪ ⏩ « » ▲ ▼ ◀ ▶) font les 8 fonctions
+  // de la rangée S de la page en cours (en ÉDITION : SON, FX PISTE, FX GLOB., STYLE, ALÉA, MOTIF, PRESET ◀ ▶).
+  // Sans SHIFT, elles gardent leur rôle de navigation. Les touches S du boîtier, elles, ne changent pas.
+  const SHIFT_S = { mode: 0, ff: 1, bl: 2, br: 3, up: 4, dn: 5, le: 6, ri: 7 };   // ⏪ ⏩ « » ▲ ▼ ◀ ▶
   function nav(page, nm, on, dk, pick) {
     const P = D[page] || D.mix, c = P.nav && P.nav[nm];
+    if (typeof ST !== 'undefined' && ST.shift && SHIFT_S[nm] != null && P.rows && P.rows.S) {
+      const B = P.rows.S, n = SHIFT_S[nm];
+      if (on) { if (B.down) B.down(n); } else if (B.up) B.up(n);
+      CTRL.emit('state', 'btn'); return;
+    }
     if (!on) { if (c && c.up) c.up(); return; }
     if (nm === 'mode') { modeToggle(dk, pick); return; }
     if (nm === 'up' || nm === 'dn') { fire(nm === 'up' ? 'sel:-1' : 'sel:+1'); return; }

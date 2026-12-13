@@ -68,12 +68,14 @@ const mstrDef=()=>({on:1,pre:0,m0:.5,m1:.5,m2:.5,m3:.5}),pfxpDef=()=>({mix:.8,at
 // dest : '' = l'arpège égrène les notes ; sinon identifiant d'un réglage (« cut:5 », « morph:5 », « p:5:atk »…)
 // que l'arpège fait monter et descendre de lo à hi (0..1) au lieu de jouer des notes.
 const arpDef=()=>({on:0,mode:0,rate:3,oct:1,gate:.6,latch:0,dest:'',lo:0,hi:1});
+// [SON SIGNATURE] petit accord + voix au démarrage : réglable dans le menu GLOBAL (sig.on / vol / voix / note)
+const sigDef=()=>({on:1,vol:.6,voix:1,note:0});
 function fixKit(k){if(k&&k.v){k.v.forEach((kv)=>{if(!kv)return;if(kv.type==='drum'){const a=Math.min(ALG.length-1,Math.max(0,kv.algo|0)),d=drumDef(ALG[a].id,Math.min(ALG[a].modes.length-1,Math.max(0,kv.mode|0)),kv.filt|0,{});kv.algo=a;kv.mode=d.mode;kv.filt=d.filt;kv.choke=kv.choke|0;kv.poly=kv.poly==null?1:kv.poly;kv.p=Object.assign(d.p,kv.p||{});}});k.v.forEach(kv=>{if(MODS[kv.type]&&MODS[kv.type].defaults)kv.p=Object.assign(DEFS[kv.type](),kv.p||{});kv.fx=Object.assign(fxDef(),kv.fx||{});
  // [PRESETS] un son enregistré avant les styles de preset retrouve le sien au chargement
  if(kv.preset&&!kv.style){const st=presetStyleOf(kv.type,kv.preset);if(st)kv.style=st;}});
  const ps=Array.isArray(k.pfxs)?k.pfxs:[];k.pfxs=Array.from({length:9},(_,j)=>ps[j]==null?1:ps[j]);k.mstr=Object.assign(mstrDef(),k.mstr||{});
  delete k.mb;delete k.mx;k.pfxp=Object.assign(pfxpDef(),k.pfxp||{});
- const ar=Array.isArray(k.arp)?k.arp:[];k.arp=Array.from({length:NV},(_,j)=>Object.assign(arpDef(),ar[j]||{}));}return k;}
+ const ar=Array.isArray(k.arp)?k.arp:[];k.arp=Array.from({length:NV},(_,j)=>Object.assign(arpDef(),ar[j]||{}));k.sig=Object.assign(sigDef(),k.sig||{});k.dmq=Object.assign(dmqDef(),k.dmq||{});}return k;}
 function drumDef(id,mode,filt,p){return{type:'drum',algo:AI[id],mode,filt,choke:0,poly:1,style:'',char:'',fx:fxDef(),
  p:Object.assign({tune:.5,decay:.4,p1:.5,p2:.5,click:0,punch:0,pcurve:.5,sat:0,noise:0,ndec:.3,ncol:.6,crush:0,var:0,velb:0,pan:0,cutoff:1,drive:0,send:0,level:.8},p)};}
 function synthDef(kind,root,mix){return{type:kind,root,mix:Object.assign({drive:0,send:0,level:.7},mix),p:DEFS[kind](),fx:fxDef()};}
@@ -89,7 +91,7 @@ const defKit=()=>({v:[
  bbd:{time:.45,fb:.4,tone:.5,ret:.6,mrate:.3,mdepth:.2,sync:1},rev:{size:.45,damp:.5,pre:.15,ret:.35},
  mst:{thr:.3,amt:.35,drive:.1,vol:.8},bus:{thr:.25,amt:.3},
  lfo:{rate:.45,shape:0,sync:1,dest:[0,0,0,5,0,0,0,0],depth:[0,0,0,.3,0,0,0,0]},
- pfxs:[1,1,1,1,1,1,1,1,1],mstr:mstrDef(),pfxp:pfxpDef(),arp:Array.from({length:NV},arpDef)});
+ pfxs:[1,1,1,1,1,1,1,1,1],mstr:mstrDef(),pfxp:pfxpDef(),arp:Array.from({length:NV},arpDef),sig:sigDef(),dmq:dmqDef()});
 const newStep=()=>({on:0,acc:0,rat:1,pr:0,odds:0,lk:null,nt:0,gt:1});
 const newTrack=()=>({s:Array.from({length:64},newStep),mode:0,div:0,mul:0,len:16,mute:0,grv:1});
 const newPat=()=>({t:Array.from({length:NV},newTrack),shuf:0,grv:0,galgo:0,ton:{on:0,root:0,sc:0,drums:1}});
@@ -743,7 +745,7 @@ function click(t,acc){if(!ctx||!ctx.destination)return;if(!CLK)clickBufs();const
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
 /* ============================ [interface] EFFETS DE JEU ============================ */
-const PFXN=['CRUSH','PITCH','REVERB','STUTTER','FILTER','REVERSE','DIRTY','COMPRESSOR','COMB','RING','CUTTER','TALKBOX','VIBROFLANGE','DUB','TEMPO DELAY','GATE'];
+const PFXN=['CRUSH','PITCH','REVERB','STUTTER','FILTER','REVERSE','DIRTY','COMPRESSOR','COMB','RING','CUTTER','TALKBOX','VIBROFLANGE','DUB','TEMPO DELAY','GATE','ROLL'];
 const PFX={on:Array(16).fill(0),x:Array(16).fill(.5)};
 function pfxSet(k,on,x){k=k|0;if(k<0||k>15)return;const m={y:'fx',k};if(x!=null){PFX.x[k]=clamp(x);m.x=PFX.x[k];}if(on!=null){PFX.on[k]=on?1:0;m.on=PFX.on[k];}
  if(G&&G.pfx&&!O)G.pfx.port.postMessage(m);emit({type:'pfx',k});}
@@ -902,7 +904,9 @@ function arpSched(hz){for(let i=4;i<NV;i++){const A=ARPS[i];if(!A.run)continue;c
    // [ARPÈGE → RÉGLAGE] cible = un réglage (filtre, morphing…) : pas de note, une valeur par pas ; l'interface
    // l'applique au temps du pas (CTRL.mod). Sinon on joue les notes comme avant.
    if(C.dest){const lo=clamp(C.lo==null?0:+C.lo,0,1),hi=clamp(C.hi==null?1:+C.hi,0,1);
-    emit({t,type:'arpv',v:i,id:String(C.dest),x:lo+(hi-lo)*arpPos(C,A,ns)});}
+    // [ARPÈGE → MORPHING] alternance A / B à chaque pas (et non un balayage selon la hauteur de la note)
+    const morphCible=/^morph:/.test(String(C.dest));
+    emit({t,type:'arpv',v:i,id:String(C.dest),x:morphCible?((A.k&1)?hi:lo):lo+(hi-lo)*arpPos(C,A,ns)});}
    // arp:1 : l'interface écrit ces notes dans les pas quand l'enregistrement tourne (vélocité et durée comprises)
    else for(const x of ns){post(i,{y:'on',n:x.n,v:clamp(x.v),t});post(i,{y:'off',n:x.n,t:t+gd});emit({t,type:'on',v:i,n:x.n,arp:1,vel:clamp(x.v),g:gd});}
    A.k++;A.next+=d;}}}
@@ -1454,7 +1458,7 @@ function libImport(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||
  return idbTx('readwrite',st=>{for(const x of it)st.put({id:x.kind+'/'+x.name,kind:x.kind,name:x.name,date:x.date||Date.now(),bpm:x.bpm,data:x.data});return null;},'lib').then(()=>it.length);}
 /* TAMBOUR·5 — moteur · Effets DJ modulaires STRAWBERRY / VANILLA.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
- * Deux blocs de 8 cases (0–7 STRAWBERRY, 8–15 VANILLA). Chaque case reçoit un des 16 effets de jeu (PFXN), chacun au plus une fois ;
+ * Deux blocs de 8 cases (0–7 STRAWBERRY, 8–15 VANILLA). Chaque case reçoit un des effets de jeu (PFXN, 17 dont ROLL), chacun au plus une fois ;
  * une case vide = -1. Seuls les effets allumés calculent. Le son vient des platines dont le bouton FX est allumé (djFx).
  * Allumer / éteindre garde l'intensité ; la barre règle l'intensité (l'interface éteint au lâcher, sauf HOLD).
  */

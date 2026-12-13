@@ -98,7 +98,7 @@ const KEYS = (() => {
   // valeur entre DE et À : la hauteur du pas donne la position, le mode donne la forme, la vitesse la cadence
   // (moteur : arpPos/arpSched ; application : CTRL.mod, depuis ui-base). Servi aux deux panneaux d'arpège
   // (écran CLAVIER et page CLAVIER en portrait) par arpCible().
-  const CIBLES = (i) => [{ n: 'NOTE', v: '' }, { n: 'FILTRE', v: 'cut:' + i }, { n: 'MORPH', v: 'morph:' + i }];
+  const CIBLES = (i) => [{ n: 'NOTE', v: '' }, { n: 'FILTRE', v: 'cut:' + i }, { n: 'MORPH A/B', v: 'morph:' + i }];
   function menuCible(anchor, i, C) {
     const set = (o) => { TB.arp.set(i, o); TB.save(); };
     const P = [0, 25, 50, 75, 100].map((n) => ({ n: n + ' %', v: n / 100 }));
@@ -109,6 +109,7 @@ const KEYS = (() => {
       p.append(h('div', { class: 'pop-s' }, 'PAR DÉFAUT L’ARPÈGE ÉGRÈNE LES NOTES. AVEC UN RÉGLAGE, CHAQUE PAS ENVOIE UNE VALEUR ENTRE DE ET À : LA HAUTEUR DU PAS DONNE LA POSITION, LE MODE LA FORME (MONTÉE, DESCENTE, TRIANGLE, HASARD…).'));
       if (C.dest) {
         p.append(h('div', { class: 'pop-v' }, 'CIBLE : ' + (CTRL.label(C.dest) || C.dest)));
+        if (/^morph:/.test(String(C.dest))) p.append(h('div', { class: 'pop-s' }, 'MORPH A/B : LE SON ALTERNE ENTRE A ET B À CHAQUE PAS DE L’ARPÈGE. DE = A, À = B.'));
         p.append(h('div', { class: 'pop-k' }, 'DE'), seg(P, near(C.lo == null ? 0 : C.lo), (v) => set({ lo: v })));
         p.append(h('div', { class: 'pop-k' }, 'À'), seg(P, near(C.hi == null ? 1 : C.hi), (v) => set({ hi: v })));
       }

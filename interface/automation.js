@@ -59,7 +59,8 @@ const AUTO = (() => {
     if (ST.rec || ST.recHold || ST.arm[ST.sel]) return ST.sel;
     const a = ST.arm.findIndex((x) => x); return a >= 0 ? a : ST.sel;
   }
-  const recording = (i) => !!TB.playing && !!TB.ctx && (!!ST.rec || !!ST.recHold || !!ST.arm[i]);
+  // [COUCHES] une couche armée (appui long sur la matrice COUCHES) enregistre l'automation sans armer toute la piste
+  const recording = (i) => !!TB.playing && !!TB.ctx && (!!ST.rec || !!ST.recHold || !!ST.arm[i] || !!(ST.auLay && ST.auLay.i === i));
 
   // ---------- position de lecture (pas fractionnaire) ----------
   function onPos(e) { const h = hist[e.v]; h.push(e); if (h.length > 48) h.shift(); }
@@ -78,7 +79,7 @@ const AUTO = (() => {
   // ---------- données ----------
   // [COUCHES] ST.edLay > 0 : les courbes s'écrivent dans cette couche (couche d'automation) ; à la lecture, chaque couche allumée
   // remplace, pour ses cibles, les courbes de la base
-  const holder = (i) => { const k = ST.edLay | 0; return k > 0 && TB.couches ? TB.couches.get(i, k) : TB.S.pat.t[i]; };
+  const holder = (i) => { const k = (ST.auLay && ST.auLay.i === i) ? (ST.auLay.k | 0) : (ST.edLay | 0); return k > 0 && TB.couches ? TB.couches.get(i, k) : TB.S.pat.t[i]; };
   function lanes(i) { return holder(i).au || null; }
   function playLanes(i) {
     const base = TB.S.pat.t[i].au; if (!TB.couches || !TB.S.lay) return base || null;

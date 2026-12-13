@@ -185,11 +185,9 @@ const UI = (() => {
     clearTimeout(tipHide); if (ms) tipHide = setTimeout(hideTip, ms);
   }
   function hideTip() { clearTimeout(tipHide); clearTimeout(hovT); tipOn = null; if (tipEl) tipEl.classList.remove('vis'); }
-  function tipsInit() {
-    U.app.addEventListener('pointerover', (e) => { if (!ST.tips || e.pointerType !== 'mouse') return; clearTimeout(hovT); const el = e.target; hovT = setTimeout(() => showTip(el, 0), 450); });
-    U.app.addEventListener('pointerout', (e) => { if (!ST.tips || e.pointerType !== 'mouse') return; clearTimeout(hovT); if (tipOn && !(e.relatedTarget && tipOn.contains(e.relatedTarget))) hideTip(); });
-    U.app.addEventListener('pointerdown', (e) => { if (!ST.tips) return; if (e.pointerType === 'mouse') { hideTip(); return; } setTimeout(() => showTip(e.target, 2600), 0); }, true);
-  }
+  // [BULLES] plus aucune bulle d'aide au clic ni au survol : les libellés des boutons suffisent.
+  // Les textes _tip restent dans les contrôles (aucun affichage), et les menus (pop) sont inchangés.
+  function tipsInit() { }
 
   // ---------- menus (plein écran) ----------
   let popEl = null;
@@ -270,8 +268,9 @@ const UI = (() => {
       h('div', { class: 'sh-t' }, 'SHIFT · MAINTENIR'),
       h('div', { class: 'sh-g' },
         h('b', {}, '▶'), h('span', {}, 'MÉTRONOME : ALLUMER OU ÉTEINDRE'),
-        h('b', {}, '↶'), h('span', {}, 'RÉTABLIR CE QUI VIENT D’ÊTRE ANNULÉ')),
-      h('div', { class: 'sh-n' }, h('span', {}, 'LE SHIFT DU SMC-MIXER N’ENVOIE RIEN EN MIDI : CETTE TOUCHE LE REMPLACE À L’ÉCRAN')));
+        h('b', {}, '↶'), h('span', {}, 'RÉTABLIR CE QUI VIENT D’ÊTRE ANNULÉ'),
+        h('b', {}, '⏪ ⏩ « » ▲ ▼ ◀ ▶'), h('span', {}, 'LES 8 FONCTIONS DE LA RANGÉE S DE LA PAGE (ÉDITION : SON · FX PISTE · FX GLOB. · STYLE · ALÉA · MOTIF · PRESET ◀ ▶)')),
+      h('div', { class: 'sh-n' }, h('span', {}, 'LE SHIFT DU SMC-MIXER N’ENVOIE RIEN EN MIDI : CETTE TOUCHE LE REMPLACE À L’ÉCRAN · LES TOUCHES S DU BOÎTIER GARDENT LEUR RÔLE')));
     U.app.append(shHint);
     // le panneau se pose juste au-dessus (barre en bas) ou au-dessous (barre en haut) de la touche SHIFT
     let shVis = false;
@@ -339,8 +338,7 @@ const UI = (() => {
     const cLe = chip('', () => PAGES.navFire('le'), 'Bouton ◀ du SMC'), cRi = chip('', () => PAGES.navFire('ri'), 'Bouton ▶ du SMC'), lrT = h('span', { class: 'lg-lr' });
     const cFf = chip('', () => PAGES.navFire('ff'), 'Bouton ⏩ du SMC');
     const cLearn = chip('LEARN', () => { ST.learnMode = !ST.learnMode; if (!ST.learnMode && MIDI.learning) MIDI.learnCancel(); }, 'Mode apprentissage MIDI : touchez un réglage ou un bouton, puis bougez le contrôle MIDI ; vos affectations faites sur le SMC ne valent que pour la page');
-    const cTip = chip('?', () => { ST.tips = !ST.tips; CTRL.saveSoon(); hideTip(); toast(ST.tips ? 'BULLES D’AIDE : SURVOLEZ OU TOUCHEZ UN BOUTON' : 'BULLES D’AIDE ÉTEINTES'); }, 'Bulles d’aide : allumer ou éteindre');
-    const legend = h('div', { class: 'legend lcd' }, pgTag, rowsT, h('div', { class: 'lg-nav' }, cUp, trk, cDn, cLe, lrT, cRi, cFf, cLearn, cTip), h('div', { class: 'glare' }));
+    const legend = h('div', { class: 'legend lcd' }, pgTag, rowsT, h('div', { class: 'lg-nav' }, cUp, trk, cDn, cLe, lrT, cRi, cFf, cLearn), h('div', { class: 'glare' }));
     top.append(h('div', { class: 'r1' }, h('div', { class: 'pgtabs', role: 'tablist', 'aria-label': 'Pages (les mêmes sur le SMC : ⏪ puis un carré)' }, shk, ...tabs, learnK),
       h('div', { class: 'transport' }, smcLed, met, mem, djk, duk, pdk, psk, play, vol, rec, und, fn1, fn2, bpm)), legend);
     let lastB = '', lastK = '', lgSig = '';
@@ -373,7 +371,7 @@ const UI = (() => {
           else { cLe.textContent = '◀ ' + strip(I.le); cRi.textContent = '▶ ' + strip(I.ri); lrT.hidden = true; }
           cFf.textContent = '⏩ ' + I.ff; cFf.hidden = !I.ff;
         }
-        cLe.classList.toggle('on', I.leOn); cRi.classList.toggle('on', I.riOn); cFf.classList.toggle('on', I.ffOn); cLearn.classList.toggle('on', !!ST.learnMode); cTip.classList.toggle('on', !!ST.tips);
+        cLe.classList.toggle('on', I.leOn); cRi.classList.toggle('on', I.riOn); cFf.classList.toggle('on', I.ffOn); cLearn.classList.toggle('on', !!ST.learnMode);
         banner(now); modePop();
       }
     };
@@ -535,20 +533,25 @@ const UI = (() => {
   }
   // [SIGNATURE] aucun transport au démarrage : un accord bref + une voix disent TAMBOUR.
   function signature() {
-    try { if (localStorage.getItem('tambour5.signature') === 'non') return; } catch (e) { /* rien */ }
+    // [SON SIGNATURE] réglages du menu GLOBAL (TB.S.kit.sig) : marche/arrêt, volume, voix, hauteur
+    let C = { on: 1, vol: .6, voix: 1, note: 0 };
+    try { if (TB.S && TB.S.kit && TB.S.kit.sig) C = Object.assign(C, TB.S.kit.sig); } catch (e) { /* rien */ }
+    if (!C.on) return;
+    const f0 = 196 * Math.pow(2, (Math.max(0, Math.min(12, C.note | 0))) / 12);
     try {
       const ctx = TB.ctx; if (ctx) {
-        const t = ctx.currentTime, g = ctx.createGain(), o = ctx.createOscillator();
-        o.type = 'triangle'; o.frequency.setValueAtTime(196, t); o.frequency.exponentialRampToValueAtTime(294, t + .35);
-        g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(.12, t + .03); g.gain.exponentialRampToValueAtTime(.0001, t + .8);
+        const t = ctx.currentTime, g = ctx.createGain(), o = ctx.createOscillator(), v = .03 + .19 * Math.max(0, Math.min(1, +C.vol || 0));
+        o.type = 'triangle'; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * 1.5, t + .35);
+        g.gain.setValueAtTime(.0001, t); g.gain.exponentialRampToValueAtTime(v, t + .03); g.gain.exponentialRampToValueAtTime(.0001, t + .8);
         o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + .85);
       }
     } catch (e) { /* audio indisponible */ }
+    if (!C.voix) return;
     try {
       const S = window.speechSynthesis; if (!S) return;
       S.cancel();
       const u = new SpeechSynthesisUtterance('TAMBOUR');
-      u.lang = 'fr-FR'; u.rate = .82; u.pitch = .78; u.volume = .8;
+      u.lang = 'fr-FR'; u.rate = .82; u.pitch = .78; u.volume = Math.max(0, Math.min(1, +C.vol || .6));
       const v = (S.getVoices() || []).find((x) => /fr/i.test(x.lang));
       if (v) u.voice = v;
       S.speak(u);
@@ -619,7 +622,7 @@ const UI = (() => {
   }
   function boot() {
     U.app = document.getElementById('app');
-    CTRL.loadUI(); CTRL.applyEcran();
+    CTRL.loadUI(); ST.tips = 0; CTRL.applyEcran();   // [BULLES] jamais de bulles d'aide, même si l'ancienne sauvegarde les avait allumées
     // [PORTRAIT] ancien marqueur du skin FACEPLATE PORTRAIT (sans effet aujourd'hui : la migration du réglage
     // MODE 4 PISTES est faite une fois par controle.js, et la façade garde sa propre classe sk-faceplate)
     if (typeof SKIN !== 'undefined' && SKIN.reparerPortrait) SKIN.reparerPortrait();
@@ -628,6 +631,9 @@ const UI = (() => {
       if (/(^|[#&])portrait\b/i.test(location.hash) || /[?&]p4=oui\b/i.test(location.search)) { ST.p4mode = 'oui'; CTRL.saveSoon(); }
     } catch (e) { /* rien */ }
     try { TB.restoreLocal(); } catch (e) { console.warn(e); }
+    // [DÉMARRAGE] motif vide à chaque lancement : les pas, accents et notes repartent de zéro,
+    // les sons, le kit, le tempo, le shuffle, les couches et les automations sont gardés.
+    try { TB.seq.clear(); TB.commit(); TB.save(); } catch (e) { console.warn('motif vide', e); }
     if (TB.S.midi.mode === 0) TB.S.midi.target = ST.sel;
     CTRL.applyMutes();
     if (ST.light) document.body.classList.add('leger');

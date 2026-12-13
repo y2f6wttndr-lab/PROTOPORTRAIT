@@ -12,11 +12,11 @@
  * Licence : GPL-3.0 (voir CREDITS.md).
  */
 const ST = {
-  tab: 'pistes', sel: 5, smc: 'ecran', page: 0, fxMode: false,
+  tab: 'pistes', sel: 5, smc: 'ecran', page: 0, fxMode: false, seqPots: false,   // [MOTIF] molettes = réglages du séquenceur
   userMute: [0, 0, 0, 0, 0, 0, 0, 0], solo: [0, 0, 0, 0, 0, 0, 0, 0], arm: [0, 0, 0, 0, 0, 0, 0, 0],
   rec: 0, recHold: 0, shift: 0, layer: 'mix', fxView: 'bars', fxEng: 0, barBas: true, stepLast: -1, pfxPage: 0, pfxHold: false, ctrls: {}, ledMode: 'notes', ledHold: 150, stepRow: 0, metro: { mode: 0, vol: 0.6, pref: 1 },
   mpage: 'mix', mixBank: 0, learnMode: false, tips: false, p4mode: 'auto', padMirror: false,   // [ROTATION] AUTO = suit l'iPad (portrait debout, paysage tourné) · [PAD K16-N3] padMirror = gestes du miroir (coupés : le pad est un contrôleur)
-  kbZone: 1, kbPin: 0, auTool: 0, auView: [0, 0, 0, 0, 0, 0, 0, 0], auLane: [null, null, null, null, null, null, null, null],
+  kbZone: 1, kbPin: 0, auTool: 0, auLay: null, auView: [0, 0, 0, 0, 0, 0, 0, 0], auLane: [null, null, null, null, null, null, null, null],   // auLay = couche d'automation armée {i,k}
   styles: [], chars: [], smcNames: {}, light: false, autoSmc: true, smcProfile: true, smcSwap: false, clockIn: 0, clockOut: false, linkRole: 'bi',   // [LINK] 'bi' = bidirectionnel (défaut), 'maitre' = cet iPad décide, 'esclave' = il obéit
   pos: [-1, -1, -1, -1, -1, -1, -1, -1], flash: [0, 0, 0, 0, 0, 0, 0, 0], regSection: 'role',
   listeners: [], dirty: false
@@ -27,8 +27,10 @@ const CTRL = (() => {
   const DIVS = [1, 2, 4, 4 / 3, 3 / 2], MULS = [1, 2, 3, 4, 8];
   const G = {
     bpm: { type: 'int', min: 40, max: 240, lbl: 'TEMPO', fmt: (x) => Math.round(x) + ' BPM' },
-    shuf: { type: 'lin', min: 0, max: 1, lbl: 'SHUFFLE', fmt: (x) => Math.round(x * 100) + ' %' },
-    grv: { type: 'lin', min: 0, max: 1, lbl: 'GROOVE', fmt: (x) => Math.round(x * 100) + ' %' }
+    shuf: { type: 'lin', min: 0, max: 1, lbl: 'SWING (SHUFFLE)', fmt: (x) => Math.round(x * 100) + ' %' },
+    grv: { type: 'lin', min: 0, max: 1, lbl: 'GROOVE', fmt: (x) => Math.round(x * 100) + ' %' },
+    // [GLOBAL] algorithme du groove : 3 grilles fournies + le hasard
+    galgo: { type: 'int', min: 0, max: 3, lbl: 'GROOVE ALGO', fmt: (x) => ['GROOVE 1', 'GROOVE 2', 'GROOVE 3', 'HASARD'][Math.max(0, Math.min(3, x | 0))] }
   };
   const emit = (what, id) => { for (const f of ST.listeners) try { f(what, id); } catch (e) { console.error(e); } };
   const track = (a) => (a === 'sel' || a == null ? ST.sel : +a);
@@ -51,7 +53,9 @@ const CTRL = (() => {
       }
       case 'slot': {
         if (ST.fxMode === 2) { const pg = PARAMS.trackFxPages(ST.sel), key = pg[Math.min(ST.page, pg.length - 1)].k[+a[1]]; return key ? { kind: 'p', i: ST.sel, key } : null; }
-        if (ST.fxMode) { const pg = PARAMS.FXPAGES[Math.min(ST.page, PARAMS.FXPAGES.length - 1)], k = pg.k[+a[1]]; return k ? { kind: 'fx', path: k } : null; }
+        if (ST.fxMode) { const pg = PARAMS.FXPAGES[Math.min(ST.page, PARAMS.FXPAGES.length - 1)], k = pg.k[+a[1]]; if (!k) return null; if (k[0] === '#') return resolve(k.slice(1)); return { kind: 'fx', path: k }; }
+        // [MOTIF] bouton MOTIF : les molettes montrent les réglages du séquenceur (page PISTE · PAS ou NOTES DE LA RANGÉE)
+        if (!ST.fxMode && (ST.edGrid | 0) === 0 && ST.seqPots) return { kind: 'sq', set: (ST.page | 0) === 0, n: Math.max(0, Math.min(7, +a[1] | 0)) };
         const pgs = PARAMS.pages(ST.sel), pg = pgs[Math.min(ST.page, pgs.length - 1)], key = pg.k[+a[1]];
         return key ? { kind: 'p', i: ST.sel, key } : null;
       }
@@ -61,7 +65,7 @@ const CTRL = (() => {
       case 'sq': case 'sn': return typeof MODES !== 'undefined' && MODES.encSet ? { kind: 'sq', set: a[0] === 'sq', n: Math.max(0, Math.min(7, +a[1] | 0)) } : null;
       // [DJ] crossfader, sa courbe, pitch et volume des platines (dj:xf, dj:curve, dj:pitch:0|1, dj:vol:0|1) : apprenables au MIDI (Mixfader, SMC…)
       case 'dj': return ['xf', 'curve', 'pitch', 'vol'].includes(a[1]) && TB.dj ? { kind: 'dj', key: a[1], k: a[2] == null ? 0 : Math.max(0, Math.min(1, +a[2] | 0)) } : null;
-      case 'bpm': case 'shuf': case 'grv': return { kind: 'g', key: a[0] };
+      case 'bpm': case 'shuf': case 'grv': case 'galgo': return { kind: 'g', key: a[0] };
       case 'morph': return { kind: 'm', i: track(a[1]) };
       case 'pfxx': return { kind: 'pf', k: Math.max(0, Math.min(15, +a[1] | 0)) };
       case 'mac': return { kind: 'mc', i: track(a[1]), k: Math.max(0, Math.min(3, +a[2] | 0)) };
@@ -105,6 +109,7 @@ const CTRL = (() => {
     if (r.key === 'bpm') return TB.S.bpm;
     if (r.key === 'shuf') return TB.S.pat.shuf;
     if (r.key === 'grv') return TB.S.pat.grv;
+    if (r.key === 'galgo') return TB.S.pat.galgo | 0;
   }
   function setV(r, v) {
     if (r.kind === 'p') {
@@ -120,14 +125,14 @@ const CTRL = (() => {
     if (r.kind === 'sq') { const E = MODES.encSet(r.set)[r.n]; if (!E) return; let g = 0, x = E.x(); while (g++ < 64 && Math.abs(v - x) > 0.5 / 64) { E.d(v > x ? 1 : -1); const y = E.x(); if (y === x) break; if ((v - y) * (v - x) < 0) { if (Math.abs(v - y) > Math.abs(v - x)) E.d(v > y ? 1 : -1); break; } x = y; } CTRL.emit('pattern', ST.sel); return; }
     if (r.kind === 'dj') { if (r.key === 'xf') TB.dj.setXf(v); else if (r.key === 'curve') TB.dj.setCut(v); else if (r.key === 'pitch') TB.dj.pitch(r.k, v); else TB.dj.vol(r.k, v); return; }
     if (r.kind === 'x') { r.x.set(r.a, v); return; }
-    if (r.key === 'bpm') TB.setBpm(v); else if (r.key === 'shuf') TB.S.pat.shuf = v; else if (r.key === 'grv') TB.S.pat.grv = v;
+    if (r.key === 'bpm') TB.setBpm(v); else if (r.key === 'shuf') TB.S.pat.shuf = v; else if (r.key === 'grv') TB.S.pat.grv = v; else if (r.key === 'galgo') TB.S.pat.galgo = Math.max(0, Math.min(3, v | 0));
   }
   function getPath(o, k) { const ks = k.split('.'); if (ks.length === 2) { const m = ks[0].match(/^op(\d)$/); if (m) return o.ops[+m[1] - 1][ks[1]]; return o[ks[0]][ks[1]]; } return o[k]; }
   function defaultOf(r) {
     if (!DEF) DEF = TB.defaults.kit();
     if (r.kind === 'p') { const kv = DEF.v[r.i]; if (kv.type === 'drum') return r.key in kv ? kv[r.key] : kv.p[r.key]; if (r.key.startsWith('mix.')) return kv.mix[r.key.slice(4)]; if (r.key === 'root') return kv.root; return getPath(kv.p, r.key); }
     if (r.kind === 'fx') { const [x, y] = r.path.split('.'); return DEF[x][y]; }
-    return { bpm: 120, shuf: 0, grv: 0 }[r.key];
+    return { bpm: 120, shuf: 0, grv: 0, galgo: 0 }[r.key];
   }
   // ---- validation des modifications (annuler / rétablir) ----
   let commitT = 0;

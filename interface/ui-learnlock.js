@@ -78,8 +78,12 @@ const LEARNLOCK = (() => {
     }
     try { for (const k in PARAMS.FX) add('fx', 'EFFETS GLOBAUX', PARAMS.FX[k].lbl, 'fx:' + k); } catch (e) {}
     try {
-      PARAMS.FXPAGES.forEach((pg) => pg.k.forEach((k) => { if (k) add('fx', pg.n, k.toUpperCase(), 'fx:' + k); }));
-      TB.pfx.names.forEach((n, k) => {
+      PARAMS.FXPAGES.forEach((pg) => pg.k.forEach((k) => {
+        if (!k) return;
+        const direct = k[0] === '#', id = direct ? k.slice(1) : 'fx:' + k;
+        add('fx', pg.n, (direct ? (CTRL.label(id) || id) : k).toUpperCase(), id);
+      }));
+      TB.pfx.names.slice(0, 16).forEach((n, k) => {
         add('jeu', 'JEU · LANCER', n, 'pfx:' + k);
         add('jeu', 'JEU · RÉGLER', n, 'pfxx:' + k);
         add('jeu', 'JEU · ENVOI', n, 'pfxs:' + k);

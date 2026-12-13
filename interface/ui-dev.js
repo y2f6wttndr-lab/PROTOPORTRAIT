@@ -354,7 +354,7 @@ const DEV = (() => {
       ...(typeof LEARNLOCK !== 'undefined' ? LEARNLOCK.panel(K) : []),
       ...(typeof FXDEV !== 'undefined' ? FXDEV.panel(K) : []),
       K.line('ÉCRAN', K.btn('PLEIN ÉCRAN', () => { if (typeof FULL !== 'undefined') FULL.toggle(); else toast('PLEIN ÉCRAN INDISPONIBLE'); }), h('span', { class: 'rnote' }, 'Bascule l’interface en plein écran ; recalcul automatique de l’échelle.')),
-      K.line('SON SIGNATURE', seg(['OUI','NON'], (()=>{try{return localStorage.getItem('tambour5.signature')==='non'?1:0;}catch(e){return 0;}})(), (x)=>{try{localStorage.setItem('tambour5.signature', x?'non':'oui');}catch(e){} toast(x?'SON SIGNATURE COUPÉ':'SON SIGNATURE ACTIVÉ');})),
+      K.line('SON SIGNATURE', seg(['OUI','NON'], TB.S.kit.sig && TB.S.kit.sig.on === 0 ? 1 : 0, (x) => { TB.S.kit.sig = Object.assign({ on: 1, vol: .6, voix: 1, note: 0 }, TB.S.kit.sig || {}); TB.S.kit.sig.on = x ? 0 : 1; try { localStorage.removeItem('tambour5.signature'); } catch (e) { /* rien */ } TB.commit(); TB.save(); toast(x ? 'SON SIGNATURE COUPÉ' : 'SON SIGNATURE ACTIVÉ'); })),
       ...(typeof FONTS !== 'undefined' ? FONTS.panel(K) : []),
       K.line('TESTS', K.btn('LANCER TOUS LES TESTS', () => lancer(true)), K.btn('TEST RAPIDE', () => lancer(false)),
         h('span', { class: 'rnote' }, 'TOUS LES TESTS (~4 MIN 30) : APPAREIL · BANC D’ESSAI · PROCESSEURS · 30 s DE LECTURE SANS TOUCHER · 30 s EN TOUCHANT L’ÉCRAN · MONTÉE EN CHARGE (CHAQUE PALIER = 2 s TACTILE PUIS 2 s TACTILE COUPÉ) · ÉCRAN PAR ACCOUPS (2 s ALLUMÉ / 2 s COUPÉ, 20 s). TEST RAPIDE (~1 MIN) : SANS LES TROIS DERNIERS. LE MOTIF EN COURS EST JOUÉ : GARDEZ LE MÊME POUR COMPARER LES iPAD.')),

@@ -123,10 +123,14 @@ const MORPH = (() => {
   }
   function flush() { raf = 0; for (const i of pend) { const o = blend(i, X[i]); if (o) TB.morphSet(i, o); } pend.clear(); if (typeof UI !== 'undefined') UI.kitRev++; }
   function set(i, x) { X[i] = Math.max(0, Math.min(1, x)); pend.add(i); if (!raf) raf = setTimeout(flush, 30); }
-  function ensure(i) { if (!A[i]) A[i] = TB.voice.get(i); if (!B[i]) B[i] = TB.random.clone(i, ST.styles[i], ST.chars[i]); }
+  // [MORPHING] A = le son actuel de chaque piste (les 8 pistes sont mappées sur A) ; B reste VIDE jusqu'à l'appui sur B.
+  // Plus de son B tiré au hasard tout seul : on modifie le son, puis on appuie sur B pour le mémoriser.
+  function ensure(i) { if (!A[i]) A[i] = TB.voice.get(i); }
   return {
     A, B, X, set, get: (i) => X[i], ensure,
-    enter() { for (let i = 0; i < 8; i++) { const cur = TB.voice.get(i); if (!A[i] || A[i].type !== cur.type) { A[i] = cur; B[i] = null; } ensure(i); X[i] = 0; } },
+    enter() { for (let i = 0; i < 8; i++) { const cur = TB.voice.get(i); if (!cur) continue; if (!B[i] || B[i].type !== cur.type) B[i] = null; A[i] = cur; X[i] = 0; } },
+    // le son modifié est mémorisé comme B de la piste (l'appui B) ; A garde le son d'entrée
+    cap(i) { B[i] = TB.voice.get(i); set(i, 1); },
     exit() { flush(); TB.commit(); TB.save(); },
     capA(i) { A[i] = TB.voice.get(i); X[i] = 0; toast('T' + (i + 1) + ' · SON A PRIS'); },
     capB(i) { B[i] = TB.voice.get(i); X[i] = 1; toast('T' + (i + 1) + ' · SON B PRIS'); },

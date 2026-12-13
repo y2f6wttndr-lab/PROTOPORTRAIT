@@ -998,7 +998,8 @@ html.p4 .p4-clav-panels .par > * { flex: none; }   /* les lignes ne se tassent p
 html.p4 .p4-clav-panels .par .fre-onglets { display: none; }
 html.p4 .p4-clav-panels .par .fre-p.cache { display: block !important; }
 .p4-clav-panels .tn-k { width: 70px; font-size: 9px; }
-.p4-clav-panels .tn-row { margin: 3px 0; gap: 4px; }
+.p4-clav-panels .tn-row { margin: 3px 0; gap: 4px; flex-wrap: wrap; }
+html.p4 .p4-clav-panels .tn-scr { overflow: hidden; }
 .p4-clav-panels .sbtn { min-height: 20px; padding: 2px 4px; font-size: 9px; }
 .p4-clav-panels .tn-c { width: 26px; padding: 2px 0; font-size: 9px; }
 .p4-clav-panels .tn-strip { flex-wrap: wrap; }
