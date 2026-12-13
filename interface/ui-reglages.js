@@ -1,10 +1,10 @@
-/* TAMBOUR·5 — interface : écran RÉGLAGES (rôle, apparence, synchro, audio, MIDI, affectations, pages SMC, mémoire, manettes, développeur, aide) — page ■8
+/* TAMBOUR·5 — interface : écran RÉGLAGES (rôle, apparence, synchro, audio, MIDI, affectations, pages SMC, mémoire, manettes, EMP-16, développeur, aide) — page ■8
  * Licence : GPL-3.0 (voir CREDITS.md).
  */
 const REG = (() => {
   'use strict';
   const { h, key, press, drag, menu, pop, pbtn, seg, toast, clamp } = UI;
-  const SECTIONS = [['role', 'RÔLE'], ['skin', 'APPARENCE'], ['sync', 'SYNCHRO'], ['audio', 'AUDIO'], ['midi', 'MIDI'], ['learn', 'AFFECTATIONS'], ['pages', 'PAGES SMC'], ['mapping', 'MAPPING'], ['memoire', 'MÉMOIRE'], ['manettes', 'MANETTES'], ['dev', 'DÉVELOPPEUR'], ['aide', 'AIDE']];
+  const SECTIONS = [['role', 'RÔLE'], ['skin', 'APPARENCE'], ['sync', 'SYNCHRO'], ['audio', 'AUDIO'], ['midi', 'MIDI'], ['learn', 'AFFECTATIONS'], ['pages', 'PAGES SMC'], ['mapping', 'MAPPING'], ['memoire', 'MÉMOIRE'], ['manettes', 'MANETTES'], ['emp16', 'EMP-16'], ['dev', 'DÉVELOPPEUR'], ['aide', 'AIDE']];
   let body = null, live = [], cur = null, rev = -1, adv = false;
   const keys = {};
 
@@ -579,6 +579,8 @@ const REG = (() => {
     mapping() { return typeof MAPPING !== 'undefined' ? MAPPING.panel({ h, line, btn, seg, toast, live: (f) => live.push(f) }) : [h('p', { class: 'rpara' }, 'Mode mapping absent.')]; },
     // [ESSAI MANETTES] ce que l'appareil voit des manettes et des claviers USB, rien n'est affecté (ui-manettes.js)
     manettes() { return typeof MANETTES !== 'undefined' ? MANETTES.panel({ line, btn, live: (f) => live.push(f) }) : [h('p', { class: 'rpara' }, 'Essai des manettes absent.')]; },
+    // [EMP-16] la façade du contrôleur et ce que TAMBOUR fait de chaque message (ui-emp16.js)
+    emp16() { return typeof EMP16 !== 'undefined' ? EMP16.panel({ h, line, btn, toast, ouvrir: open }) : [h('p', { class: 'rpara' }, 'Surface EMP-16 absente.')]; },
     // [DÉVELOPPEUR] tests de stabilité du moteur, journal, rapport (ui-dev.js)
     dev() { return typeof DEV !== 'undefined' ? DEV.panel({ line, btn, live: (f) => live.push(f) }) : [h('p', { class: 'rpara' }, 'Outils développeur absents.')]; },
     aide() {
