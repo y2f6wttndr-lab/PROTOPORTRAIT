@@ -70,6 +70,10 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     private var micNom: String?
     private var micType: String?
     private var micTimer: DispatchSourceTimer?
+    // [FREDONNE] repli : l'entrée choisie a disparu (lavalier débranché) → on enregistre avec le micro de l'iPad.
+    // « fige » : pendant une prise, on ne change plus d'entrée tout seul (un dongle rebranché attend la prise suivante).
+    private var micRepli = false
+    private var micFige = false
     // [FREDONNE] enregistrement natif de la prise : WebKit ignore le dongle Lightning/Bluetooth (bug 211192),
     // AVAudioRecorder enregistre le port verrouillé ; la page décode le WAV et l'analyse comme avant.
     private var enregistreur: AVAudioRecorder?
@@ -166,6 +170,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             self.micNom = nil
             self.micType = nil
             self.micExterne = on
+            self.micRepli = false
+            self.micFige = false
             if on { self.armerMicro() } else { self.desarmMicro() }
             let av = AVAudioSession.sharedInstance()
             call.resolve([
@@ -188,7 +194,12 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             self.micNom = (on && !auto && !nom.isEmpty) ? nom : nil
             self.micType = (on && !auto && !type.isEmpty) ? type : nil
             self.micExterne = on
+            self.micRepli = false
+            self.micFige = false
             if on { self.armerMicro() } else { self.desarmMicro() }
+            // [REPLI] l'entrée mémorisée par la page n'existe plus (lavalier débranché) : on ne la cherche pas
+            // pendant tout le reste de la session, on repasse au micro de l'iPad et on prévient la page.
+            if on && self.verifierEntree() { self.annoncerMicro(perdu: true) }
             call.resolve(self.etatMicro(AVAudioSession.sharedInstance()))
         }
     }
@@ -205,6 +216,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             "ok": micRouteOk(),
             "voulu": micNom ?? "AUTO",
             "entree": av.currentRoute.inputs.map { $0.portName }.joined(separator: ", "),
+            "externe": av.currentRoute.inputs.contains { self.estExterne($0.portType) },
+            "repli": micRepli,
             "entrees": listePorts(av.availableInputs ?? []),
             "categorie": av.category.rawValue
         ]
@@ -238,7 +251,11 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
                 try? session.setActive(true)
             }
             guard session.category == .playAndRecord else { return }
-            if !self.micRouteOk() { _ = self.appliquerMicro() }
+            if !self.micRouteOk() {
+                // [REPLI] le dongle a disparu : on lâche le verrou et on laisse le micro de l'iPad prendre la main.
+                if self.verifierEntree() { self.annoncerMicro(perdu: true) }
+                _ = self.appliquerMicro()
+            }
         }
         t.resume()
         micTimer = t
@@ -248,21 +265,36 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         micActif = false
         micTimer?.cancel(); micTimer = nil
         micNom = nil; micType = nil
+        micRepli = false; micFige = false
     }
 
     @discardableResult
     private func appliquerMicro() -> Bool {
         guard micActif else { return false }
         let av = AVAudioSession.sharedInstance()
-        guard av.category == .playAndRecord, let port = portMicro(av) else { return false }
-        if av.preferredInput?.uid != port.uid { try? av.setPreferredInput(port) }
-        // [BLUETOOTH] setPreferredInput(HFP) amène la sortie sur le casque HFP ; forcer le haut-parleur ici
-        // (overrideOutputAudioPort) ferait revenir iOS sur le micro interne.
-        return av.currentRoute.inputs.contains { $0.uid == port.uid }
+        guard av.category == .playAndRecord else { return false }
+        // prise en cours : l'entrée ne doit pas changer sous l'AVAudioRecorder (le dongle rebranché attend la suivante)
+        if micFige { return !av.currentRoute.inputs.isEmpty }
+        if let port = portMicro(av) {
+            if av.preferredInput?.uid != port.uid { try? av.setPreferredInput(port) }
+            // [BLUETOOTH] setPreferredInput(HFP) amène la sortie sur le casque HFP ; forcer le haut-parleur ici
+            // (overrideOutputAudioPort) ferait revenir iOS sur le micro interne.
+            return av.currentRoute.inputs.contains { $0.uid == port.uid }
+        }
+        // AUTO sans appareil externe : le micro de l'iPad est la bonne entrée. On relâche un ancien verrou
+        // (sinon iOS garde une préférence morte après le débranchement du lavalier).
+        if av.preferredInput != nil { try? av.setPreferredInput(nil) }
+        return !av.currentRoute.inputs.isEmpty
     }
 
     private func estExterne(_ type: AVAudioSession.Port) -> Bool {
         type == .usbAudio || type == .bluetoothHFP || type == .bluetoothLE || type == .headsetMic || type == .lineIn
+    }
+
+    // un libellé qui désigne le micro de l'iPad : le portName iOS peut différer du libellé WebKit.
+    private func nomInterne(_ nom: String) -> Bool {
+        let bas = nom.lowercased()
+        return bas.contains("ipad") || bas.contains("iphone") || bas.contains("built-in") || bas.contains("intégr") || bas.contains("internal")
     }
 
     private func portMicro(_ av: AVAudioSession) -> AVAudioSessionPortDescription? {
@@ -272,9 +304,10 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             if let p = dispo.first(where: { $0.portName.range(of: nom, options: [.caseInsensitive, .diacriticInsensitive]) != nil }) { return p }
             if let type = micType, let p = dispo.first(where: { $0.portType.rawValue == type }) { return p }
             // le libellé WebKit peut différer du portName iOS : s'il n'y a QU'UN appareil externe, c'est forcément lui.
-            let bas = nom.lowercased(), interne = bas.contains("ipad") || bas.contains("iphone") || bas.contains("built-in") || bas.contains("intégr") || bas.contains("internal")
+            let interne = nomInterne(nom)
             let externes = dispo.filter { $0.portType == .usbAudio || $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE || $0.portType == .headsetMic || $0.portType == .lineIn }
-            if !interne && externes.count == 1 { return externes[0] }
+            if interne { return dispo.first(where: { $0.portType == .builtInMic }) }
+            if externes.count == 1 { return externes[0] }
             return nil   // choix précis : ne pas prendre un autre appareil à sa place
         }
         // AUTO : le dongle Lightning/Bluetooth (souvent USB, casque ou HFP) plutôt que le micro interne.
@@ -290,9 +323,41 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             guard let p = portMicro(av) else { return false }
             return av.currentRoute.inputs.contains { $0.uid == p.uid }
         }
-        return av.currentRoute.inputs.contains {
-            $0.portType == .usbAudio || $0.portType == .bluetoothHFP || $0.portType == .bluetoothLE || $0.portType == .headsetMic || $0.portType == .lineIn
-        }
+        // AUTO : le micro externe s'il y en a un ; sinon le micro de l'iPad est une entrée valable
+        // (c'est le repli normal quand le lavalier est débranché, pas une erreur).
+        if let p = portMicro(av) { return av.currentRoute.inputs.contains { $0.uid == p.uid } }
+        return !av.currentRoute.inputs.isEmpty
+    }
+
+    // [FREDONNE] l'entrée choisie n'est plus présentée par iOS (lavalier débranché) : on repasse en AUTO, donc au
+    // micro de l'iPad. Renvoie vrai si le verrou vient d'être lâché (pour prévenir la page une seule fois).
+    @discardableResult
+    private func verifierEntree() -> Bool {
+        guard micActif else { return false }
+        guard micNom != nil || micType != nil else { return false }
+        let av = AVAudioSession.sharedInstance()
+        let dispo = av.availableInputs ?? []
+        guard !dispo.isEmpty else { return false }   // route pas encore stable : ne pas conclure
+        guard portMicro(av) == nil else { return false }
+        micNom = nil
+        micType = nil
+        micRepli = true
+        try? av.setPreferredInput(nil)
+        return true
+    }
+
+    // état « micro » poussé à la page quand la route change (débranchement, rebranchement) : elle met à jour
+    // l'étiquette de l'onglet MICRO et remet son choix sur AUTO sans attendre le prochain TESTER/ENREGISTRER.
+    private func annoncerMicro(perdu: Bool) {
+        let av = AVAudioSession.sharedInstance()
+        notifyListeners("micRoute", data: [
+            "actif": micActif,
+            "entree": av.currentRoute.inputs.map { $0.portName }.joined(separator: ", "),
+            "externe": av.currentRoute.inputs.contains { self.estExterne($0.portType) },
+            "voulu": micNom ?? "AUTO",
+            "repli": micRepli,
+            "perdu": perdu
+        ])
     }
 
     // ============ [FREDONNE] ENREGISTREMENT NATIF DE LA PRISE ============
@@ -307,22 +372,33 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             self.micNom = (!auto && !nom.isEmpty) ? nom : nil
             self.micType = nil
             self.micExterne = true
+            self.micRepli = false
+            self.micFige = false
             self.armerMicro()
             let session = AVAudioSession.sharedInstance()
-            let courantExterne = session.currentRoute.inputs.contains { self.estExterne($0.portType) }
-            guard self.micRouteOk() || courantExterne else {
+            // [REPLI] le lavalier a été débranché depuis le dernier choix : on enregistre avec le micro de
+            // l'iPad au lieu de refuser la prise. La page reçoit « repli » et remet son choix sur AUTO.
+            if self.verifierEntree() {
+                _ = self.appliquerMicro()
+                self.annoncerMicro(perdu: true)
+            }
+            guard session.category == .playAndRecord, !session.currentRoute.inputs.isEmpty else {
                 let dispo = (session.availableInputs ?? []).map { $0.portName + " (" + $0.portType.rawValue + ")" }.joined(separator: " · ")
-                call.reject("MICRO EXTERNE NON TROUVÉ PAR iOS" + (dispo.isEmpty ? "" : " · DISPO : " + dispo)); return
+                call.reject("MICRO INDISPONIBLE · VÉRIFIEZ L’AUTORISATION (RÉGLAGES › TAMBOUR)"
+                            + (dispo.isEmpty ? "" : " · DISPO : " + dispo)); return
             }
             self.enregistreur?.stop()
             self.enregistreur = nil
             self.arreterNiveauMicro()
+            // une prise précédente abandonnée (micro retiré pendant un test) ne doit pas laisser de WAV temporaire
+            if let ancien = self.enregistreurFichier { try? FileManager.default.removeItem(at: ancien) }
             self.enregistreurFichier = nil
             let url = FileManager.default.temporaryDirectory.appendingPathComponent("fredonne-\(UUID().uuidString).wav")
             guard let r = self.nouvelEnregistreur(url) else {
                 call.reject("ENREGISTREMENT NATIF IMPOSSIBLE"); return
             }
             self.enregistreur = r
+            self.micFige = true   // l'entrée est arrêtée pour toute la prise
             self.enregistreurFichier = url
             self.demarrerNiveauMicro()
             // la prise s'arrête seule à la fin ; la page lit le fichier un peu après (micStop)
@@ -330,10 +406,15 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
                 guard let self = self, self.enregistreur === r else { return }
                 r.stop()
                 self.enregistreur = nil
+                self.micFige = false
                 self.arreterNiveauMicro()
                 self.notifyListeners("micFini", data: ["ok": true])
             }
-            call.resolve(["ok": true, "sr": 24000, "sec": sec])
+            call.resolve(["ok": true, "sr": 24000, "sec": sec,
+                          "entree": session.currentRoute.inputs.map { $0.portName }.joined(separator: ", "),
+                          "externe": session.currentRoute.inputs.contains { self.estExterne($0.portType) },
+                          "repli": self.micRepli,
+                          "voulu": self.micNom ?? "AUTO"])
         }
     }
 
@@ -360,16 +441,27 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     @objc func micStop(_ call: CAPPluginCall) {
         let garder = call.getBool("garder") ?? true
         DispatchQueue.main.async {
+            let session = AVAudioSession.sharedInstance()
             self.enregistreur?.stop()
             self.enregistreur = nil
+            self.micFige = false
             self.arreterNiveauMicro()
+            var res: [String: Any] = [
+                "entree": session.currentRoute.inputs.map { $0.portName }.joined(separator: ", "),
+                "externe": session.currentRoute.inputs.contains { self.estExterne($0.portType) },
+                "repli": self.micRepli,
+                "voulu": self.micNom ?? "AUTO"
+            ]
             guard let url = self.enregistreurFichier else {
-                call.resolve(["ok": false, "data": ""]); return
+                res["ok"] = false; res["data"] = ""
+                call.resolve(res); return
             }
             self.enregistreurFichier = nil
             let data = garder ? ((try? Data(contentsOf: url))?.base64EncodedString() ?? "") : ""
             try? FileManager.default.removeItem(at: url)
-            call.resolve(["ok": garder ? !data.isEmpty : true, "data": data])
+            res["ok"] = garder ? !data.isEmpty : true
+            res["data"] = data
+            call.resolve(res)
         }
     }
 
@@ -379,6 +471,17 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         t.schedule(deadline: .now() + .milliseconds(80), repeating: .milliseconds(100))
         t.setEventHandler { [weak self] in
             guard let self = self, let r = self.enregistreur else { return }
+            // arrêt non demandé (lavalier retiré, interruption) : on le signale pour que la page finalise la
+            // prise ou relance le test sur le micro de l'iPad, au lieu de laisser un vumètre à zéro.
+            if !r.isRecording {
+                self.enregistreur = nil
+                self.micFige = false
+                self.arreterNiveauMicro()
+                _ = self.verifierEntree()
+                self.annoncerMicro(perdu: true)
+                self.notifyListeners("micFini", data: ["ok": true, "perdu": true])
+                return
+            }
             r.updateMeters()
             let n = pow(10.0, Double(r.averagePower(forChannel: 0)) / 20.0)
             let c = pow(10.0, Double(r.peakPower(forChannel: 0)) / 20.0)
@@ -453,10 +556,15 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
         // [FREDONNE] un changement de route (branchement, catégorie, reprise) remet preferredInput à zéro :
         // on réaffirme le verrou tout de suite, puis une fois de plus après la reconfiguration de WebKit.
         DispatchQueue.main.async {
-            if self.micActif {
-                _ = self.appliquerMicro()
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if self.micActif { _ = self.appliquerMicro() } }
+            guard self.micActif else { return }
+            // [REPLI] l'appareil verrouillé vient d'être retiré (lavalier débranché) : on lâche le verrou pour que
+            // le micro de l'iPad prenne la main, et on prévient la page (étiquette + choix remis sur AUTO).
+            if reason == .oldDeviceUnavailable {
+                let perdu = self.verifierEntree()
+                self.annoncerMicro(perdu: perdu)
             }
+            _ = self.appliquerMicro()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { if self.micActif { _ = self.appliquerMicro() } }
         }
         if reason == .newDeviceAvailable || reason == .oldDeviceUnavailable {
             spkFail = false

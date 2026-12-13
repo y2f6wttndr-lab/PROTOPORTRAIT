@@ -28,6 +28,9 @@ const FREDONNE = (() => {
   const PLAGE = { melodie: [80, 1100], basse: [60, 700] };
   const MESURES = [1, 2, 4], GAINS = [1, 2, 4, 8, 16], ONGLETS = [['brief', 'BRIEF'], ['notes', 'NOTES'], ['micro', 'MICRO']];
   const INTERNE = /ipad|iphone|built-in|intégr|internal|micro de l/i;
+  const MEME = (a, b) => String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase();
+  // le deviceId change au débranchement/rebranchement : on retrouve aussi l'entrée par son libellé (mémorisé).
+  const entreeTrouvee = (L, id, nom) => L.find((d) => d.id === id) || (nom ? L.find((d) => d.label && MEME(d.label, nom)) : null) || null;
 
   const B = () => {
     if (!ST.fre || typeof ST.fre !== 'object') ST.fre = {};
@@ -40,6 +43,7 @@ const FREDONNE = (() => {
     if (!MESURES.includes(b.mesures)) b.mesures = 2;
     if (!GAINS.includes(b.gain)) b.gain = 1;
     if (typeof b.entree !== 'string') b.entree = 'auto';
+    if (typeof b.entreeNom !== 'string') b.entreeNom = '';
     if (!ONGLETS.some((o) => o[0] === b.onglet)) b.onglet = 'brief';
     b.boucle = b.boucle ? 1 : 0;
     return b;
@@ -81,7 +85,7 @@ const FREDONNE = (() => {
   }
 
   // ---------- micro : entrée choisie (le micro externe d'abord), gain, vumètre ----------
-  const M = { st: null, src: null, gain: null, an: null, buf: null, label: '', externe: false, test: false, testNatif: false, ouverture: null, entrees: [], tEtat: 0, tEntrees: 0, preparation: false };
+  const M = { st: null, src: null, gain: null, an: null, buf: null, label: '', externe: false, test: false, testNatif: false, ouverture: null, entrees: [], tEtat: 0, tEntrees: 0, preparation: false, natif: null };
   function session(rec) { try { if (navigator.audioSession && 'type' in navigator.audioSession) navigator.audioSession.type = rec ? 'play-and-record' : 'playback'; } catch (e) { /* rien */ } }
   async function entrees() {
     try { const L = await navigator.mediaDevices.enumerateDevices(); M.entrees = L.filter((d) => d.kind === 'audioinput').map((d) => ({ id: d.deviceId, label: d.label || 'ENTRÉE AUDIO' })); }
@@ -89,9 +93,14 @@ const FREDONNE = (() => {
     return M.entrees;
   }
   // AUTO : un micro externe (USB, adaptateur Bluetooth…) plutôt que celui de l'iPad
-  async function choix() {
-    const b = B(), L = await entrees();
-    if (b.entree !== 'auto') return L.some((d) => d.id === b.entree) ? b.entree : '';
+  async function choix(L0) {
+    const b = B(), L = L0 || await entrees();
+    if (b.entree !== 'auto') {
+      const d = entreeTrouvee(L, b.entree, b.entreeNom);
+      if (!d) return '';                                              // choix disparu : le micro de l'iPad prend le relais
+      if (d.id !== b.entree) { b.entree = d.id; b.entreeNom = String(d.label || ''); CTRL.saveSoon(); }
+      return d.id;
+    }
     const x = L.find((d) => d.label && d.label !== 'ENTRÉE AUDIO' && !INTERNE.test(d.label) && d.id !== 'default' && d.id !== 'communications');
     return x ? x.id : '';
   }
@@ -111,6 +120,27 @@ const FREDONNE = (() => {
     const P = NP(); if (!P || !P.entreeEtat) return Promise.resolve(null);
     try { return Promise.resolve(P.entreeEtat()).catch(() => null); } catch (e) { return Promise.resolve(null); }
   }
+  // [REPLI] l'entrée choisie n'est plus là (lavalier débranché) : on revient à AUTO pour que le micro de l'iPad
+  // prenne le relais, et pour que le lavalier soit repris tout seul quand on le rebranche. Vrai si on a changé.
+  function basculerAuto() {
+    const b = B();
+    if (b.entree === 'auto') return false;
+    b.entree = 'auto'; b.entreeNom = ''; CTRL.saveSoon();
+    return true;
+  }
+  // [ROUTE] état réel du micro natif : entrée utilisée, externe ou iPad, repli après débranchement.
+  function etatMicroNatif(e) {
+    if (!e || typeof e !== 'object') return;
+    if (e.actif === false) return;                 // au repos : on garde le dernier état réel pour l'affichage
+    const avant = M.natif;
+    const entree = String(e.entree || '').trim();
+    if (!entree && !avant) return;
+    const externe = !!e.externe, repli = !!e.repli;
+    M.natif = { entree: entree || (avant && avant.entree) || '', externe, repli, voulu: String(e.voulu || 'AUTO') };
+    if (M.natif.entree) { M.label = M.natif.entree.toUpperCase(); M.externe = externe; }
+    if (repli && !(avant && avant.repli) && basculerAuto()) UI.toast('MICRO EXTERNE DÉBRANCHÉ · MICRO iPAD');
+    else if (!repli && avant && avant.repli && externe) UI.toast('MICRO EXTERNE REBRANCHÉ · PRIS À LA PROCHAINE PRISE');
+  }
   // [PRISE NATIVE] WebKit capture souvent le micro interne même quand le dongle est choisi (bug 211192) :
   // la prise est enregistrée par AVAudioRecorder côté natif, puis décodée ici pour l'analyse habituelle.
   const natifRec = () => { const P = NP(); return !!(P && P.micStart && P.micStop); };
@@ -124,6 +154,24 @@ const FREDONNE = (() => {
         R.niveau = Math.max(0, Math.min(1, +((e && e.niveau) || 0)));
         R.crete = Math.max(R.crete * 0.92, Math.max(0, Math.min(1, +((e && e.crete) || 0))));
       });
+      P.addListener('micRoute', (e) => etatMicroNatif(e));
+      // [REPLI] l'enregistreur natif s'est arrêté tout seul (micro retiré) : on termine la prise sans attendre
+      // le minuteur, ou on relance le test sur le micro de l'iPad pour que le vumètre reparte.
+      P.addListener('micFini', (e) => {
+        if (!(e && e.perdu)) return;
+        if (R.rec && R.rec.natif) {
+          const r = R.rec; r.erreur = 'MICRO DÉBRANCHÉ · PRISE ARRÊTÉE';
+          clearTimeout(r.timer); clearTimeout(r.fin);
+          setTimeout(() => { if (R.rec === r) finaliserNatif(); }, 350);
+          return;
+        }
+        if (M.testNatif) {
+          M.testNatif = false; M.test = false;
+          UI.toast('MICRO DÉBRANCHÉ · TEST REPRIS SUR LE MICRO DE L’IPAD');
+          natifChoix({ on: false }); session(false);   // si l'utilisateur quitte l'écran, la session ne reste pas verrouillée
+          setTimeout(() => { if (!R.rec && !CAL.on && B().onglet === 'micro') tester(); }, 450);
+        }
+      });
       niveauLie = true;
     } catch (e) { /* rien */ }
   }
@@ -132,16 +180,26 @@ const FREDONNE = (() => {
     for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
     return u.buffer;
   }
-  async function choixNatif() {
-    const b = B(), L = await entrees();
-    const auto = b.entree === 'auto';
-    const d = L.find((x) => x.id === b.entree) || null;
-    return { auto, nom: auto ? '' : String((d && d.label) || '').trim() };
+  // Renvoie aussi « voulu » : l'utilisateur avait choisi une entrée précise, et elle a disparu (débranchement).
+  async function choixNatif(L0) {
+    const b = B(), L = L0 || await entrees();
+    if (b.entree === 'auto') return { auto: true, nom: '', voulu: false };
+    const d = entreeTrouvee(L, b.entree, b.entreeNom);
+    if (!d) {
+      // tant qu'iPadOS ne donne pas de libellés réels (autorisation pas encore accordée), on ne conclut pas :
+      // on garde le libellé mémorisé et le natif tranchera avec sa propre liste de ports.
+      if (b.entreeNom && !L.some((x) => x.label && x.label !== 'ENTRÉE AUDIO')) return { auto: false, nom: b.entreeNom, voulu: true };
+      return { auto: true, nom: '', voulu: true };                    // repli : le micro de l'iPad
+    }
+    if (d.id !== b.entree) { b.entree = d.id; b.entreeNom = String(d.label || ''); CTRL.saveSoon(); }
+    return { auto: false, nom: String(d.label || '').trim(), voulu: true };
   }
   async function enregistrerNatif(P) {
     await TB.init(); const c = TB.ctx; if (c.state !== 'running') await c.resume().catch(() => {});
     session(true);
-    const { auto, nom } = await choixNatif();
+    const { auto, nom, voulu } = await choixNatif();
+    if (voulu && auto && basculerAuto()) UI.toast('MICRO EXTERNE DÉBRANCHÉ · MICRO iPAD');
+    M.natif = null;   // l'affichage suivra l'entrée que micStart va réellement ouvrir
     M.preparation = true;
     try { await natifChoix({ on: true, auto, nom }); } finally { M.preparation = false; }
     const debut = c.currentTime + 0.15, t0 = debut + 4 * spb(), sec = Math.min(30, duree());
@@ -154,7 +212,8 @@ const FREDONNE = (() => {
       if (!R.rec || !R.rec.natif) return;
       try {
         const r = await P.micStart({ nom, auto, sec, sr: 24000 });
-        if ((!r || !r.ok) && R.rec) { R.rec.erreur = 'ENREGISTREMENT NATIF REFUSÉ'; finaliserNatif(); }
+        if (r && r.ok) etatMicroNatif({ actif: true, entree: r.entree, externe: r.externe, repli: r.repli, voulu: r.voulu });
+        else if (R.rec) { R.rec.erreur = 'ENREGISTREMENT NATIF REFUSÉ'; finaliserNatif(); }
       } catch (e) {
         if (R.rec) { R.rec.erreur = String((e && (e.message || e.errorMessage)) || 'ENREGISTREMENT NATIF REFUSÉ'); finaliserNatif(); }
       }
@@ -166,6 +225,7 @@ const FREDONNE = (() => {
     clearTimeout(r.timer); clearTimeout(r.fin);
     const P = NP(); let res = null;
     try { if (P && P.micStop) res = await P.micStop(); } catch (e) { res = null; }
+    if (res && res.entree) etatMicroNatif({ actif: true, entree: res.entree, externe: res.externe, repli: res.repli, voulu: res.voulu });
     const data = (res && res.data) || '';
     if (!data) {
       R.rec = null; R.msg = r.annule ? 'PRISE ANNULÉE' : (r.erreur || 'ENREGISTREMENT NATIF IMPOSSIBLE');
@@ -191,11 +251,10 @@ const FREDONNE = (() => {
       if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { UI.toast('MICRO INDISPONIBLE ICI'); return false; }
       await TB.init(); const c = TB.ctx; if (c.state !== 'running') await c.resume().catch(() => {});
       session(true);
-      const b = B(), L = await entrees();
-      let id = await choix(), st = null;
-      const d = L.find((x) => x.id === id) || null;
-      const auto = b.entree === 'auto';
-      const nom = auto ? '' : String((d && d.label) || '').trim();
+      const L = await entrees();
+      const { auto, nom, voulu } = await choixNatif(L);
+      if (voulu && auto && basculerAuto()) UI.toast('MICRO EXTERNE DÉBRANCHÉ · MICRO iPAD');
+      let id = await choix(L), st = null;
       // 1) poser la route NATIVE avant l'ouverture WebKit
       await natifChoix({ on: true, auto, nom });
       try { st = await gum(id); } catch (e) { if (id) try { st = await gum(''); } catch (e2) { /* rien */ } }
@@ -205,10 +264,13 @@ const FREDONNE = (() => {
       // 2) reposer le verrou APRÈS WebKit (il vient de configurer sa session) et lire l'entrée RÉELLE
       const etat = await natifChoix({ on: true, auto, nom });
       const apres = (await etatNatif()) || etat || null;
+      if (apres) etatMicroNatif({ actif: true, entree: apres.entree, externe: apres.externe, repli: apres.repli, voulu: apres.voulu });
       const tr = st.getAudioTracks()[0];
       const lab = String((apres && apres.entree) || (tr && tr.label) || 'MICRO').toUpperCase();
       M.label = lab; M.externe = !INTERNE.test(lab);
       if (!auto && nom && !INTERNE.test(nom) && !M.externe) UI.toast('iOS GARDE LE MICRO DE L’IPAD · ' + nom.toUpperCase() + ' NON PRIS EN CHARGE');
+      // [REPLI] si le flux WebKit se coupe (micro retiré), on rouvre sur le micro de l'iPad au lieu de rester muet.
+      if (tr) tr.addEventListener('ended', () => { if (M.st === st) microCoupe(); });
       M.src = c.createMediaStreamSource(st); M.gain = c.createGain(); M.gain.gain.value = B().gain;
       M.an = c.createAnalyser(); M.an.fftSize = 2048; M.buf = new Float32Array(M.an.fftSize);
       M.src.connect(M.gain); M.gain.connect(M.an); M.st = st; M.tEtat = Date.now();
@@ -218,10 +280,19 @@ const FREDONNE = (() => {
   }
   function fermerMicro(sansNatif) {
     if (!M.st) return;
+    const st = M.st;
+    M.st = null; M.an = null; M.test = false; R.niveau = 0; R.crete = 0; M.label = ''; M.externe = false; M.natif = null;
     try { M.src.disconnect(); M.gain.disconnect(); } catch (e) { /* déjà débranché */ }
-    M.st.getTracks().forEach((x) => x.stop()); M.st = null; M.an = null; M.test = false; R.niveau = 0; R.crete = 0; M.label = ''; M.externe = false;
+    st.getTracks().forEach((x) => x.stop());
     if (!sansNatif) natifChoix({ on: false });
     session(false);
+  }
+  // [REPLI] le flux WebKit s'arrête (micro retiré, session reprise) : on rallume le micro de l'iPad sans attendre.
+  async function microCoupe() {
+    const t = M.test;
+    fermerMicro(true);
+    if (basculerAuto()) UI.toast('MICRO EXTERNE DÉBRANCHÉ · MICRO iPAD');
+    if (t) await tester();
   }
   async function arreterTestNatif() {
     if (!M.testNatif) return;
@@ -237,7 +308,9 @@ const FREDONNE = (() => {
     }
     // sur iPad, le test passe aussi par le micro natif : WebKit afficherait le niveau du micro interne
     if (natifRec()) {
-      const P = NP(), { auto, nom } = await choixNatif();
+      const P = NP(), { auto, nom, voulu } = await choixNatif();
+      if (voulu && auto && basculerAuto()) UI.toast('MICRO EXTERNE DÉBRANCHÉ · MICRO iPAD');
+      M.natif = null;
       session(true);
       M.preparation = true;
       try { await natifChoix({ on: true, auto, nom }); } finally { M.preparation = false; }
@@ -245,10 +318,11 @@ const FREDONNE = (() => {
       try {
         const r = await P.micStart({ nom, auto, sec: 60, sr: 24000 });
         if (!r || !r.ok) throw new Error('refusé');
+        if (r.entree) etatMicroNatif({ actif: true, entree: r.entree, externe: r.externe, repli: r.repli, voulu: r.voulu });
         M.test = true; M.testNatif = true; R.msg = 'TEST MICRO · LE VUMÈTRE DOIT PASSER DANS LE VERT';
       } catch (e) {
         await natifChoix({ on: false }); session(false);
-        const m = String((e && (e.message || e.errorMessage)) || 'MICRO EXTERNE NON SÉLECTIONNÉ PAR iOS');
+        const m = String((e && (e.message || e.errorMessage)) || 'MICRO INDISPONIBLE · VÉRIFIEZ L’AUTORISATION');
         UI.toast(m.slice(0, 140));
       }
       return;
@@ -263,18 +337,32 @@ const FREDONNE = (() => {
   }
   async function entreeSuivante() {
     const b = B(), L = await entrees();
-    const ids = ['auto'].concat(L.map((d) => d.id)), k = Math.max(0, ids.indexOf(b.entree));
-    b.entree = ids[(k + 1) % ids.length];
-    CTRL.saveSoon();
-    const d = L.find((x) => x.id === b.entree);
-    UI.toast('ENTRÉE : ' + (b.entree === 'auto' ? 'AUTO (MICRO EXTERNE D’ABORD)' : String((d && d.label) || 'ENTRÉE').toUpperCase()));
-    if (M.st && !R.rec) { const t = M.test; fermerMicro(); if (t) await tester(); }
-    else if (M.st && R.rec) UI.toast('ENTRÉE CHANGÉE · ELLE S’APPLIQUERA À LA PROCHAINE PRISE');
+    M.natif = null;   // l'état réel précédent ne doit pas masquer le nouveau choix
+    // un choix mémorisé qui n'existe plus (lavalier débranché) revient à AUTO, qui prend le micro de l'iPad
+    if (b.entree !== 'auto' && !entreeTrouvee(L, b.entree, b.entreeNom)) {
+      b.entree = 'auto'; b.entreeNom = ''; CTRL.saveSoon();
+      UI.toast('ENTRÉE DISPARUE · AUTO (MICRO EXTERNE SINON iPAD)');
+    } else {
+      const ids = ['auto'].concat(L.map((d) => d.id)), k = Math.max(0, ids.indexOf(b.entree));
+      b.entree = ids[(k + 1) % ids.length];
+      const d = L.find((x) => x.id === b.entree);
+      b.entreeNom = d ? String(d.label || '') : '';
+      CTRL.saveSoon();
+      UI.toast('ENTRÉE : ' + (b.entree === 'auto' ? 'AUTO (MICRO EXTERNE D’ABORD · SINON iPAD)' : String((d && d.label) || 'ENTRÉE').toUpperCase()));
+    }
+    if (M.testNatif && !R.rec) { await arreterTestNatif(); await tester(); }
+    else if (M.st && !R.rec) { const t = M.test; fermerMicro(); if (t) await tester(); }
+    else if (R.rec) UI.toast('ENTRÉE CHANGÉE · ELLE S’APPLIQUERA À LA PROCHAINE PRISE');
   }
   function nomEntree() {
-    const b = B(); if (M.st) return (M.label || 'MICRO') + (M.externe ? ' · EXTERNE' : ' · IPAD');
-    if (b.entree === 'auto') return 'AUTO (MICRO EXTERNE D’ABORD)';
-    const d = M.entrees.find((x) => x.id === b.entree); return String((d && d.label) || 'ENTRÉE CHOISIE').toUpperCase();
+    const b = B();
+    // état RÉEL du micro natif (celui que l'enregistreur utilise) prioritaire sur le choix mémorisé
+    if (M.natif && M.natif.entree) return M.natif.entree.toUpperCase() + (M.natif.externe ? ' · EXTERNE' : ' · IPAD') +
+      (M.natif.repli ? ' · LAVALIER DÉBRANCHÉ' : '');
+    if (M.st) return (M.label || 'MICRO') + (M.externe ? ' · EXTERNE' : ' · IPAD');
+    if (b.entree === 'auto') return 'AUTO (MICRO EXTERNE D’ABORD · SINON iPAD)';
+    const d = entreeTrouvee(M.entrees, b.entree, b.entreeNom);
+    return String((d && d.label) || b.entreeNom || 'ENTRÉE CHOISIE').toUpperCase();
   }
 
   // ---------- prise : décompte, enregistrement (worklet tb-rec du moteur), courbe en direct ----------
@@ -771,7 +859,7 @@ const FREDONNE = (() => {
     const lEtal = [ligne(lab('VOS SONS'), etalT), ligne(calB.el), ligne(etal.el),
       h('div', { class: 'fre-aide' }, 'CALIBRER ENCHAÎNE LE TEST MICRO, UNE PRISE PAR SON — GROSSE CAISSE (BD), CAISSE CLAIRE (SN), CHARLESTON (HH) — PUIS UNE PRISE DE VALIDATION QUI DIT SI LES TROIS SONS SONT RECONNUS. À LA MAIN : UNE PRISE AVEC UN SEUL SON, PUIS « PRISE = GC ».')];
     const pMicro = h('div', { class: 'fre-p' }, ligne(lab('ENTRÉE'), entT), ligne(entree.el), ligne(lab('GAIN'), gains.el),
-      h('div', { class: 'fre-aide' }, 'AUTO PREND LE MICRO EXTERNE (USB, BLUETOOTH PAR UN ADAPTATEUR) S’IL Y EN A UN. PENDANT LA PRISE AU MICRO EXTERNE, IOS ENVOIE LE SON VERS LA SORTIE CASQUE DE CET APPAREIL. LE VUMÈTRE DOIT RESTER DANS LE VERT : ROUGE = SATURATION.'),
+      h('div', { class: 'fre-aide' }, 'AUTO PREND LE MICRO EXTERNE (USB, BLUETOOTH PAR UN ADAPTATEUR) S’IL Y EN A UN, SINON LE MICRO DE L’IPAD. SI LE LAVALIER EST DÉBRANCHÉ, LE MICRO DE L’IPAD PREND LE RELAIS (LE CHOIX REVIENT À AUTO) ; REBRANCHÉ, IL REPREND À LA PRISE SUIVANTE. PENDANT LA PRISE AU MICRO EXTERNE, IOS ENVOIE LE SON VERS LA SORTIE CASQUE DE CET APPAREIL. LE VUMÈTRE DOIT RESTER DANS LE VERT : ROUGE = SATURATION.'),
       ...lEtal);
     const panneaux = { brief: pBrief, notes: pNotes, micro: pMicro };
     const el = h('div', { class: 'ech-v ech-v7 fre' }, actions.el, h('div', { class: 'fre-l fre-haut' }, etat, vu), alerte, onglets.el, pBrief, pNotes, pMicro);
@@ -791,12 +879,21 @@ const FREDONNE = (() => {
         if (M.an) mesurer();
         if (R.rec) enDirect(); if (R.ecoute) programmer();
         const b = B(), bat = b.role === 'batterie', o = b.onglet;
-        // [ENTRÉE] la liste des périphériques change (dongle branché, autorisation accordée) : on la relit.
-        if (o === 'micro' && Date.now() - (M.tEntrees || 0) > 2500) { M.tEntrees = Date.now(); entrees(); }
-        // [ENTRÉE] l'entrée RÉELLE côté iOS peut changer sans nous : on relit la route native et on l'affiche telle quelle.
-        if (M.st && Date.now() - (M.tEtat || 0) > 1200) {
+        // [ENTRÉE] la liste des périphériques change (dongle branché, autorisation accordée) : on la relit, et si
+        // le choix mémorisé a disparu, on repasse à AUTO (micro de l'iPad) sans attendre le prochain TESTER.
+        if (o === 'micro' && Date.now() - (M.tEntrees || 0) > 2500) {
+          M.tEntrees = Date.now();
+          entrees().then((L) => {
+            const bb = B();
+            if (bb.entree === 'auto' || !L.length || entreeTrouvee(L, bb.entree, bb.entreeNom)) return;
+            // n'agir que si iPadOS donne des libellés réels : avant l'autorisation, tout s'appelle « ENTRÉE AUDIO »
+            if (L.some((x) => x.label && x.label !== 'ENTRÉE AUDIO') && basculerAuto()) UI.toast('MICRO EXTERNE DÉBRANCHÉ · MICRO iPAD');
+          });
+        }
+        // [ENTRÉE] l'entrée RÉELLE côté iOS peut changer sans nous : on relit la route native (même sans flux WebKit).
+        if (o === 'micro' && Date.now() - (M.tEtat || 0) > 1200) {
           M.tEtat = Date.now();
-          etatNatif().then((e) => { if (!e || !M.st) return; const l = String(e.entree || '').toUpperCase(); if (l) { M.label = l; M.externe = !INTERNE.test(l); } });
+          etatNatif().then((e) => etatMicroNatif(e));
         }
         const s = [bat ? 1 : 0, o].join('|');
         if (s !== sig) {
@@ -821,7 +918,7 @@ const FREDONNE = (() => {
         for (const x of all) x.sync();
         if (o === 'notes') dessiner(cv, C);
       },
-      exit() { CAL.on = 0; CAL.val = 0; if (R.rec) arreter(); else if (M.test) { if (M.testNatif) arreterTestNatif(); else { M.test = false; fermerMicro(); } } stopEcoute(); kb.stopAll(); }   // la prise s'arrête et s'analyse quand même
+      exit() { CAL.on = 0; CAL.val = 0; M.natif = null; if (R.rec) arreter(); else if (M.test) { if (M.testNatif) arreterTestNatif(); else { M.test = false; fermerMicro(); } } stopEcoute(); kb.stopAll(); }   // la prise s'arrête et s'analyse quand même
     };
   }
 

@@ -1,6 +1,6 @@
 # TAMBOUR BATTERIE — Versioning et journal de correction
 
-Dernière mise à jour : **2026-12-12 00:05** (Indian/Mauritius)
+Dernière mise à jour : **2026-12-13 16:45** (Indian/Mauritius)
 
 - Dépôt : <https://github.com/y2f6wttndr-lab/PROTOPORTRAIT>
 - CI GitHub Actions : <https://github.com/y2f6wttndr-lab/PROTOPORTRAIT/actions>
@@ -9,8 +9,8 @@ Dernière mise à jour : **2026-12-12 00:05** (Indian/Mauritius)
 - L’IPA n’est **pas signée** : la resigner avec Sideloadly, AltStore ou TrollStore avant installation.
 
 Ce fichier sert de **référence de régression** : il décrit l’état d’avant le build 32,
-ce que le build 32 change, comment le tester et comment revenir en arrière sans chercher
-dans l’historique.
+les correctifs 33 (keypad), 34 (DJ) et micro (§12), comment les tester et comment
+revenir en arrière sans chercher dans l’historique.
 
 ---
 
@@ -21,7 +21,7 @@ dans l’historique.
 | **31** | 2026-12-11 20:20 (run) / 20:42 (artefact) | run [31](https://github.com/y2f6wttndr-lab/PROTOPORTRAIT/actions/runs/48823858960), commit `471de970fb8216cf4639d8b61e8a84a696bbcc94` | **référence avant build 32** · succès | la sélection s’affiche, puis l’audio/route revient au micro de l’iPad |
 | **32** | 2026-12-11 21:20 | run [33](https://github.com/y2f6wttndr-lab/PROTOPORTRAIT/actions/runs/48835089048), commit `5e2ca61a9b49305a17bb11f1dee42479545b9f9c` (« 16TH ») | **build 32 = run 33**, succès · artefact `TAMBOUR-BATTERIE-1.0-33` | **OK** (test utilisateur) ; entrée un peu forte → atténuation ajoutée depuis |
 | **33** (pad) | 2026-12-11 21:45 (code) | arbre de travail, non poussé | keypad natif `GCKeyboard` + profil clavier F13–F24 | à pousser / compiler (run 34) |
-| **34** (DJ) | 2026-12-12 00:00 (code) | arbre de travail, non poussé | module DJ : maître/esclave, CUE, `⟲`, forme d'onde du live TAMBOUR (§11) | vérifié ici, **à pousser / compiler** |
+| **34** (DJ + micro) | 2026-12-13 16:45 (code) | arbre de travail, non poussé | module DJ (§11) + **repli sur le micro de l’iPad quand le lavalier est débranché** (§12) | vérifié ici ; **à pousser / compiler** |
 
 ### Numérotation à ne pas confondre
 
@@ -268,6 +268,11 @@ Attendu :
 
 Le message liste les entrées vues par `AVAudioSession.availableInputs`.
 
+> Depuis le correctif §12, ce message ne doit plus apparaître quand le lavalier est
+> simplement débranché : la prise bascule sur le micro de l’iPad. S’il apparaît
+> encore, l’IPA installée n’a pas le correctif (§12.6) ou aucun micro n’est
+> disponible.
+
 - Si le dongle **n’est pas** dans la liste : iOS ne le présente pas comme entrée
   dans cette catégorie/mode. Vérifier `category` / `.allowBluetooth` /
   `availableInputs` ; essayer un mode `.voiceChat` ou `.videoChat` (à faire dans
@@ -284,8 +289,10 @@ c’est `AVAudioRecorder` qui n’a pas pris la bonne route.
 
 1. Vérifier que `micStart` a été appelé (message d’erreur ou non).
 2. Ajouter temporairement dans `micStart` un log de
-   `currentRoute.inputs` **après** `record()` ; si l’entrée est `BuiltInMic`,
-   la route n’a pas suivi : re-tenter `setPreferredInput` ou vérifier la catégorie.
+   `currentRoute.inputs` **après** `record()` ; si l’entrée est `BuiltInMic` alors
+   que le lavalier est branché, la route n’a pas suivi : re-tenter
+   `setPreferredInput` ou vérifier la catégorie. Depuis §12, `BuiltInMic` est normal
+   si le lavalier a été débranché (repli `micRepli`).
 3. Vérifier que le dongle n’est pas un périphérique **A2DP seul** (pas de micro) :
    il doit apparaître en HFP/headset/USB.
 4. En dernier recours : build 31 + dictaphone pour confirmer que le dongle est
@@ -371,6 +378,7 @@ repasse par WebKit. Le verrou natif du build 31 reste en place.
 | 32 | 2026-12-11 21:20 | — | **enregistrement natif** `AVAudioRecorder` + test natif | run 33 **succès** (artefact `…-33`) ; **micro OK** (un peu fort), keypad toujours absent |
 | 33 (pad) | 2026-12-11 21:45 | — | keypad `GCKeyboard` + remap F13–F24, atténuation micro | **à pousser / compiler** (run 34) |
 | 34 (DJ) | 2026-12-12 00:00 | — | **module DJ** : maître/esclave (SYNC du cross = choix du maître), départ/arrêt commandés, lecture calée, CUE = retour au point (appui long = poser), `⟲` retour au début, hot cue qui joue, forme d'onde du live TAMBOUR sans routage (§11) | vérifié ici (`verifier.js`, `fichier-unique.py`, rendu Edge) ; **à compiler** |
+| 34 · micro | 2026-12-13 16:45 | — | **repli micro** : lavalier débranché → micro de l’iPad, choix remis à AUTO, route réelle annoncée à la page, prise/test relancés (§12) | vérifié ici (`node --check`, `verifier.js`, `fichier-unique.py`) ; **à compiler** |
 
 À chaque nouveau build, ajouter une ligne et mettre à jour le tableau du §1.
 
@@ -632,3 +640,121 @@ Le build 34 ne touche ni le graphe audio, ni le moteur de rendu, ni le module
 natif : un retour au build 33 se fait en reprenant les trois fichiers
 (`moteur/moteur.js`, `interface/ui-dj.js`, `interface/controle.js`) puis
 `python3 outils/fichier-unique.py`. Le comportement du build 33 reste décrit au §2.
+
+---
+
+## 12. Correctif micro — le lavalier débranché rend la main au micro de l’iPad
+
+### 12.1 Symptôme (builds 32 à 34)
+
+- Lavalier choisi dans **SAMPLER → FREDONNE → MICRO**, puis débranché : `TESTER` et
+  `ENREGISTRER` échouent ou restent muets, avec un message du type
+  « MICRO EXTERNE NON TROUVÉ PAR iOS · DISPO : … » ; le vumètre reste à zéro.
+- Le micro de l’iPad **ne revient pas** tout seul : l’écran continue d’afficher le
+  dongle choisi, et la prise suivante retente le port disparu.
+
+### 12.2 Cause
+
+1. `micStart` (Swift) n’acceptait que deux cas : `micRouteOk()` vrai, ou une entrée
+   externe déjà active. Avec **seulement le micro interne**, `micRouteOk()` était
+   faux (la branche AUTO exigeait un port externe) : la prise était refusée.
+2. Le verrou natif (`micNom` / `micType`) n’était jamais lâché quand l’appareil
+   disparaissait ; la page gardait un `deviceId` mort et l’affichait.
+3. Aucun événement ne prévenait la page du changement de route : l’étiquette de
+   l’onglet MICRO n’était relue que lorsqu’un flux WebKit était ouvert (`M.st`),
+   ce qui n’est pas le cas de la prise native.
+
+### 12.3 Ce que fait le correctif
+
+#### Côté natif — `TambourNatifPlugin.swift`
+
+| Ajout | Rôle |
+|---|---|
+| `micRouteOk` / `appliquerMicro` | AUTO **sans appareil externe** = micro de l’iPad valable ; `setPreferredInput(nil)` relâche une préférence morte |
+| `verifierEntree` | l’entrée choisie n’est plus présentée par iOS → verrou lâché, `micRepli = true` |
+| `micStart` | n’exige plus un micro externe : enregistre sur l’entrée courante (iPad compris) et renvoie `entree`, `externe`, `repli`, `voulu` |
+| `audioRouteChanged` | sur `.oldDeviceUnavailable`, lâche le verrou et pousse l’événement `micRoute` à la page |
+| `micFige` | pendant une prise, l’entrée ne change plus toute seule (un dongle rebranché attend la prise suivante) |
+| `micStop` | renvoie aussi la route réelle (`entree`, `externe`, `repli`) |
+| minuterie de niveau | si `AVAudioRecorder` s’arrête tout seul (micro retiré), émet `micFini { perdu: true }` |
+
+#### Côté page — `interface/ui-fredonne.js`
+
+| Ajout | Rôle |
+|---|---|
+| `ST.fre.entreeNom` | mémorise le **libellé** avec le `deviceId` ; le choix est retrouvé après un rebranchement |
+| `choixNatif` / `choix` | choix mémorisé absent → retour à **AUTO** (le micro de l’iPad), avec un message |
+| `basculerAuto` | remet le choix sur AUTO et le sauvegarde ; évite les messages en double |
+| `etatMicroNatif` | affiche l’entrée **réelle** (externe ou iPad) et le repli ; reçoit `micRoute` et interroge `entreeEtat` |
+| `micFini { perdu }` | finalise la prise en cours, ou relance le test sur le micro de l’iPad |
+| flux WebKit `ended` | rouvre le micro de l’iPad sans attendre |
+| aide de l’onglet MICRO | explique le repli et le retour du lavalier à la prise suivante |
+
+### 12.4 Comportement attendu
+
+| Situation | Attendu |
+|---|---|
+| Lavalier branché, TESTER | vumètre du lavalier, étiquette `… · EXTERNE` |
+| Lavalier débranché pendant TESTER | le vumètre continue sur le micro de l’iPad, étiquette `… · IPAD · LAVALIER DÉBRANCHÉ`, choix remis à AUTO |
+| Lavalier débranché avant TESTER / ENREGISTRER | la prise démarre sur le micro de l’iPad (plus de refus) |
+| Lavalier rebranché | il reprend à la prise suivante (AUTO le choisit de nouveau) |
+| Débranché pendant une prise | la prise est finalisée avec ce qui a été capté, ou se poursuit sur l’iPad si iOS bascule l’enregistreur |
+| App sans module natif (Safari, fichier unique) | même repli, par le flux WebKit (`ended`) et AUTO |
+
+### 12.5 Fichiers modifiés
+
+- `plugins/tambour-natif/ios/Sources/TambourNatifPlugin/TambourNatifPlugin.swift`
+- `interface/ui-fredonne.js`
+- `VERSIONING.md` (ce document)
+- `MODE-EMPLOI-DEV.md` / `.html` (§12.3.5, §25.2.8)
+- `tambour-batterie.html` — régénéré
+
+### 12.6 Vérification faite ici (Windows)
+
+```bash
+node --check interface/ui-fredonne.js
+node outils/verifier.js
+python3 outils/fichier-unique.py
+```
+
+Résultats : syntaxe JS OK, vérificateur **✓ app complète**, fichier unique régénéré.
+La compilation Swift n’est pas possible sous Windows : le prochain run Actions doit
+être vert avant de conclure.
+
+### 12.7 À valider sur iPad
+
+1. Lavalier choisi, `TESTER` : le vumètre suit le lavalier.
+2. Débrancher le lavalier **pendant** le test : l’étiquette passe au micro de l’iPad
+   et le vumètre doit continuer à réagir (parler vers l’iPad).
+3. Débrancher puis `ENREGISTRER` : la prise se fait (voix de l’iPad), plus de message
+   « MICRO EXTERNE NON TROUVÉ ».
+4. Rebrancher : `TESTER` reprend le lavalier ; l’étiquette affiche `… · EXTERNE`.
+5. Débrancher pendant une prise : la prise se termine proprement (message éventuel
+   « MICRO DÉBRANCHÉ · PRISE ARRÊTÉE »), rien ne reste bloqué.
+6. Quitter FREDONNE et revenir : l’entrée affichée est celle qui sert réellement.
+
+### 12.8 Limites
+
+- Un débranchement **en cours de prise** peut couper la fin de la prise : iOS arrête
+  parfois lui-même l’`AVAudioRecorder`. Le correctif finalise sans bloquer ; il ne
+  peut pas récupérer l’audio non enregistré.
+- Le choix AUTO privilégie toujours un micro externe présent : pour enregistrer
+  volontairement au micro de l’iPad avec le lavalier branché, choisir l’entrée iPad
+  dans ENTRÉE.
+- Le test de calibrage batterie passe encore par WebKit (§25.2.6) ; le repli y est
+  assuré par le flux `ended`, pas par le natif.
+
+### 12.9 Rollback
+
+Le correctif ne touche que deux fichiers de code :
+
+```bash
+git checkout <commit-du-build-34> -- \
+  interface/ui-fredonne.js \
+  plugins/tambour-natif/ios/Sources/TambourNatifPlugin/TambourNatifPlugin.swift
+python3 outils/fichier-unique.py
+```
+
+Sans le correctif, le comportement redevient celui des builds 32–34 : le micro de
+l’iPad n’est plus accepté par `micStart` et le message « MICRO EXTERNE NON TROUVÉ
+PAR iOS » revient après le débranchement du lavalier.
