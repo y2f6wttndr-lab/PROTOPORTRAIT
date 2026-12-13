@@ -73,7 +73,8 @@ const sigDef=()=>({on:1,vol:.6,voix:1,note:0});
 function fixKit(k){if(k&&k.v){k.v.forEach((kv)=>{if(!kv)return;if(kv.type==='drum'){const a=Math.min(ALG.length-1,Math.max(0,kv.algo|0)),d=drumDef(ALG[a].id,Math.min(ALG[a].modes.length-1,Math.max(0,kv.mode|0)),kv.filt|0,{});kv.algo=a;kv.mode=d.mode;kv.filt=d.filt;kv.choke=kv.choke|0;kv.poly=kv.poly==null?1:kv.poly;kv.p=Object.assign(d.p,kv.p||{});}});k.v.forEach(kv=>{if(MODS[kv.type]&&MODS[kv.type].defaults)kv.p=Object.assign(DEFS[kv.type](),kv.p||{});kv.fx=Object.assign(fxDef(),kv.fx||{});
  // [PRESETS] un son enregistré avant les styles de preset retrouve le sien au chargement
  if(kv.preset&&!kv.style){const st=presetStyleOf(kv.type,kv.preset);if(st)kv.style=st;}});
- const ps=Array.isArray(k.pfxs)?k.pfxs:[];k.pfxs=Array.from({length:9},(_,j)=>ps[j]==null?1:ps[j]);k.mstr=Object.assign(mstrDef(),k.mstr||{});
+ // [ENVOIS] une piste sans valeur d'envoi démarre en DIRECT (0) ; seule la ligne RETOURS (9e) reste aux effets de jeu
+ const ps=Array.isArray(k.pfxs)?k.pfxs:[];k.pfxs=Array.from({length:9},(_,j)=>ps[j]==null?(j<8?0:1):ps[j]);k.mstr=Object.assign(mstrDef(),k.mstr||{});
  delete k.mb;delete k.mx;k.pfxp=Object.assign(pfxpDef(),k.pfxp||{});
  const ar=Array.isArray(k.arp)?k.arp:[];k.arp=Array.from({length:NV},(_,j)=>Object.assign(arpDef(),ar[j]||{}));k.sig=Object.assign(sigDef(),k.sig||{});k.dmq=Object.assign(dmqDef(),k.dmq||{});}return k;}
 function drumDef(id,mode,filt,p){return{type:'drum',algo:AI[id],mode,filt,choke:0,poly:1,style:'',char:'',fx:fxDef(),
@@ -91,7 +92,9 @@ const defKit=()=>({v:[
  bbd:{time:.45,fb:.4,tone:.5,ret:.6,mrate:.3,mdepth:.2,sync:1},rev:{size:.45,damp:.5,pre:.15,ret:.35},
  mst:{thr:.3,amt:.35,drive:.1,vol:.8},bus:{thr:.25,amt:.3},
  lfo:{rate:.45,shape:0,sync:1,dest:[0,0,0,5,0,0,0,0],depth:[0,0,0,.3,0,0,0,0]},
- pfxs:[1,1,1,1,1,1,1,1,1],mstr:mstrDef(),pfxp:pfxpDef(),arp:Array.from({length:NV},arpDef),sig:sigDef(),dmq:dmqDef()});
+ // [ENVOIS] au démarrage, les huit pistes sont en DIRECT : les effets globaux (delay BBD, réverb master, effets de jeu)
+ // ne reçoivent rien tant qu'on ne monte pas leur envoi. Seule la ligne RETOURS part aux effets de jeu.
+ pfxs:[0,0,0,0,0,0,0,0,1],mstr:mstrDef(),pfxp:pfxpDef(),arp:Array.from({length:NV},arpDef),sig:sigDef(),dmq:dmqDef()});
 const newStep=()=>({on:0,acc:0,rat:1,pr:0,odds:0,lk:null,nt:0,gt:1});
 const newTrack=()=>({s:Array.from({length:64},newStep),mode:0,div:0,mul:0,len:16,mute:0,grv:1});
 const newPat=()=>({t:Array.from({length:NV},newTrack),shuf:0,grv:0,galgo:0,ton:{on:0,root:0,sc:0,drums:1}});
@@ -279,6 +282,11 @@ function drumHit(v,t,vel,lk,nt=0){devLate(t);const kv=S.kit.v[v];
  let out=g;if(kv.p.velb>0){const f=ctx.createBiquadFilter();f.type='lowpass';f.frequency.value=800*Math.pow(24,1-kv.p.velb*(1-clamp(vel)));g.connect(f);out=f;}
  if(kv.p.pan){const pn=ctx.createStereoPanner();pn.pan.value=kv.p.pan;out.connect(pn);out=pn;}
  out.connect(G.V[v].inp);src.start(t);
+ // [GATE] tenu : le coup s'arrête au bout de la longueur demandée (fondu de 3 ms, aucun clic). La batterie n'a pas de
+ // note-off : c'est ici, à la source, qu'on coupe — sinon le GATE ne faisait rien sur les quatre pistes de batterie.
+ const gm=gateMul();
+ if(gm<.995){const Tv=S.pat.t[v],sd=base16()*((DIVS[Tv.div]||DIVS[0])/(MULS[Tv.mul]||MULS[0])),len=Math.max(.025,sd*gm);
+  try{g.gain.setTargetAtTime(0,t+len,.003);}catch(e){}try{src.stop(t+len+.02);}catch(e){}}
  const cur=G.V[v].cur,poly=Math.max(1,kv.poly|0),cut=(c,rl)=>{c.g.gain.setTargetAtTime(0,t,rl);try{c.src.stop(t+rl*8)}catch(e){}};
  while(cur.length>=poly)cut(cur.shift(),.004);
  if(kv.choke)for(let j=0;j<NV;j++)if(j!=v&&S.kit.v[j].choke==kv.choke){const cj=G.V[j].cur;while(cj.length)cut(cj.shift(),.006);}
@@ -378,7 +386,8 @@ function stepTrack(i,T,r){
     // locks : valeurs envoyées au début du pas, puis rétablies au pas suivant
     if(r.lk){for(const x in r.lk)post(i,{y:'p',k:x,v:getByPath(kv.p,x),t:t-.0005});r.lk=null;}
     if(st.lk){for(const x in st.lk)post(i,{y:'p',k:x,v:st.lk[x],t:t-.0004});r.lk=st.lk;}
-    const gd=Math.max(.02,(st.gt||1)*dur*.92);
+    // [GATE] gd = durée du pas × longueur écrite du pas ; tenu, le GATE raccourcit la note (voir gateMul)
+    const gd=Math.max(.02,(st.gt||1)*dur*.92*gateMul());
     for(let j=0;j<rat;j++){const tj=t+j*dur/rat;post(i,{y:'on',n,v:vel*(j?.85:1),t:tj});post(i,{y:'off',n,t:tj+(rat>1?dur/rat*.8:gd)});}
     emit({t,type:'on',v:i,n});}}}
  r.tick++;r.next+=dur;
@@ -747,6 +756,11 @@ function click(t,acc){if(!ctx||!ctx.destination)return;if(!CLK)clickBufs();const
 /* ============================ [interface] EFFETS DE JEU ============================ */
 const PFXN=['CRUSH','PITCH','REVERB','STUTTER','FILTER','REVERSE','DIRTY','COMPRESSOR','COMB','RING','CUTTER','TALKBOX','VIBROFLANGE','DUB','TEMPO DELAY','GATE','ROLL'];
 const PFX={on:Array(16).fill(0),x:Array(16).fill(.5)};
+// [GATE] le GATE (VANILLA, 16e effet) coupe la LONGUEUR DES NOTES : tenu, il raccourcit chaque note de toutes les pistes,
+// qu'elles passent par les effets ou soient en direct (l'envoi aux effets démarre à zéro, voir defKit). Barre en bas :
+// longueur écrite ; barre en haut : note de 8 %. Le seuil, lui, reste dans le worklet (le bus des effets est coupé net
+// sous le seuil : queues de réverb, souffle). Appliqué à la programmation : les notes déjà parties ne bougent pas.
+const gateMul=()=>PFX.on[15]?clamp(1-.92*clamp(PFX.x[15]),.08,1):1;
 function pfxSet(k,on,x){k=k|0;if(k<0||k>15)return;const m={y:'fx',k};if(x!=null){PFX.x[k]=clamp(x);m.x=PFX.x[k];}if(on!=null){PFX.on[k]=on?1:0;m.on=PFX.on[k];}
  if(G&&G.pfx&&!O)G.pfx.port.postMessage(m);emit({type:'pfx',k});}
 function pfxKill(){PFX.on.fill(0);if(G&&G.pfx&&!O)G.pfx.port.postMessage({y:'kill'});emit({type:'pfx',k:-1});}
@@ -899,7 +913,7 @@ function arpSched(hz){for(let i=4;i<NV;i++){const A=ARPS[i];if(!A.run)continue;c
   let g=0;while(A.next<hz&&g++<64){const d=arpDur(i),r=C.rate|0;let t=Math.max(A.next,ctx.currentTime);
    // shuffle du séquenceur sur les pas impairs, pour les vitesses binaires (1/8, 1/16, 1/32)
    if(playing&&A.k%2===1&&(r===1||r===3||r===5))t+=(S.pat.shuf||0)*.5*d;
-   const gd=Math.max(.015,d*clamp(C.gate,.05,1.5));
+   const gd=Math.max(.015,d*clamp(C.gate,.05,1.5)*gateMul());   // [GATE] l'arpège suit le même raccourcissement
    const ns=arpNotes(C,A);
    // [ARPÈGE → RÉGLAGE] cible = un réglage (filtre, morphing…) : pas de note, une valeur par pas ; l'interface
    // l'applique au temps du pas (CTRL.mod). Sinon on joue les notes comme avant.
@@ -1505,7 +1519,7 @@ const layBase=(i,t)=>!S.lay||!S.lay[i]?true:!!layOn(S.lay[i][0],t);
 function layHits(i,pos,t,dur,pass,muted){const L=S.lay&&S.lay[i];if(!L||muted)return;
  for(let k=1;k<8;k++){const C=L[k];if(!C||!layOn(C,t))continue;const st=C.s[pos];if(!st||!st.on||!layWhen(C,t,pass))continue;const vel=st.acc?1:.72;
   if(KIND[i]=='drum')drumHit(i,t,vel,null,stepNote(i,S.kit.v[i],st.nt||0));
-  else{const n=stepNote(i,S.kit.v[i],st.nt||0);post(i,{y:'on',n,v:vel,t});post(i,{y:'off',n,t:t+dur*.85});emit({t,type:'on',v:i,n});}}}
+  else{const n=stepNote(i,S.kit.v[i],st.nt||0);post(i,{y:'on',n,v:vel,t});post(i,{y:'off',n,t:t+dur*.85*gateMul()});emit({t,type:'on',v:i,n});}}}
 /* TAMBOUR·5 — moteur · DÉMASQUAGE (complète le mastering) : EQ intelligente entre les pistes.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  * Licence : GPL-3.0 (voir CREDITS.md).

@@ -610,8 +610,8 @@ FIGURE 8 - BARRE (deux lignes en paysage, une seule en portrait)
 | .mode-pop  | SMC en choix de page (MODE arme)          | MODE ou un carre                         |
 | .shift-pop | SHIFT tenu                                | relacher SHIFT                           |
 | .layer-ban | enregistrement a la volee (ST.recHold)    | relacher la touche                       |
-| .tipb      | bulle d'aide (souris 450 ms, doigt 2,6 s) | delai, ST.tips = non                     |
-| .p4-pop    | toute bulle EN PORTRAIT                   | idem, mais nee dans .p4e                 |
+| .tipb      | SUPPRIME : plus aucune bulle d'aide (le code d'affichage n'existe plus ; hideTip() est inerte) | — |
+| .p4-pop    | tout menu EN PORTRAIT                    | idem, mais ne dans .p4e                  |
 +------------+-------------------------------------------+------------------------------------------+
 ```
 

@@ -550,12 +550,13 @@ class TBPfx extends AudioWorkletProcessor{
      for(let i=0;i<n;i++){this.tdt+=(tgt-this.tdt)*cl;const w=A[i],yl=this.tdl[0].get(this.tdt),yr=this.tdl[1].get(this.tdt);
       this.tdl[0].put((L[i]+R[i])*.5*w+yr*.5);this.tdl[1].put(yl*.5);L[i]+=yl*.75;R[i]+=yr*.75;e+=Math.abs(yl)+Math.abs(yr);}
      this.quiet(k,tg,a,e<1e-5*n,n,this.tdt*1.05+.1*SR);break;}
-    case 15:{// GATE : vrai gate à seuil ; ce qui reste sous le seuil est coupé (queues de réverb, souffle, sons faibles)
-     const thO=Math.pow(10,(-60+xs*54)/20),thC=thO*.5,hold=Math.round(.025*SR),ca=1-Math.exp(-1/(.0003*SR)),cr=1-Math.exp(-1/((.06-xs*.04)*SR)),ce=Math.exp(-1/(.004*SR)),Gt=this.gt;
+    case 15:{// GATE : seuil de −54 à −6 dB ; ce qui passe dessous est coupé net (queues de réverb, souffle, notes faibles).
+     // [GATE] fermeture franche : maintien 12 ms, relâche 18 ms (avant 60 ms, le son traînait et l'effet ne s'entendait pas)
+     const thO=Math.pow(10,(-54+xs*48)/20),thC=thO*.5,hold=Math.round(.012*SR),ca=1-Math.exp(-1/(.0003*SR)),cr=1-Math.exp(-1/(.018*SR)),ce=Math.exp(-1/(.003*SR)),Gt=this.gt;
      for(let i=0;i<n;i++){const l=L[i]<0?-L[i]:L[i],r=R[i]<0?-R[i]:R[i],v=l>r?l:r;Gt.env=v>Gt.env?v:Gt.env*ce;
       if(Gt.env>=thO){Gt.o=1;Gt.h=hold;}else if(Gt.o&&Gt.env<thC){if(--Gt.h<=0)Gt.o=0;}
       const t=Gt.o?1:0;Gt.g+=(t-Gt.g)*(t>Gt.g?ca:cr);
-      const m=(1-A[i]+A[i]*Gt.g)*Gt.g;L[i]*=m;R[i]*=m;}break;}
+      const m=1-A[i]+A[i]*Gt.g;L[i]*=m;R[i]*=m;}break;}
     case 16:{// ROLL : répète la dernière tranche (1/4 → 1/64), chaque répétition s'estompe ; relâcher rend le son
      const T=this.sh;for(let i=0;i<n;i++){T[0][(s0+i)&M]=L[i];T[1][(s0+i)&M]=R[i];}
      if(a===0&&tg===0)break;

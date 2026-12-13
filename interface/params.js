@@ -143,7 +143,10 @@ const PARAMS = (() => {
     { n: 'COMB', t: 'up', f: (x) => (1 + x * 19).toFixed(1) + ' ms' }, { n: 'RING', t: 'up', f: (x) => hz(30 * Math.pow(2000 / 30, x)) },
     { n: 'CUTTER', t: 'st', L: ['1 MES.', '1/2', '1/4', '1/8', '1/16', '1/32', '1/64'] }, { n: 'TALKBOX', t: 'up', f: (x) => 'AEIOU'[Math.min(4, Math.round(x * 4))] },
     { n: 'VIBROFLANGE', t: 'bi', hi: 'FLANGER', lo: 'WOBBLE', f: (x) => Math.round(Math.abs(x - 0.5) * 200) + ' %' }, { n: 'DUB', t: 'st', L: ['1/8', '3/16', '1/4', '3/8', '1/2'] },
-    { n: 'TEMPO DELAY', t: 'st', L: ['1/16', '1/8', '3/16', '1/4', '3/8', '1/2'] }, { n: 'GATE', t: 'up', f: (x) => 'SEUIL ' + Math.round(-60 + x * 54) + ' dB' },
+    { n: 'TEMPO DELAY', t: 'st', L: ['1/16', '1/8', '3/16', '1/4', '3/8', '1/2'] },
+    // [GATE] il coupe la LONGUEUR DES NOTES : le moteur raccourcit chaque note des huit pistes (voir gateMul), et le
+    // seuil du même geste coupe ce qui reste sous le niveau sur le bus des effets. Barre en bas = note entière, en haut = 8 %.
+    { n: 'GATE', t: 'up', f: (x) => 'NOTE ' + Math.round((1 - 0.92 * Math.max(0, Math.min(1, x))) * 100) + ' %' },
     // [DJ] ROLL : répétition calée sur le tempo (1/4 → 1/64), dans la liste des effets des cases STRAWBERRY / VANILLA
     { n: 'ROLL', t: 'st', L: ['1/4', '1/8', '1/16', '1/32', '1/64'] }];
   const pfxText = (k, x) => { const d = PFX[k]; return d.t === 'st' ? d.L[Math.min(d.L.length - 1, Math.floor(x * d.L.length))] : d.f(x); };
@@ -175,16 +178,20 @@ const PARAMS = (() => {
         { n: 'OPÉRATEUR 4', k: opPage(4) }, { n: 'FILTRE · ENV', k: P_FILT }, { n: 'MODULATION', k: P_MOD }, { n: 'MIX', k: P_MIX }];
     }
   }
+  // ---- effet globaux : l'ordre de l'écran (EFFETS ▸ MOTEUR et PISTES ▸ GLOBAL) ----
+  // Les quatre pages du moteur d'abord, DANS LEUR ORDRE D'ORIGINE (mastering, delay BBD, réverb · master, bus · retours) :
+  // c'est ce que montre le bouton MOTEUR. Les trois réglages généraux (groove · swing, son signature, démasquage) viennent
+  // ENSUITE, à la suite du bus · retours, puis les deux pages d'envois qui ferment la liste.
   const FXPAGES = [
     { n: 'MASTERING', k: ['mstr.on', 'mstr.pre', 'mstr.m0', 'mstr.m1', 'mstr.m2', 'mstr.m3', 'mst.vol', null] },
-    // [GLOBAL] deux réglages de séquence qui ne sont plus des modes à part : SWING (shuffle) et GROOVE, avec l'algorithme
-    { n: 'GROOVE · SWING', k: ['#shuf', '#grv', '#galgo', '#bpm', null, null, null, null] },
-    // [GLOBAL] le son de bienvenue et le démasquage, à côté du mastering
-    { n: 'SON SIGNATURE', k: ['sig.on', 'sig.vol', 'sig.voix', 'sig.note', null, null, null, null] },
-    { n: 'DÉMASQUAGE', k: ['dmq.on', 'dmq.q', null, null, null, null, null, null] },
     { n: 'DELAY BBD', k: ['bbd.time', 'bbd.fb', 'bbd.tone', 'bbd.ret', 'bbd.mrate', 'bbd.mdepth', 'bbd.sync', null] },
     { n: 'RÉVERB · MASTER', k: ['rev.size', 'rev.damp', 'rev.pre', 'rev.ret', 'mst.thr', 'mst.amt', 'mst.drive', 'mst.vol'] },
     { n: 'BUS BATTERIE · RETOURS', k: ['bus.thr', 'bus.amt', 'pfxs.8', null, null, null, null, null] },
+    // [GLOBAL] deux réglages de séquence qui ne sont plus des modes à part : SWING (shuffle) et GROOVE, avec l'algorithme
+    { n: 'GROOVE · SWING', k: ['#shuf', '#grv', '#galgo', '#bpm', null, null, null, null] },
+    // [GLOBAL] le son de bienvenue et le démasquage, à la suite du bus · retours
+    { n: 'SON SIGNATURE', k: ['sig.on', 'sig.vol', 'sig.voix', 'sig.note', null, null, null, null] },
+    { n: 'DÉMASQUAGE', k: ['dmq.on', 'dmq.q', null, null, null, null, null, null] },
     { n: 'ENVOIS AUX EFFETS DE JEU', k: ['pfxs.0', 'pfxs.1', 'pfxs.2', 'pfxs.3', 'pfxs.4', 'pfxs.5', 'pfxs.6', 'pfxs.7'] },
     { n: 'ENVOIS · JEU DES EFFETS', k: ['pfxp.mix', 'pfxp.att', 'pfxp.hum', 'pfxp.sw', null, null, null, null] }];
 

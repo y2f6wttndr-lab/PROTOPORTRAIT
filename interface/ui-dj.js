@@ -459,23 +459,40 @@ const DJUI = (() => {
   }
 
   // ---------- effets STRAWBERRY / VANILLA (à la place des formes d'onde, bouton EFFETS) ----------
-  // toucher le NOM = allumer / éteindre sans changer le réglage ; appui long sur le nom = choisir l'effet de la case ;
-  // la BARRE : la hauteur du doigt règle l'intensité et allume l'effet, lâcher l'éteint (sauf HOLD)
+  // [CHOIX] APPUI LONG sur la tranche d'effet = menu de choix de l'effet de la case. La tranche, c'est le NOM et la BARRE :
+  //   - sur le nom : quel que soit l'effet en place (toucher court = l'allumer / l'éteindre) ;
+  //   - sur la barre : quand la case est VIDE (une case vide n'a rien à tenir, l'appui long n'a donc aucun autre rôle) ;
+  //   - la BARRE d'une case remplie garde son geste : la hauteur du doigt règle l'intensité, l'effet reste tant qu'on
+  //     tient le doigt, lâcher l'éteint (sauf HOLD). La liste du menu est celle du moteur : 17 effets, ROLL compris.
   function fxPanel() {
     const F = () => TB.dj.FX, N = TB.pfx.names, cols = [];
+    function menuEffet(k, j, b, anchor) {
+      pop(anchor, (p) => {
+        p.classList.add('wide');
+        p.append(h('div', { class: 'pop-t' }, 'CASE ' + (j + 1) + ' · ' + (b ? 'VANILLA' : 'STRAWBERRY')));
+        p.append(h('div', { class: 'pop-s' }, 'CHOISIR L’EFFET DE CETTE CASE. ENSUITE, LA HAUTEUR DU DOIGT SUR LA BARRE RÈGLE SON INTENSITÉ ; SON NOM L’ALLUME ET L’ÉTEINT.'));
+        const r = h('div', { class: 'pop-row' });
+        N.forEach((n, e) => r.append(pbtn(n, () => { TB.dj.FX.place(k, e); UI.closePop(); }, F().slot[k] === e ? 'on' : '')));
+        r.append(pbtn('VIDE', () => { TB.dj.FX.place(k, -1); UI.closePop(); }));
+        p.append(r);
+      });
+    }
     const block = (b) => {
       const row = h('div', { class: 'djfx-row' });
       for (let j = 0; j < 8; j++) {
-        const k = b * 8 + j, nm = h('button', { class: 'djfx-nm' }, ''), fill = h('i'), bar = h('div', { class: 'djfx-bar' }, fill);
-        press(nm, { tap: () => { if (F().slot[k] < 0) return; const on = !F().on[k]; TB.dj.FX.set(k, on); if (on && !F().on[k]) toast('8 EFFETS MAX · EN COUPER UN D’ABORD'); }, long: () => pop(nm, (p) => {
-          p.classList.add('wide'); p.append(h('div', { class: 'pop-t' }, 'CASE ' + (j + 1) + ' · ' + (b ? 'VANILLA' : 'STRAWBERRY')));
-          const r = h('div', { class: 'pop-row' }); N.forEach((n, e) => r.append(pbtn(n, () => { TB.dj.FX.place(k, e); UI.closePop(); }, F().slot[k] === e ? 'on' : '')));
-          r.append(pbtn('VIDE', () => { TB.dj.FX.place(k, -1); UI.closePop(); })); p.append(r); }) });
-        let dn = false;
+        const k = b * 8 + j, nm = h('button', { class: 'djfx-nm', 'aria-label': 'Effet de la case ' + (j + 1) + ' · appui long pour choisir' }, ''), fill = h('i'), bar = h('div', { class: 'djfx-bar' }, fill);
+        press(nm, { tap: () => { if (F().slot[k] < 0) { menuEffet(k, j, b, nm); return; } const on = !F().on[k]; TB.dj.FX.set(k, on); if (on && !F().on[k]) toast('8 EFFETS MAX · EN COUPER UN D’ABORD'); }, long: () => menuEffet(k, j, b, nm) });
+        let dn = false, lt = 0;
         const setY = (e) => { const r = bar.getBoundingClientRect(); TB.dj.FX.set(k, 1, clamp(1 - (e.clientY - r.top) / r.height)); };
-        bar.addEventListener('pointerdown', (e) => { if (F().slot[k] < 0) return; e.preventDefault(); dn = true; try { bar.setPointerCapture(e.pointerId); } catch (x) { /* rien */ } setY(e); });
-        bar.addEventListener('pointermove', (e) => { if (dn) setY(e); });
-        const up = () => { if (!dn) return; dn = false; if (!F().hold) TB.dj.FX.set(k, 0); };
+        bar.addEventListener('pointerdown', (e) => {
+          if (e.button > 0) return;
+          e.preventDefault();
+          // case vide : l'appui long ouvre le menu de choix (un toucher court ne fait rien, il n'y a pas d'effet à tenir)
+          if (F().slot[k] < 0) { clearTimeout(lt); lt = setTimeout(() => { lt = 0; menuEffet(k, j, b, bar); }, 520); return; }
+          dn = true; try { bar.setPointerCapture(e.pointerId); } catch (x) { /* rien */ } setY(e);
+        });
+        bar.addEventListener('pointermove', (e) => { if (lt && F().slot[k] < 0) { clearTimeout(lt); lt = 0; } if (dn) setY(e); });
+        const up = () => { clearTimeout(lt); lt = 0; if (!dn) return; dn = false; if (!F().hold) TB.dj.FX.set(k, 0); };
         bar.addEventListener('pointerup', up); bar.addEventListener('pointercancel', up);
         cols.push({ k, nm, fill }); row.append(h('div', { class: 'djfx-c' }, nm, bar));
       }

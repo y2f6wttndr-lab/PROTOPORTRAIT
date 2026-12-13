@@ -12,6 +12,8 @@
  *   ◀ ▶ et ⏩ : selon la page (écrit sous les onglets).
  * Pas de SHIFT sur le SMC (ce bouton n'envoie rien en MIDI) : la touche SHIFT de la barre le remplace à l'écran
  *   (la maintenir : ▶ = métronome, ↶ = rétablir). Pas d'appui long : chaque bouton fait une seule chose dans une page.
+ *   Exception : page CLAVIER, SHIFT + S ouvre le SÉQUENCEUR 32 PAS (les 32 boutons deviennent les pas de la piste
+ *   choisie ; SHIFT + S encore = pas 33–64) et SHIFT + M rend le clavier 32 notes.
  *
  * Chaque page est un petit tableau à part (ci-dessous) : rangées de boutons M, S, R, ■ (SEL), molettes, faders, ◀ ▶ ⏩.
  *   rangée : { t: résumé, l(n): étiquette du bouton, on(n): voyant, down(n), up(n), id(n): cible MIDI learn }
@@ -105,17 +107,70 @@ const PAGES = (() => {
     const S = scale(), L = S.i.length, d = KROW[rw] * L + c, base = typeof KEYS !== 'undefined' && KEYS.baseOf ? KEYS.baseOf(ST.sel) : 48;
     return { n: base + S.r + 12 * Math.floor(d / L) + S.i[d % L], root: d % L === 0 };
   }
-  const kRow = (rw, t) => row(t, (c) => PARAMS.note(kNote(rw, c).n), (c) => held.has(rw + c) !== kNote(rw, c).root,
-    (c) => { held.add(rw + c); if (typeof KEYS !== 'undefined' && KEYS.start) KEYS.start('smc' + rw + c, kNote(rw, c).n, 0.85); },
-    (c) => { held.delete(rw + c); if (typeof KEYS !== 'undefined' && KEYS.stop) KEYS.stop('smc' + rw + c); });
+  // [SÉQUENCEUR 32 PAS] les mêmes 32 boutons deviennent les pas de la piste choisie :
+  //   ■ = pas 1–8 · R = 9–16 · S = 17–24 · M = 25–32 (et, page 2, 33–40 … 57–64).
+  //   SHIFT + S entre dans le séquenceur (encore SHIFT + S : page 1 ⇄ page 2) ; SHIFT + M rend le clavier 32 notes.
+  //   Un appui allume / éteint le pas ; avec SHIFT, il pose l'accent. Le pas en cours de lecture clignote.
+  const seqBase = () => (ST.clavSeqPage | 0) * 32;
+  const seqStep = (rw, c) => seqBase() + KROW[rw] * 8 + c;
+  function seqMode(on, page) {
+    ST.clavSeq = on ? 1 : 0;
+    if (page != null) ST.clavSeqPage = page ? 1 : 0;
+    if (!ST.clavSeq) ST.clavSeqPage = 0;
+    CTRL.saveSoon();
+    return ST.clavSeq;
+  }
+  function seqTitre() {
+    const T = TB.S.pat.t[ST.sel], a = seqBase() + 1, b = seqBase() + 32;
+    return 'SÉQ. 32 PAS · T' + (ST.sel + 1) + ' · ' + a + '–' + b + ' / ' + (T.len | 0) + ' · SHIFT+S ' + (ST.clavSeqPage ? 'PAS 1–32' : 'PAS 33–64') + ' · SHIFT+M CLAVIER';
+  }
+  function seqToggle(rw, c) {
+    // SHIFT + M : le clavier 32 notes · SHIFT + S : page 1 ⇄ page 2 · sinon un appui allume / éteint le pas
+    if (ST.shift && rw === 'M') { seqMode(0, 0); toast('CLAVIER 32 NOTES · T' + (ST.sel + 1) + ' · SHIFT+S = SÉQUENCEUR 32 PAS'); CTRL.emit('state', 'btn'); return; }
+    if (ST.shift && rw === 'S') { seqMode(1, ST.clavSeqPage ? 0 : 1); toast(seqTitre()); CTRL.emit('state', 'btn'); return; }
+    const i = ST.sel, T = TB.S.pat.t[i], k = seqStep(rw, c);
+    if (k >= T.s.length) return;
+    const st = T.s[k];
+    st.on = st.on ? 0 : 1; if (!st.on) st.acc = 0;
+    // allumer au-delà de la longueur allonge la piste, comme sur la matrice de l'écran
+    if (st.on && k >= T.len) { T.len = Math.min(64, Math.ceil((k + 1) / 8) * 8); if (TB.seq && TB.seq.resync) TB.seq.resync(i); }
+    toast('T' + (i + 1) + ' · PAS ' + (k + 1) + (st.on ? ' ON' : ' OFF'));
+    if (typeof NET !== 'undefined' && NET.remote) NET.send('pas:' + i + ':' + k, !!st.on);
+    CTRL.emit('pattern', i); saveSoon();
+  }
+  const sRow = (rw, t) => row(t,
+    (c) => { const k = seqStep(rw, c); return k < (TB.S.pat.t[ST.sel].len | 0) ? String((k % 8) + 1) : '·'; },
+    (c) => {
+      const i = ST.sel, T = TB.S.pat.t[i], k = seqStep(rw, c);
+      if (k >= T.len) return false;
+      const pos = TB.playing ? (ST.pos[i] | 0) : -1;
+      if (k === pos) return blink();                      // le pas qui joue
+      return !!T.s[k].on;
+    },
+    (c) => seqToggle(rw, c));
+  let seqRows = null;
+  const seqBuild = () => seqRows || (seqRows = { M: sRow('M', 'PAS 25–32'), S: sRow('S', 'PAS 17–24'), R: sRow('R', 'PAS 9–16'), SEL: sRow('SEL', 'PAS 1–8') });
+  function kRow(rw, t) {
+    const down = (c) => {
+      // SHIFT + S : le séquenceur 32 pas ; SHIFT + M (déjà dans le séquenceur) : retour au clavier
+      if (ST.shift && rw === 'S') { seqMode(1, 0); toast(seqTitre()); CTRL.emit('state', 'btn'); return; }
+      held.add(rw + c); if (typeof KEYS !== 'undefined' && KEYS.start) KEYS.start('smc' + rw + c, kNote(rw, c).n, 0.85);
+    };
+    return row(t, (c) => PARAMS.note(kNote(rw, c).n), (c) => held.has(rw + c) !== kNote(rw, c).root, down,
+      (c) => { held.delete(rw + c); if (typeof KEYS !== 'undefined' && KEYS.stop) KEYS.stop('smc' + rw + c); });
+  }
+  let clavRows = null;
+  const clavBuild = () => clavRows || (clavRows = { M: kRow('M', 'OCTAVE 4 (AIGU)'), S: kRow('S', 'OCTAVE 3 · SHIFT = SÉQUENCEUR 32 PAS'), R: kRow('R', 'OCTAVE 2'), SEL: kRow('SEL', 'OCTAVE 1 (GRAVE)') });
   D.clav = {
     n: 'CLAVIER', sc: 'clavier',
+    // [SÉQUENCEUR 32 PAS] les rangées changent selon le mode (clavier ou pas de la piste)
+    get rows() { return ST.clavSeq ? seqBuild() : clavBuild(); },
     exit() { for (const k of [...held]) { held.delete(k); if (typeof KEYS !== 'undefined' && KEYS.stop) KEYS.stop('smc' + k); } },
-    rows: { M: kRow('M', 'OCTAVE 4 (AIGU)'), S: kRow('S', 'OCTAVE 3'), R: kRow('R', 'OCTAVE 2'), SEL: kRow('SEL', 'OCTAVE 1 (GRAVE)') },
-    vpot: { t: () => { const p = PARAMS.pages(ST.sel)[Math.min(ST.page, PARAMS.pages(ST.sel).length - 1)]; return 'SON DE LA PISTE · ' + (p ? p.n : ''); }, l: (n) => { const m = CTRL.meta('slot:' + n); return m ? m.lbl : '—'; }, id: (n) => 'slot:' + n },
+    vpot: { t: () => (ST.clavSeq ? seqTitre() : (() => { const p = PARAMS.pages(ST.sel)[Math.min(ST.page, PARAMS.pages(ST.sel).length - 1)]; return 'SON DE LA PISTE · ' + (p ? p.n : ''); })()), l: (n) => { const m = CTRL.meta('slot:' + n); return m ? m.lbl : '—'; }, id: (n) => 'slot:' + n },
     fader: { t: 'NIVEAU', id: faderLvl },
     nav: {
       le: { l: 'OCTAVE −', a: () => { if (typeof KEYS !== 'undefined' && KEYS.oct) KEYS.oct(-1); } }, ri: { l: 'OCTAVE +', a: () => { if (typeof KEYS !== 'undefined' && KEYS.oct) KEYS.oct(1); } },
+      // ⏩ garde son rôle : armer la piste. Le séquenceur 32 pas s'ouvre par SHIFT + S (voir les rangées).
       ff: { l: 'ARMER LA PISTE', on: () => !!ST.arm[ST.sel], a: () => fire('arm:' + ST.sel) }
     }
   };

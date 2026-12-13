@@ -758,3 +758,139 @@ python3 outils/fichier-unique.py
 Sans le correctif, le comportement redevient celui des builds 32–34 : le micro de
 l’iPad n’est plus accepté par `micStart` et le message « MICRO EXTERNE NON TROUVÉ
 PAR iOS » revient après le débranchement du lavalier.
+
+---
+
+## 13. Demande du 14/12/2026 — neuf points (code de l’arbre de travail)
+
+Cette passe répond à la liste envoyée par l’utilisateur. Elle a été **vérifiée en
+navigateur** (Brave sans fenêtre, CDP) sur l’app réelle et le fichier unique
+reconstruit, pas seulement relue.
+
+| Point | Demande | Ce qui a changé |
+|---|---|---|
+| 1 | FREDONNE : mode LEGATO et mode STACCATO | `interface/ui-fredonne.js` : nouveau réglage **JEU** (NORMAL / LEGATO / STACCATO) dans l’onglet NOTES. Il ne modifie pas la prise : il change la durée **relue** de chaque note (`dureeDe`). LEGATO = la note tient jusqu’au début de la suivante (4 s au plus), STACCATO = un tiers de la durée mesurée (45 ms mini). Appliqué à la pré-écoute, au dessin du piano-roll, à **→ MOTIF** (`gt`) et au `.mid`. Action MIDI `fre:jeu:<mode>` |
+| 2 | Les bulles d’info au clic | `interface/ui-base.js` : tout le code d’affichage des bulles est **supprimé** (plus de `.tipb`, plus de minuterie, plus de position) ; `hideTip()` reste en appel inerte. `interface/ui-reglages.js` : le réglage « BULLES D’AIDE » disparaît de RÉGLAGES › AIDE. Vérifié : 0 élément `.tipb` après 30 touchers de boutons |
+| 3 | Le menu du clavier doit défiler | `interface/style.css` : le panneau TONALITÉ de l’écran CLAVIER défile (`.kb-mid .tn-scr .tonal`, `overflow-y:auto`, `touch-action:pan-y`) au lieu de couper les dernières rangées (TRANSPOSER et l’aide) par l’`overflow:hidden` du cadre |
+| 4 | EFFETS : DELAY BBD, RÉVERB MASTER, BUS RETOUR remplacés par GROOVE/SWING, SON SIGNATURE, DÉMASQUAGE | `interface/params.js` : `PARAMS.FXPAGES` remis dans l’ordre **MASTERING · DELAY BBD · RÉVERB · MASTER · BUS BATTERIE · RETOURS**, puis les trois réglages généraux (GROOVE · SWING, SON SIGNATURE, DÉMASQUAGE), puis les deux pages d’envois. `interface/ui-effets.js` : les onglets de la page MOTEUR sont construits **depuis `PARAMS.FXPAGES`** (9 onglets, plus aucun codé en dur). `interface/controle.js` : `fx:#shuf` / `#grv` / `#galgo` / `#bpm` renvoient au réglage global — les potards de GROOVE · SWING étaient vides. `interface/style.css` : la colonne d’onglets partage sa hauteur (elle débordait à 9) |
+| 5 | Le GATE n’est pas efficace, il doit couper la longueur des notes | `moteur/moteur.js` : nouveau `gateMul()` — le GATE (VANILLA, 16e barre) raccourcit **chaque note de chaque piste** (barre en bas = longueur écrite, en haut = 8 %). Appliqué au séquenceur (`gd`), aux couches (`layHits`), à l’arpège et **aux coups de batterie** (le coup est fondu et arrêté à la source : `drumHit` n’avait aucun note-off, d’où l’inefficacité). Le seuil du même geste, dans les trois worklets (`moteur/engine/worklet.js`, `moteur/synthe-worklet.js`, `moteur/tb-synth-module.js`), passe de −60…−6 dB à **−54…−6 dB** avec maintien 12 ms et relâche 18 ms (au lieu de 25/60 ms). Mesuré hors ligne : note tenue après relâche **−22 dB → −49 dB**, coup de batterie 150–300 ms **−20 → −40 dB** à fond |
+| 6 | DJ : appui long sur la tranche d’effet → menu de choix | `interface/ui-dj.js` : le menu est extrait dans `menuEffet()`. Appui long sur le **nom** (comme avant) et, pour une **case vide**, sur la **barre** (une case vide n’a pas d’effet à tenir). La barre d’une case remplie garde son geste (intensité au doigt, HOLD). Vérifié : menu « CASE 1 · STRAWBERRY » avec les 17 effets + VIDE |
+| 7 | Ajouter ROLL aux effets DJ | Déjà dans le moteur (`PFXN`, case 16 du worklet, `PARAMS.PFX`). Vérifié : ROLL est dans le menu de choix des 16 cases et se place (case 1 → ROLL, allumage OK) |
+| 8 | Au démarrage, effets globaux à zéro sur les huit pistes | `moteur/moteur.js` : `defKit().pfxs` = `[0,0,0,0,0,0,0,0,1]` et `fixKit` met 0 pour une piste sans valeur ; `interface/ui-base.js` : au démarrage, les envois des 8 pistes sont remis en **DIRECT** (la ligne RETOURS reste aux effets). Vérifié : `TB.pfx.sends` = `[0,0,0,0,0,0,0,0,1]` après démarrage. Conséquence directe du point 5 : les effets de jeu ne colorent plus le mix au lancement, et le GATE agit quand même (il coupe à la source) |
+| 9 | COUCHES : appui long pour enregistrer une automation | Le mécanisme existait (`ST.auLay`, `AUTO.holder`, `gridLong`/`gridTap`) ; il a été **vérifié de bout en bout** en navigateur : appui long = armement (case clignotante), un réglage bougé pendant la lecture écrit **18 valeurs dans la couche** (la base reste vide), appui court sur la case armée = « AUTOMATION ENREGISTRÉE · T1 · COUCHE 2 », appui court ensuite = « AUTOMATION COUCHE 2 COUPÉE » (bascule `want`), les courbes de la couche sont bien lues à la lecture (`AUTO.lanes`). Rien à corriger : la version testée par l’utilisateur est antérieure à ce mécanisme |
+
+### 13.1 Fichiers touchés
+
+```text
+interface/params.js        ordre des pages globales + libellé du GATE
+interface/ui-effets.js     onglets MOTEUR construits depuis PARAMS.FXPAGES
+interface/controle.js      fx:#… → réglage global ; purge des bulles
+interface/ui-base.js       démarrage : envois à zéro ; plus aucun code de bulle
+interface/ui-reglages.js   plus de réglage « BULLES D’AIDE »
+interface/ui-clavier.js    (rien : le défilement est en CSS)
+interface/ui-fredonne.js   JEU NORMAL / LEGATO / STACCATO + durée effective
+interface/ui-dj.js         menu d’effet par appui long, cases vides comprises
+interface/style.css        défilement du panneau TONALITÉ, colonne d’onglets EFFETS
+moteur/moteur.js           gateMul(), coups de batterie coupés, envois à zéro
+moteur/engine/worklet.js   GATE : seuil et fermeture
+moteur/synthe-worklet.js   idem
+moteur/tb-synth-module.js  idem
+VERSIONING.md              ce paragraphe
+```
+
+Les trois copies du worklet doivent rester identiques : `moteur/engine/worklet.js`
+est le fichier fabriqué chargé en premier, les deux autres sont les replis
+(`TB_WORKLET_TEXT` du fichier unique et `tb-synth-module.js`). L’assembleur
+(`moteur-audio/outils/assembler.js`) n’est pas dans cette copie du dépôt : la
+retouche a été faite à la main, à l’identique, dans les trois.
+
+### 13.2 Vérifications faites ici (Windows, 14/12/2026)
+
+```bash
+node outils/verifier.js            # ✓ app complète — 90 références HTML, 70 scripts JS valides
+python3 outils/fichier-unique.py   # tambour-batterie.html 7,27 Mo
+```
+
+Navigateur sans fenêtre (Brave, CDP) sur `index.html` **et** sur
+`tambour-batterie.html` :
+
+| Contrôle | Résultat |
+|---|---|
+| envois au démarrage | `[0,0,0,0,0,0,0,0,1]` |
+| onglets de la page MOTEUR | MASTERING · DELAY BBD · RÉVERB · MASTER · BUS BATTERIE · RETOURS · GROOVE · SWING · SON SIGNATURE · DÉMASQUAGE · ENVOIS AUX EFFETS DE JEU · ENVOIS · JEU DES EFFETS (9/9 visibles, colonne non débordante) |
+| potards GROOVE · SWING | SWING 12 % · GROOVE 35 % · GROOVE ALGO GROOVE 1 · TEMPO 120 BPM (avant : vides) |
+| FREDONNE JEU | `gt` du motif : NORMAL `2,5 · 0,75 · 2` ; STACCATO `0,75 · 0,25 · 0,75` ; LEGATO `4 · 4 · 3` |
+| GATE hors ligne | note tenue relâchée : −22 dB sans GATE, −49 dB GATE à fond ; coup de batterie 150–300 ms : −20 → −40 dB |
+| panneau TONALITÉ | contenu 234 px pour 214 px visibles : il défile (TRANSPOSER atteignable) |
+| bulles | 0 élément `.tipb` après 30 boutons touchés |
+| DJ | menu de choix sur appui long (nom et case vide), 17 effets dont ROLL, ROLL plaçable et allumable |
+| COUCHES | armement, écriture dans la couche (18 valeurs), arrêt + garde, bascule coupe/remet |
+
+### 13.3 À valider sur le matériel
+
+1. **SMC-Mixer** : les LED au-dessus des faders ne clignotent que si la position du
+   fader est connue — bouger **une fois chaque fader** après le branchement
+   (RÉGLAGES › MIDI › VOYANT DE PISTE = À CHAQUE NOTE, réglage avancé). Le boîtier
+   ne sait faire clignoter ces voyants, pas les allumer fixes (§18.4.4).
+2. **GATE tenu** : sur un motif de batterie, la barre haute doit hacher les coups ;
+   sur une nappe, la note doit s’arrêter net à la fin de la longueur demandée.
+3. **LEGATO** sur une prise FREDONNE réelle : les notes doivent s’enchaîner sans
+   silence entre elles, et le motif écrit doit sonner lié au séquenceur.
+4. **Envois** : au lancement, la ligne ENVOI AUX EFFETS est vide (DIRECT) ; monter
+   T1 doit faire entrer la piste dans les effets de jeu.
+
+---
+
+## 14. Demande du 14/12/2026 — points 10 et 11
+
+### 14.1 Point 10 — les LED du SMC au-dessus des faders clignotent à la note
+
+Le mécanisme était **déjà en place** : `interface/midi.js` (`faderWant` /
+`faderSync`, mode `notes`) renvoie à chaque note de la piste une valeur opposée au
+fader puis sa position exacte, ce qui fait clignoter le voyant de la tranche ;
+`ST.flash[i]` est posé sur chaque `on` / `hit` du moteur (`interface/ui-base.js`),
+donc aussi bien pour le séquenceur que pour le doigt ou les couches.
+Réglage : RÉGLAGES › MIDI (avancé) › **VOYANT DE PISTE** = À CHAQUE NOTE (défaut),
++ **DURÉE DE L’ÉCLAT** (150 ms par défaut).
+
+Limite du boîtier, pas du logiciel : le SMC ne sait **que faire clignoter** ce
+voyant, en comparant la valeur reçue à la position réelle du fader. Sans position
+connue (fader jamais bougé depuis le branchement), il n’y a rien à comparer : le
+voyant ne peut pas clignoter. Le clignotement de la touche **R** de la page
+ÉDITION, lui, reste un repère d’écran (§16.3), il ne remplace pas les LED.
+
+Ajout de cette passe : `midi.js` affiche **une fois** le message
+« SMC · BOUGEZ CHAQUE FADER UNE FOIS : SON VOYANT POURRA ALORS CLIGNOTER À CHAQUE
+NOTE » au moment où une note aurait dû faire clignoter un voyant dont la position
+n’est pas connue. Aucun autre changement : le reste fonctionnait.
+
+### 14.2 Point 11 — page CLAVIER : séquenceur 32 pas
+
+Nouveau mode de la page ■3 CLAVIER (`interface/pages.js`, `D.clav`) :
+
+| Geste | Effet |
+|---|---|
+| `SHIFT` + `S` (depuis le clavier) | Les 32 boutons deviennent les **pas 1–32** de la piste choisie : ■ = 1–8, R = 9–16, S = 17–24, M = 25–32 |
+| appui sur un pas | Allume / éteint le pas ; au-delà de la longueur de la piste, la piste s’allonge (par 8 pas, comme la matrice de l’écran) |
+| `SHIFT` + `S` (dans le séquenceur) | **Pas 33–64** (page 2) ; encore : retour aux pas 1–32 |
+| `SHIFT` + `M` | Rend le **clavier 32 notes** (mode par défaut de la page) |
+
+Voyants : pas allumé = voyant allumé, **pas en cours de lecture = clignotement**.
+Le titre des rangées et la ligne d’aide suivent le mode (`PAS 1–8`, `PAS 9–16`…),
+et la molette d’écran affiche `SÉQ. 32 PAS · T6 · 1–32 / 16 · SHIFT+S PAS 33–64 ·
+SHIFT+M CLAVIER`. Le mode est gardé d’un lancement à l’autre (`ST.clavSeq`,
+`ST.clavSeqPage`, enregistrés avec l’interface). `⏩` garde son rôle (armer la piste).
+
+Vérifié en navigateur, sur `index.html` **et** sur le fichier unique : entrée par
+`SHIFT+S`, quatre pas allumés (1, 9, 17, 25) → 4 voyants, pas 9 éteint → 3 voyants,
+`SHIFT+S` → page 33–64 et pas 33 allumé (longueur 32 → 40), `SHIFT+M` → clavier
+(`M: OCTAVE 4 (AIGU)`, `■: OCTAVE 1 (GRAVE)`).
+
+### 14.3 Fichiers touchés par les points 10 et 11
+
+```text
+interface/midi.js     une fois : message « bougez chaque fader » (point 10)
+interface/pages.js    D.clav : mode séquenceur 32 pas, SHIFT+S / SHIFT+M, voyants
+interface/controle.js ST.clavSeq / ST.clavSeqPage (défauts + sauvegarde)
+MODE-EMPLOI-DEV.md    §16.4 (page 3 CLAVIER) · rappel des voyants de fader
+```

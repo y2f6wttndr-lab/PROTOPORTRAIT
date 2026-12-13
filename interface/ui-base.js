@@ -154,39 +154,22 @@ const UI = (() => {
     el.addEventListener('wheel', (e) => { const id = getId(); if (!id) return; e.preventDefault(); CTRL.set01(id, clamp(CTRL.get01(id) - Math.sign(e.deltaY) * (e.shiftKey ? 0.005 : 0.02)), 'ui'); CTRL.gestureEnd(); }, { passive: false });
   }
 
-  // ---------- bulles d'aide (RÉGLAGES → AIDE, ou « ? » sous les onglets) ----------
-  // souris : la bulle vient au survol ; doigt : elle s'affiche 2,5 s à chaque toucher, sans empêcher le geste
+  // ---------- bulles d'aide : SUPPRIMÉES ----------
+  // [BULLES] plus aucune bulle d'info, ni au clic, ni au survol, ni à l'appui long : les libellés des boutons suffisent.
+  // Il ne reste donc AUCUN code d'affichage (plus de div .tipb, plus de minuterie, plus de position) : impossible qu'une
+  // bulle revienne par un chemin oublié. Les textes _tip posés sur les contrôles restent de simples chaînes (aucun effet),
+  // et les menus (pop) sont inchangés : ce sont des écrans de choix, pas des bulles.
+  // idTip / knobTip ne servent plus qu'à étiqueter un contrôle pour le MIDI learn et les journaux.
   function idTip(id) {
     if (!id) return null; const maps = typeof MIDI !== 'undefined' ? MIDI.mapsFor(id) : [];
     return CTRL.label(id) + (maps.length ? '\nMIDI : ' + maps.map((m) => MIDI.sigText(m)).join(' · ') : '');
   }
   function knobTip(id) {
     const m = CTRL.meta(id); if (!m) return null; const maps = typeof MIDI !== 'undefined' ? MIDI.mapsFor(id) : [];
-    return CTRL.label(id) + ' · ' + CTRL.text(id) + '\nGlisser vers le haut ou le bas · deux doigts (ou Maj) : réglage fin · double tap : valeur par défaut' + (maps.length ? '\nMIDI : ' + maps.map((x) => MIDI.sigText(x)).join(' · ') : '');
+    return CTRL.label(id) + ' · ' + CTRL.text(id) + (maps.length ? '\nMIDI : ' + maps.map((x) => MIDI.sigText(x)).join(' · ') : '');
   }
-  function tipText(el) {
-    for (let e = el; e && e !== U.app && e.nodeType === 1; e = e.parentElement) {
-      if (e._tip) { const t = typeof e._tip === 'function' ? e._tip() : e._tip; if (t) return t; }
-      if (e.dataset && e.dataset.tip) return e.dataset.tip;
-      const a = e.getAttribute('aria-label'); if (a && !e.classList.contains('scr')) return a;
-      if (e.classList.contains('scr')) return null;
-    }
-    return null;
-  }
-  let tipEl = null, tipHide = 0, hovT = 0, tipOn = null;
-  function showTip(el, ms) {
-    const t = tipText(el); if (!t) { hideTip(); return; }
-    if (!tipEl) { tipEl = h('div', { class: 'tipb lcd', role: 'tooltip' }); U.app.append(tipEl); }
-    tipEl.textContent = ''; t.split('\n').forEach((line, k) => tipEl.append(h(k ? 'span' : 'b', {}, line)));
-    tipEl.classList.add('vis'); tipOn = el;
-    const a = local(el), w = tipEl.offsetWidth, hh = tipEl.offsetHeight;
-    let y = a.y + a.h + 8; if (y + hh > U.H - 8) y = a.y - hh - 8; if (y < 6) y = 6;
-    tipEl.style.left = Math.round(clamp(a.x + a.w / 2 - w / 2, 8, U.W - 8 - w)) + 'px'; tipEl.style.top = Math.round(y) + 'px';
-    clearTimeout(tipHide); if (ms) tipHide = setTimeout(hideTip, ms);
-  }
-  function hideTip() { clearTimeout(tipHide); clearTimeout(hovT); tipOn = null; if (tipEl) tipEl.classList.remove('vis'); }
-  // [BULLES] plus aucune bulle d'aide au clic ni au survol : les libellés des boutons suffisent.
-  // Les textes _tip restent dans les contrôles (aucun affichage), et les menus (pop) sont inchangés.
+  // hideTip reste appelé par quelques écrans (changement d'écran, AIDE) : plus rien à cacher, mais l'appel ne casse pas.
+  function hideTip() { }
   function tipsInit() { }
 
   // ---------- menus (plein écran) ----------
@@ -631,6 +614,10 @@ const UI = (() => {
       if (/(^|[#&])portrait\b/i.test(location.hash) || /[?&]p4=oui\b/i.test(location.search)) { ST.p4mode = 'oui'; CTRL.saveSoon(); }
     } catch (e) { /* rien */ }
     try { TB.restoreLocal(); } catch (e) { console.warn(e); }
+    // [DÉMARRAGE] effets globaux à zéro sur les huit pistes : chaque lancement repart en DIRECT (aucun envoi vers le
+    // bus des effets de jeu, donc pas de delay BBD, de réverb master ni d'effet STRAWBERRY / VANILLA sur le mix d'origine).
+    // Les envois se remontent à la main : EFFETS › ENVOI AUX EFFETS (T1…T8), ou la page MOTEUR › ENVOIS AUX EFFETS DE JEU.
+    try { for (let k = 0; k < 8; k++) TB.pfx.send(k, 0); } catch (e) { console.warn('envois à zéro', e); }
     // [DÉMARRAGE] motif vide à chaque lancement : les pas, accents et notes repartent de zéro,
     // les sons, le kit, le tempo, le shuffle, les couches et les automations sont gardés.
     try { TB.seq.clear(); TB.commit(); TB.save(); } catch (e) { console.warn('motif vide', e); }

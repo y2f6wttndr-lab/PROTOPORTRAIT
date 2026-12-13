@@ -27,6 +27,9 @@ const FREDONNE = (() => {
   const SON_BASE = { melodie: ['fm', 'voix', 'nappe'], basse: ['bassline', 'acid', 'fm'] };
   const PLAGE = { melodie: [80, 1100], basse: [60, 700] };
   const MESURES = [1, 2, 4], GAINS = [1, 2, 4, 8, 16], ONGLETS = [['brief', 'BRIEF'], ['notes', 'NOTES'], ['micro', 'MICRO']];
+  // [JEU] comment les notes se tiennent : NORMAL (la durée mesurée), LEGATO (chaque note va jusqu'à la suivante : les notes
+  // se lient au lieu de rester séparées), STACCATO (notes piquées, un tiers de la durée, minimum 45 ms).
+  const JEUX = [['normal', 'NORMAL'], ['legato', 'LEGATO'], ['staccato', 'STACCATO']];
   const INTERNE = /ipad|iphone|built-in|intégr|internal|micro de l/i;
   const MEME = (a, b) => String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase();
   // le deviceId change au débranchement/rebranchement : on retrouve aussi l'entrée par son libellé (mémorisé).
@@ -45,10 +48,30 @@ const FREDONNE = (() => {
     if (typeof b.entree !== 'string') b.entree = 'auto';
     if (typeof b.entreeNom !== 'string') b.entreeNom = '';
     if (!ONGLETS.some((o) => o[0] === b.onglet)) b.onglet = 'brief';
+    if (!JEUX.some((j) => j[0] === b.jeu)) b.jeu = 'normal';
     b.boucle = b.boucle ? 1 : 0;
     return b;
   };
   const batterie = () => B().role === 'batterie';
+  // ---------- jeu (articulation) : durée effective d'une note ----------
+  // La prise garde toujours ses durées mesurées (n.d) : le jeu choisi ne fait que les relire, donc on peut essayer
+  // NORMAL / LEGATO / STACCATO sur la même prise, et le motif ou le .mid suivent le jeu au moment où on les écrit.
+  function suivanteDe(n) {
+    let best = null;
+    for (const m of R.notes) { if (m === n) continue; const d = m.t - n.t; if (d > 0.002 && (!best || d < best.t - n.t)) best = m; }
+    return best;
+  }
+  function dureeDe(n) {
+    if (!n) return 0.1;
+    const j = B().jeu;
+    if (j === 'staccato') return Math.max(0.045, n.d * 0.34);   // note piquée : un tiers de la durée mesurée
+    if (j === 'legato') {
+      const s = suivanteDe(n);
+      // liée : la note tient jusqu'au début de la suivante (4 s au plus, et jamais plus courte que la note écrite)
+      return s ? Math.max(n.d, Math.min(4, s.t - n.t)) : Math.max(n.d * 1.5, 0.12);
+    }
+    return n.d;
+  }
   const NOMS = () => TB.tonal.NOTES;
   const nomN = (n) => NOMS()[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
   const spb = () => 60 / (TB.S.bpm || 120);
@@ -543,6 +566,13 @@ const FREDONNE = (() => {
     n.doute = false; jouerUne(n);
   }
   function frappe(k) { const n = R.notes[R.sel]; if (!n || !batterie()) return; memo(); n.cls = k; n.p = [36, 38, 42][k]; n.doute = false; jouerUne(n); }
+  // [JEU] NORMAL / LEGATO / STACCATO : le choix s'applique aussitôt (pré-écoute, motif, .mid) — la prise n'est pas modifiée
+  function jeu(v) {
+    const b = B(); if (!JEUX.some((x) => x[0] === v) || b.jeu === v) return;
+    b.jeu = v; CTRL.saveSoon();
+    UI.toast('JEU ' + (JEUX.find((x) => x[0] === v) || [0, v])[1] + (v === 'legato' ? ' · CHAQUE NOTE TIENT JUSQU’À LA SUIVANTE' : v === 'staccato' ? ' · NOTES COURTES ET PIQUÉES' : ' · DURÉES D’ORIGINE'));
+    jouerUne(R.notes[R.sel >= 0 ? R.sel : 0]);
+  }
   function note(p) { const n = R.notes[R.sel]; if (!n || batterie() || n.p === p) return; memo(); n.p = p; n.doute = false; }
   function choisir(d) {
     if (!R.notes.length) return;
@@ -552,7 +582,7 @@ const FREDONNE = (() => {
   function jouerUne(n) {
     const c = TB.ctx; if (!c || !n) return; const t = c.currentTime + 0.02;
     if (batterie()) { TB.hit(FRAPPES[n.cls].piste, velOf(n), 0, t); return; }
-    const i = B().piste; TB.noteOn(i, n.p, velOf(n), t); TB.noteOff(i, n.p, t + Math.min(0.6, Math.max(0.15, n.d)));
+    const i = B().piste; TB.noteOn(i, n.p, velOf(n), t); TB.noteOff(i, n.p, t + Math.min(1.2, Math.max(0.12, dureeDe(n))));
   }
 
   // ---------- pré-écoute : notes programmées sur l'horloge audio, 150 ms à l'avance (comme le séquenceur) ----------
@@ -569,7 +599,7 @@ const FREDONNE = (() => {
     while (e.k < e.liste.length && e.t0 + e.liste[e.k].t < c.currentTime + 0.15) {
       const n = e.liste[e.k++], t = e.t0 + n.t, v = velOf(n) * (n.doute ? 0.8 : 1);
       if (batterie()) TB.hit(FRAPPES[n.cls].piste, v, 0, t);
-      else { const i = B().piste; TB.noteOn(i, n.p, v, t); TB.noteOff(i, n.p, t + n.d * 0.95); }
+      else { const i = B().piste; TB.noteOn(i, n.p, v, t); TB.noteOff(i, n.p, t + dureeDe(n) * 0.97); }
     }
     // [BOUCLE] la prise se rejoue tant qu'on ne l'arrête pas (le tour suivant est programmé à l'avance, comme la lecture)
     if (c.currentTime > e.fin + 0.3) {
@@ -592,7 +622,7 @@ const FREDONNE = (() => {
       let perdus = 0; for (const st of T.s) st.on = 0;
       for (const n of liste) {
         const k = Math.round(n.t / dur); if (k >= T.s.length) { perdus++; continue; }
-        Object.assign(T.s[k], { on: 1, acc: velOf(n) >= 0.85 ? 1 : 0, rat: 1, pr: 0, odds: 0, nt: nt(n), gt: Math.max(0.25, Math.round(n.d / dur * 4) / 4) });
+        Object.assign(T.s[k], { on: 1, acc: velOf(n) >= 0.85 ? 1 : 0, rat: 1, pr: 0, odds: 0, nt: nt(n), gt: Math.max(0.25, Math.round(dureeDe(n) / dur * 4) / 4) });
       }
       T.len = Math.max(1, Math.min(T.s.length, Math.round(duree() / dur)));
       CTRL.emit('pattern', i); return perdus;
@@ -608,7 +638,7 @@ const FREDONNE = (() => {
     if (!R.notes.length) { UI.toast('RIEN À EXPORTER : ENREGISTREZ D’ABORD'); return; }
     const b = B(), d = new Date(), z = (x) => String(x).padStart(2, '0');
     const nom = 'FREDONNE-' + b.role.toUpperCase() + '-' + d.getFullYear() + z(d.getMonth() + 1) + z(d.getDate()) + '-' + z(d.getHours()) + z(d.getMinutes()) + '.mid';
-    const bytes = FM().encodeMidi(R.notes.map((n) => ({ t: n.t, d: n.d, p: n.p, v: velOf(n) })), TB.S.bpm || 120);
+    const bytes = FM().encodeMidi(R.notes.map((n) => ({ t: n.t, d: dureeDe(n), p: n.p, v: velOf(n) })), TB.S.bpm || 120);
     const FS = window.Capacitor && window.Capacitor.Plugins && window.Capacitor.Plugins.Filesystem;
     if (FS) {
       try { await FS.writeFile({ path: 'TAMBOUR/MIDI/' + nom, data: b64(bytes), directory: 'DOCUMENTS', recursive: true }); UI.toast('ENREGISTRÉ : TAMBOUR/MIDI/' + nom); }
@@ -722,6 +752,7 @@ const FREDONNE = (() => {
       else if (n === 'vel') velocite(a === '+1' ? 0.1 : -0.1);
       else if (n === 'transp') transposer(+a || 0);
       else if (n === 'boucle') { b.boucle = b.boucle ? 0 : 1; if (R.ecoute) R.ecoute.loop = !!b.boucle; UI.toast('BOUCLE ' + (b.boucle ? 'OUI' : 'NON')); }
+      else if (n === 'jeu') jeu(a);
       else if (n === 'json') { if (a === 'open') { if (FJ.input) FJ.input.click(); else UI.toast('IMPORT IMPOSSIBLE ICI'); } else exporterJson(); }
     },
     label(r) {
@@ -743,6 +774,7 @@ const FREDONNE = (() => {
       if (n === 'vel') return 'FREDONNE · VÉLOCITÉ ' + (a === '+1' ? '+' : '−');
       if (n === 'transp') return 'FREDONNE · TRANSPOSER ' + (a == null || a === '0' ? '(ORIGINE)' : a);
       if (n === 'boucle') return 'FREDONNE · BOUCLE';
+      if (n === 'jeu') return 'FREDONNE · JEU ' + ((JEUX.find((x) => x[0] === a) || [0, a])[1]);
       if (n === 'json') return 'FREDONNE · FICHIER .JSON';
       if (n === 'fichier') return 'FREDONNE · FICHIER .MID / .JSON';
       return 'FREDONNE';
@@ -769,7 +801,7 @@ const FREDONNE = (() => {
     const Y = (p) => H - (p - lo + 0.5) / (hi - lo + 1) * H, rh = Math.max(8 * dpr, H / (hi - lo + 1));
     g.font = '700 ' + Math.round(14 * dpr) + 'px ' + (getComputedStyle(cv).fontFamily || 'monospace');
     N.forEach((n, j) => {
-      const x = X(n.t), w = Math.max(5 * dpr, X(n.d) - 2), y = bat ? (2 - n.cls + 0.5) / 3 * H - rh / 2 : Y(n.p) - rh / 2;
+      const x = X(n.t), w = Math.max(5 * dpr, X(dureeDe(n)) - 2), y = bat ? (2 - n.cls + 0.5) / 3 * H - rh / 2 : Y(n.p) - rh / 2;
       g.fillStyle = n.doute ? C.doute : C.ok; g.fillRect(x, y, w, rh);
       if (j === R.sel) { g.strokeStyle = C.sel; g.lineWidth = 3 * dpr; g.strokeRect(x - 2 * dpr, y - 2 * dpr, w + 4 * dpr, rh + 4 * dpr); }
       g.fillStyle = C.ink; g.fillText(bat ? FRAPPES[n.cls].n : nomN(n.p), x + 2 * dpr, Math.max(14 * dpr, y - 4 * dpr));
@@ -837,8 +869,10 @@ const FREDONNE = (() => {
       { n: '+', aria: 'MONTER LA VÉLOCITÉ DE LA NOTE CHOISIE', id: 'fre:vel:+1', tap: () => CTRL.fire('fre:vel:+1') }]);
     const boucleB = KIT.boutons([{ n: 'BOUCLE', aria: 'REJOUER LA PRISE EN BOUCLE', id: 'fre:boucle', tap: () => CTRL.fire('fre:boucle'), on: () => !!B().boucle }]);
     const transpB = KIT.boutons([{ n: 'TRANSPO ▸', aria: 'TRANSPOSER TOUTES LES NOTES', id: 'fre:transp', tap: (b) => menuTranspo(b) }]);
-    const regl = h('div', { class: 'fre-l' }, h('span', { class: 'fre-lab sm' }, 'VÉLOCITÉ'), velT, velB.el,
-      boucleB.el, transpB.el);
+    // [JEU] NORMAL / LEGATO / STACCATO : la façon dont les notes se tiennent (pré-écoute, motif et fichier .mid)
+    const jeux = KIT.puces(JEUX.map(([v, n]) => ({ n, v, id: 'fre:jeu:' + v, aria: 'JEU ' + n })), () => B().jeu, (v) => CTRL.fire('fre:jeu:' + v));
+    const regl = h('div', { class: 'fre-l' }, h('span', { class: 'fre-lab sm' }, 'JEU'), jeux.el,
+      h('span', { class: 'fre-lab sm' }, 'VÉLOCITÉ'), velT, velB.el, boucleB.el, transpB.el);
     // fichier .json : l'entrée de fichier reste cachée ; le bouton .JSON du haut ouvre le choix
     const fj = h('input', { type: 'file', accept: '.json,application/json', style: 'display:none', 'aria-label': 'Ouvrir un fichier FREDONNE .json' });
     fj.addEventListener('change', () => {
@@ -870,7 +904,7 @@ const FREDONNE = (() => {
       R.sel = best; jouerUne(R.notes[best]);
     }, id: 'fre:sel:+1' });
     let C = null, sig = '';
-    const all = [actions, onglets, roles, pistes, son, racine, gammes, oct, mesures, corr, frappes, kb, entree, gains, calB, etal, velB, boucleB, transpB];
+    const all = [actions, onglets, roles, pistes, son, racine, gammes, oct, mesures, corr, frappes, kb, entree, gains, calB, etal, velB, boucleB, transpB, jeux];
     entrees();
     return {
       el,

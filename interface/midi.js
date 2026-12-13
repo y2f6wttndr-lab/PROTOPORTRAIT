@@ -542,6 +542,13 @@ const MIDI = (() => {
     const mode = ST.ledMode || 'notes';
     for (let n = 0; n < 8; n++) {
       const v = faderWant(d, page, n, now, mode);
+      // [VOYANT DE PISTE] le boîtier ne peut faire clignoter le voyant d'un fader qu'en lui renvoyant une valeur
+      // opposée PUIS sa position exacte. Sans position connue (fader jamais bougé depuis le branchement), il n'y a
+      // rien à renvoyer : on le dit une fois, au moment où une note aurait dû faire clignoter le voyant.
+      if (v == null && !d.hint && mode === 'notes' && now - ST.flash[n] < 200) {
+        d.hint = 1;
+        if (typeof UI !== 'undefined' && UI.toast) UI.toast('SMC · BOUGEZ CHAQUE FADER UNE FOIS : SON VOYANT POURRA ALORS CLIGNOTER À CHAQUE NOTE');
+      }
       if (v == null || d.leds.get('f' + n) === v) continue;
       if (now - d.fT[n] < 300 && now - d.fsT[n] < 30) continue;   // pendant un geste : un écho toutes les 30 ms suffit
       sendFader(d, n, v, now);

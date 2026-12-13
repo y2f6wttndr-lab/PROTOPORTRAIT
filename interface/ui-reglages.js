@@ -585,9 +585,9 @@ const REG = (() => {
     dev() { return typeof DEV !== 'undefined' ? DEV.panel({ line, btn, live: (f) => live.push(f) }) : [h('p', { class: 'rpara' }, 'Outils développeur absents.')]; },
     aide() {
       const t = (a, b) => h('div', { class: 'mrow smc' }, h('span', {}, a), h('span', {}, b));
-      return [line('BULLES D’AIDE', seg(['NON', 'OUI'], ST.tips ? 1 : 0, (v) => { ST.tips = !!v; CTRL.saveSoon(); if (!v) UI.hideTip(); }),
-        h('span', { class: 'rnote' }, 'souris : survolez un bouton ; doigt : touchez-le, la bulle reste 2 secondes et le bouton agit quand même · aussi « ? » sous les onglets')),
-        h('div', { class: 'maps' },
+      // [BULLES] il n'y a plus de bulles d'info du tout : ni au clic, ni au survol, ni à l'appui long. Le réglage
+      // « BULLES D'AIDE » a donc disparu de cette page (les libellés des boutons suffisent).
+      return [h('div', { class: 'maps' },
         t('GLISSER', 'molettes et faders : glisser vers le haut ou le bas (la molette suit le doigt, elle ne saute pas)'),
         t('DEUX DOIGTS / MAJ', 'réglage fin pendant qu’on glisse'),
         t('DOUBLE TAP', 'valeur par défaut'),

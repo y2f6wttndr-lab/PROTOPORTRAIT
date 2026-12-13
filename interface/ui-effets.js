@@ -7,7 +7,8 @@
  *   PITCH, FILTER et VIBROFLANGE ont deux effets autour du milieu ; GATE = seuil. Tout ce qu'on joue ici s'enregistre en courbe (∿● ou ●).
  * MIX · DOUCEUR · HUMAIN · GROOVE (en-tête) : dosage sec/mouillé de tous les effets, entrée et sortie progressives,
  *   jeu moins mécanique (glissé, dérive, bords adoucis, répétitions qui s'estompent), grille qui suit le shuffle du séquenceur.
- * Page MOTEUR : les effets du moteur à portée de main — MASTERING (préréglage + 4 macros), DELAY BBD, RÉVERB · MASTER, BUS · RETOURS.
+ * Page MOTEUR : les effets du moteur à portée de main — MASTERING (préréglage + 4 macros), DELAY BBD, RÉVERB · MASTER,
+ *   BUS BATTERIE · RETOURS, puis GROOVE · SWING, SON SIGNATURE et DÉMASQUAGE, puis les pages d'envois (PARAMS.FXPAGES).
  * Un doigt « perdu » par le système (geste iOS, changement d'écran, appli en arrière-plan) relâche l'effet : plus de barre figée.
  * Sur le SMC (page ■6 EFFETS) : M = envoi de la piste, S = sourdine, R = maintenir, carré = jouer (tenir), molette = réglage,
  *   ◀ ▶ = STRAWBERRY / VANILLA, ⏩ = tout couper.
@@ -129,8 +130,11 @@ const EFFETS = (() => {
     const row = h('div', { class: 'fx-bars' });
     for (let n = 0; n < 8; n++) { const B = bar(n); bars.push(B); row.append(B.el); }
 
-    // ---- page MOTEUR : 4 onglets, 8 potards, mesures du mastering ----
-    const ETABS = [{ n: 'MASTERING', p: 0 }, { n: 'DELAY BBD', p: 1 }, { n: 'RÉVERB · MASTER', p: 2 }, { n: 'BUS · RETOURS', p: 3 }];
+    // ---- page MOTEUR : un onglet par page d'effets globaux (PARAMS.FXPAGES), 8 potards, mesures du mastering ----
+    // [PAGES] la liste vient de PARAMS.FXPAGES : MASTERING · DELAY BBD · RÉVERB · MASTER · BUS BATTERIE · RETOURS,
+    // puis GROOVE · SWING, SON SIGNATURE et DÉMASQUAGE, puis les deux pages d'envois. Aucun onglet n'est écrit en dur ici :
+    // ajouter une page dans PARAMS.FXPAGES l'ajoute à l'écran.
+    const ETABS = PARAMS.FXPAGES.map((pg, k) => ({ n: pg.n, p: k }));
     const etabs = ETABS.map((t, k) => { const b = h('button', { class: 'chip fx-etab' }, t.n); press(b, { tap: () => { ST.fxEng = k; ST.dirty = true; } }); return b; });
     const knobs = [...Array(8)].map(() => knob());
     const meas = h('div', { class: 'fx-meas lcd' }, h('span', {}, ''), h('div', { class: 'glare' }));
@@ -140,7 +144,7 @@ const EFFETS = (() => {
 
     const el = h('section', { class: 'scr fx' }, head, sendRow, row, engine);
     let last = '', lastSend = '', lastMeas = '';
-    const pageKeys = (k) => PARAMS.FXPAGES[[0, 1, 2, 3][k]].k;
+    const pageKeys = (k) => PARAMS.FXPAGES[(k | 0) % PARAMS.FXPAGES.length].k;
     window.addEventListener('blur', dropAll);
     document.addEventListener('visibilitychange', () => { if (document.hidden) dropAll(); });
     return {
@@ -155,7 +159,7 @@ const EFFETS = (() => {
         for (const c of play) c.sync();
         if (ss !== lastSend) { lastSend = ss; sends.forEach((b, k) => { b.textContent = k < 8 ? 'T' + (k + 1) + ' ' + TB.NAMES[k] : 'RETOURS'; b.classList.toggle('solid', !!TB.S.kit.pfxs[k]); }); }
         if (!moteur) { for (const B of bars) B.frame(); return; }
-        const e = (ST.fxEng | 0) % 4, ks = pageKeys(e);
+        const e = (ST.fxEng | 0) % PARAMS.FXPAGES.length, ks = pageKeys(e);
         etabs.forEach((b, k) => b.classList.toggle('solid', k === e));
         presets.style.display = e === 0 ? '' : 'none';
         [...presets.children].forEach((b, k) => b.classList.toggle('solid', (TB.S.kit.mstr.pre | 0) === k));
