@@ -355,23 +355,29 @@ function stepTrack(i,T,r){
  if(cn){if(!r.con||r.cp>=cn||r.cs>r.tick){r.cp=0;r.cs=r.tick;r.cyc=0;}const id=T.chain[r.cp]|0,m=T.slots[id-1];if(m&&Array.isArray(m.s)&&m.s.length){steps=m.s;L=m.len||T.len;sl=id-1;}}
  r.con=cn?1:0;
  const lt=cn?r.tick-r.cs:r.tick;
- const dur=base16()*DIVS[T.div]/MULS[T.mul],len=Math.max(1,Math.min(L,steps.length)),k=lt%len;let pos;
+ // [SÉQUENCEUR] une résolution absente ou hors bornes (projet ancien, motif importé) donnait DIVS[undefined]
+ // → dur = NaN → r.next = NaN → la piste ne planifiait plus JAMAIS (JOUER continuait, lui). On retombe sur 1/16.
+ const dv=DIVS[T.div]||DIVS[0], mu=MULS[T.mul]||MULS[0];
+ const dur=base16()*dv/mu;
+ let Lf=L; if(!isFinite(Lf)||Lf<1)Lf=16;   // longueur absente/corrompue : 16 pas au lieu de NaN
+ const len=Math.max(1,Math.min(Lf,steps.length)),k=lt%len;let pos;
  if(T.mode==0)pos=k;else if(T.mode==1)pos=len-1-k;else if(T.mode==2){const per=Math.max(1,2*len-2),q=lt%per;pos=q<len?q:per-q;}else pos=Math.floor(R()*len);
  const pass=cn?r.cyc:Math.floor(r.tick/len);let t=r.next;if(r.tick%2==1)t+=S.pat.shuf*.5*dur;
  const st=steps[pos];emit({t,type:'pos',v:i,pos,d:dur,slot:sl,chain:cn?r.cp:-1});
  // [interface] courbes d'automation : le crochet programme les réglages des synthés dans le pas et rend les verrous des batteries
  const al=auHook?auHook(i,pos,t,dur):null,mh=muHook?muHook(i,pos):null,muted=(mh==null?T.mute:mh)||!actOK(i);
  if(S.lay)layHits(i,pos,t,dur,pass,muted);
- if(st.on&&!muted&&layBase(i,t)){const[N,Dd]=ODDS[st.odds];
-  if(pass%Dd<N&&R()*100<PROBS[st.pr]){let vel=st.acc?1:.72;
+ if(st.on&&!muted&&layBase(i,t)){const[N,Dd]=ODDS[st.odds]||ODDS[0];const pr=PROBS[st.pr]==null?100:PROBS[st.pr];
+  if(pass%Dd<N&&R()*100<pr){let vel=st.acc?1:.72;
    if(T.grv&&S.pat.grv>0){const g=S.pat.galgo==3?R():GROOVE[S.pat.galgo][pos%16];vel*=1-S.pat.grv*(1-g)*.8;}
-   if(KIND[i]=='drum'){const lk=al?Object.assign(al,st.lk||{}):st.lk;curLock[i]=lk;const dn=stepNote(i,S.kit.v[i],st.nt||0);for(let j=0;j<st.rat;j++)drumHit(i,t+j*dur/st.rat,vel*(j?.85:1),lk,dn);}
+   const rat=Math.max(1,st.rat|0||1);
+   if(KIND[i]=='drum'){const lk=al?Object.assign(al,st.lk||{}):st.lk;curLock[i]=lk;const dn=stepNote(i,S.kit.v[i],st.nt||0);for(let j=0;j<rat;j++)drumHit(i,t+j*dur/rat,vel*(j?.85:1),lk,dn);}
    else{const kv=S.kit.v[i],n=stepNote(i,kv,st.nt||0);
     // locks : valeurs envoyées au début du pas, puis rétablies au pas suivant
     if(r.lk){for(const x in r.lk)post(i,{y:'p',k:x,v:getByPath(kv.p,x),t:t-.0005});r.lk=null;}
     if(st.lk){for(const x in st.lk)post(i,{y:'p',k:x,v:st.lk[x],t:t-.0004});r.lk=st.lk;}
     const gd=Math.max(.02,(st.gt||1)*dur*.92);
-    for(let j=0;j<st.rat;j++){const tj=t+j*dur/st.rat;post(i,{y:'on',n,v:vel*(j?.85:1),t:tj});post(i,{y:'off',n,t:tj+(st.rat>1?dur/st.rat*.8:gd)});}
+    for(let j=0;j<rat;j++){const tj=t+j*dur/rat;post(i,{y:'on',n,v:vel*(j?.85:1),t:tj});post(i,{y:'off',n,t:tj+(rat>1?dur/rat*.8:gd)});}
     emit({t,type:'on',v:i,n});}}}
  r.tick++;r.next+=dur;
  // [MOTIFS] fin du motif (aller-retour compris) : case suivante ; au bout de la chaîne, on repart de la première (r.cyc compte les tours, pour les odds)
@@ -414,7 +420,7 @@ function sched(hz){hz=hz==null?ctx.currentTime+.16:hz;if(!O)postPfxCfg();
 function schedTo(hz){
  while(master.next<hz){const cyc=16*Math.ceil(Math.max(...S.pat.t.map(x=>x.len))/16);
   const mt=master.tick-master.c0;if(mt>0&&mt%cyc==0)onCycle(master.next);if(master.tick%4==0){emit({t:master.next,type:'beat'});if(!O&&METRO.mode&&(METRO.mode==1||recFlag))click(master.next,master.tick%16==0);}master.tick++;master.next+=base16();}
- S.pat.t.forEach((T,i)=>{const r=trk[i];let guard=0;while(r.next<hz&&guard++<4096)stepTrack(i,T,r);});
+ S.pat.t.forEach((T,i)=>{const r=trk[i];if(!isFinite(r.next))r.next=master.next;let guard=0;while(r.next<hz&&guard++<4096)stepTrack(i,T,r);});
  if(!O){lfoAdvance(ctx.currentTime);applyCont(ctx.currentTime);arpSched(hz);}}
 function begin(t0){trk.forEach(r=>{r.tick=0;r.next=t0;r.lk=null;r.cp=0;r.cs=0;r.cyc=0;r.con=0});master.tick=0;master.c0=0;master.cyc=0;master.next=t0;
  lfoAdvance(ctx.currentTime);if(S.kit.lfo.sync)lfoSt.ph=-(t0-lfoSt.t)*lfoHz();}
