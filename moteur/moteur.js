@@ -955,7 +955,7 @@ const AMB=[
  // ---- CLUB / ÉLECTRO ----
  {id:'cyberpunk',n:'Cyberpunk / synthwave',bpm:110,shuf:0,char:'electro',drums:['kick','synth','clap','hat'],fm:'basse',tex:{type:'voix',style:'robot',preset:'ROBOT EN'},pad:'supersaw',arp:{mode:0,rate:3,oct:2},g:'CLUB / ÉLECTRO'},
  {id:'techno',n:'Techno',bpm:132,shuf:0,char:'club',drums:['technokick','synth','technoclap','hat'],fm:'basse',tex:{type:'voix',style:'robot',preset:'ROBOT EN'},pad:'sombre',arp:{mode:0,rate:3,oct:2},g:'CLUB / ÉLECTRO'},
- {id:'house',n:'House',bpm:124,shuf:.04,char:'rond',drums:['housekick','perc','houseclap','hat'],fm:'pluck',tex:{type:'voix',style:'choeur',preset:'CHŒUR FR'},pad:'brillante',arp:{mode:0,rate:2,oct:2},g:'CLUB / ÉLECTRO'},
+ {id:'house',n:'House',bpm:124,shuf:.04,char:'rond',drums:['housekick','perc','houseclap','hat'],fm:'pluck',tex:{type:'voix',style:'choeur',preset:'CHŒUR FR'},pad:'brillante',arp:{mode:0,rate:1,oct:2},g:'CLUB / ÉLECTRO'},
  {id:'dnb',n:'Drum & bass',bpm:174,shuf:0,char:'club',drums:['dnbkick','rim','dnbsnare','hat'],fm:'basse',tex:{type:'animal',style:'machine',preset:'SONAR'},pad:'drone',arp:{mode:1,rate:5,oct:2},g:'CLUB / ÉLECTRO'},
  // ---- ROCK ----
  {id:'rock',n:'Rock',bpm:120,shuf:.02,char:'acoustique',drums:['rockkick','tom','rocksnare','hat'],fm:'orgue',tex:{type:'voix',style:'chant',preset:'HOMME FR'},pad:'cordes',arp:{mode:3,rate:1,oct:1},g:'ROCK'},
