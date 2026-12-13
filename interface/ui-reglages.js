@@ -80,8 +80,16 @@ const REG = (() => {
     // [RÔLES] le rôle de cet iPad ; un rôle perso se règle ici (pages, boutons, écran de départ, ÉCO)
     role() {
       const out = [];
-      const list = h('div', { class: 'rl' }); ROLE.list().forEach((r) => list.append(btn(r.n, () => { ROLE.apply(r.id); open('role'); }, ROLE.cur() === r.id ? 'on' : '')));
-      out.push(line('RÔLE', list), h('p', { class: 'rpara' }, ROLE.get(ROLE.cur()).d + ' Ce choix est retenu par cet appareil et repris au démarrage. Appui long sur le BPM : changer de rôle de partout.'));
+      const list = h('div', { class: 'rl' }); ROLE.list().forEach((r) => list.append(btn(r.n + (r.remote ? ' · SANS SON' : ''), () => { ROLE.apply(r.id); open('role'); }, ROLE.cur() === r.id ? 'on' : '')));
+      const Rcur = ROLE.get(ROLE.cur());
+      out.push(line('RÔLE', list),
+        h('p', { class: 'rpara' }, Rcur.d + ' Ce choix est retenu par cet appareil et repris au démarrage. Appui long sur le BPM : changer de rôle de partout.'),
+        h('p', { class: 'rpara' }, 'LES RÔLES MARQUÉS « SANS SON » (TÉLÉCOMMANDE, TÉLÉCOMMANDE iPAD MINI) N’ONT AUCUN MOTEUR AUDIO : CET iPAD NE JOUE RIEN, IL PILOTE UN AUTRE TAMBOUR. POUR REJOUER ICI, PRENEZ BOÎTE À RYTHMES (OU 4 PISTES), PUIS RÉGLAGES › MIDI › PILOTER PAR = PERSONNE (JOUER ICI).'),
+        ...(Rcur.remote ? [line('REVENIR', btn('REVENIR AU JEU LOCAL', () => {
+          ST.netMode = false; ST.netOut = ''; NET.setTarget(''); NET.setMode(false); CTRL.saveSoon();
+          const p = MODULES.propose(); ROLE.apply(p && p !== 'mini' ? p : 'rythme'); open('role');
+          toast('JEU LOCAL : LE MPK ET LE CLAVIER DE L’APP JOUENT LA PISTE SÉLECTIONNÉE');
+        }, 'warn'), h('span', { class: 'rnote' }, 'QUITTE LA TÉLÉCOMMANDE ET RALLUME LE SON'))] : []));
       // [MODULES] niveau de cet iPad (modules.js) : il propose un rôle, il n'en interdit aucun
       { const nv = MODULES.niveau(), ch = MODULES.choisi(), M = MODULES.mesure(), P = MODULES.get(MODULES.propose());
         const ou = ch ? 'choisi' : M && M.n ? 'mesuré : rendu ×' + String(M.f).replace('.', ',') + ' plus vite que le temps réel'
@@ -308,6 +316,11 @@ const REG = (() => {
           if (D.virtuel) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'NON AFFECTÉ'), seg(['NE JOUE PAS', 'JOUE DES NOTES'], c.jouer ? 1 : 0, (v) => { c.jouer = v; redraw(); }),
             h('span', { class: 'rnote' }, 'un geste appris fait toujours son affectation ; ceci ne vaut que pour les gestes non appris')));
           if (D.smc && nSmc > 1) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'RÔLE'), seg([{ n: 'PREMIER (SUIT L’ÉCRAN)', v: 'principal' }, { n: 'SECOND (SA PROPRE PAGE, ⏪ + CARRÉ)', v: 'second' }], D.role, (v) => { c.role = v; redraw(); })));
+          // [CONTRÔLEUR CLASSIQUE] appareil réseau (Pi) ou USB : ses notes et CC suivent le chemin ordinaire (jeu, LEARN),
+          // au lieu de la table TAMBOUR des canaux 15/16. Le MPK et le clavier de l'app restent jouables dans les deux cas.
+          if (!D.smc) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'PROTOCOLE'),
+            seg([{ n: 'TÉLÉCOMMANDE TAMBOUR', v: 0 }, { n: 'CONTRÔLEUR CLASSIQUE', v: 1 }], c.classic ? 1 : 0, (v) => { MIDI.setClassic(D.key, v); redraw(); }),
+            h('span', { class: 'rnote' }, 'CLASSIQUE : NOTES ET CC JOUÉS ET APPRENABLES COMME UN VRAI CLAVIER · TÉLÉCOMMANDE : TABLE TAMBOUR (CANAL 16) ET NRPN (CANAL 15)')));
           if (adv && !D.smc) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'NOTES VERS'), seg([{ n: 'PISTE CHOISIE', v: -1 }].concat([...Array(8)].map((_, k) => ({ n: 'T' + (k + 1), v: k }))), c.target == null ? -1 : c.target, (v) => { c.target = v; redraw(); })));
           if (adv) rows.push(h('div', { class: 'port sub' }, h('span', { class: 'rk2' }, 'TYPE'), seg([{ n: 'AUTO', v: 'auto' }, { n: 'SMC (MACKIE)', v: 'smc' }, { n: 'CLAVIER / AUTRE', v: 'clavier' }], c.type || 'auto', (v) => { c.type = v; redraw(); }),
             h('span', { class: 'rnote' }, 'ports : ' + MIDI.ins.filter((x) => x.phys === D.key).map((x) => x.name).join(' + ') + ' · sorties : ' + (MIDI.outs.filter((o) => o.phys === D.key).map((o) => o.name).join(' + ') || 'aucune'))));
@@ -374,12 +387,20 @@ const REG = (() => {
         // [TÉLÉCOMMANDE] table TAMBOUR RÉSEAU (canal 16) : recevoir ici, ou piloter un autre TAMBOUR
         // [TÉLÉCOMMANDE] état EFFECTIF calculé, pas une case à cocher : une seule règle (PILOTER PAR = PERSONNE → reçoit)
         (() => { const e = h('span', { class: 'rtxt' }, '');
-          live.push(() => { const t = NET.remote ? 'PILOTE — NE REÇOIT PAS' : (NET.pilote ? 'PILOTÉ — REÇOIT' : 'PRÊT — REÇOIT');
+          live.push(() => { const t = NET.remote ? 'PILOTE — AUCUN SON ICI' : (NET.pilote ? 'PILOTÉ — REÇOIT' : 'PRÊT — JEU LOCAL');
             if (e.textContent !== t) e.textContent = t; });
-          return line('TÉLÉCOMMANDE', e, h('span', { class: 'rnote' }, 'reçoit quand « PILOTER PAR » est sur PERSONNE · canaux 16 (table fixe) et 15 (NRPN)')); })(),
+          return line('TÉLÉCOMMANDE', e, h('span', { class: 'rnote' }, 'PILOTER PAR = PERSONNE → CET iPAD JOUE ICI · une sortie choisie → IL PILOTE L’AUTRE TAMBOUR ET N’A PLUS DE SON · canaux 16 (table fixe) et 15 (NRPN)')); })(),
         line('PILOTER PAR', seg([{ n: 'PERSONNE (JOUER ICI)', v: '' }, { n: 'TOUTES LES SORTIES', v: '*' }].concat((MIDI.outs || []).filter((o) => !/smc/i.test(o.name)).map((o) => ({ n: o.label || o.name, v: o.key }))), NET.remote ? NET.target || '*' : '',
           (v) => { ST.netMode = v !== ''; NET.setTarget(v === '*' ? '' : v); NET.setMode(v !== ''); CTRL.saveSoon(); open('midi'); }),
           h('span', { class: 'rnote' }, NET.remote ? 'AUCUN SON ICI : vos gestes partent vers l’autre iPad (lecture et tempo reviennent de lui)' : 'choisissez la sortie vers l’autre iPad (MIDI réseau : « Session 1 »)')),
+        // [REVENIR AU JEU LOCAL] le seul bouton qui remet tout d'aplomb quand on ne comprend plus où est le son :
+        // PILOTER PAR = PERSONNE, le son revient, et si le rôle choisi était une TÉLÉCOMMANDE (aucun moteur), on reprend un rôle qui joue.
+        line('', btn('REVENIR AU JEU LOCAL', () => {
+          ST.netMode = false; ST.netOut = ''; NET.setTarget(''); NET.setMode(false); CTRL.saveSoon();
+          const r = ROLE.get(ROLE.cur());
+          if (r && r.remote) { const p = MODULES.propose(); ROLE.apply(p && p !== 'mini' ? p : 'rythme'); }
+          toast('JEU LOCAL : LE MPK ET LE CLAVIER DE L’APP JOUENT LA PISTE SÉLECTIONNÉE'); open('midi');
+        }, 'warn'), h('span', { class: 'rnote' }, 'REMET PILOTER PAR SUR PERSONNE, RALLUME LE SON, ET QUITTE LE RÔLE TÉLÉCOMMANDE SI C’ÉTAIT LUI QUI LE COUPAIT')),
         line('', btn(adv ? 'MASQUER LES RÉGLAGES AVANCÉS ▴' : 'RÉGLAGES AVANCÉS ▾', () => { adv = !adv; open('midi'); })),
         line('HORLOGE SORTIE', seg(['NON', 'OUI'], ST.clockOut ? 1 : 0, (v) => { ST.clockOut = !!v; CTRL.saveSoon(); }), h('span', { class: 'rnote' }, 'TAMBOUR émet départ, impulsions et arrêt ; jamais vers le SMC')),
       ];

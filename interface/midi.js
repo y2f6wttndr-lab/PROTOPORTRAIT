@@ -117,7 +117,11 @@ const MIDI = (() => {
     if (follow && s === 0xF2 && data.length >= 3) { TB.ext.spp(((data[2] & 127) << 7) | (data[1] & 127)); return; }
     if (follow && s === 0xF3 && data.length >= 2 && (data[1] & 127) < 16) { CTRL.fire('seqslot:' + (data[1] & 127)); return; }
     if (s >= 0xF0 || data.length < 2) return;
-    if (typeof NET !== 'undefined' && NET.recv(data, x)) return;   // [TÉLÉCOMMANDE] table TAMBOUR RÉSEAU (canal 16), table étendue et retour (canal 15)
+    // [CONTRÔLEUR CLASSIQUE] un appareil réglé « classique » ne parle pas la table TAMBOUR : ses notes et CC suivent
+    // le chemin ordinaire (jeu, LEARN, affectations), exactement comme un clavier ou un SMC. C'est ce qui permet
+    // d'utiliser le réseau du Pi comme un contrôleur ordinaire tout en jouant du MPK ou du clavier de l'app.
+    const xk = kOf(x), cx = cfg(xk);
+    if (typeof NET !== 'undefined' && !cx.classic && NET.recv(data, x)) return;   // [TÉLÉCOMMANDE] table TAMBOUR RÉSEAU (canal 16), table étendue et retour (canal 15)
     const d = dev(x), pk = d.key, c = cfg(pk), isSmc = isSmcDev(pk);
     const st = s & 0xF0, ch = (s & 15) + 1, d1 = data[1] | 0, d2 = data.length > 2 ? data[2] | 0 : 0;
     // deux ports du même appareil : le premier port qui envoie un contrôle le garde (pas de double bascule)
@@ -375,7 +379,7 @@ const MIDI = (() => {
   const NAVLBL = { play: 'LECTURE ⏵', pause: 'PAUSE ⏸', rec: 'ENREGISTREMENT ⏺', mode: 'MODE (⏪)', ff: 'AVANCE ⏩', bl: '«', br: '»', up: '▲', dn: '▼', le: '◀', ri: '▶' };
   const devs = new Map();   // appareil → { key, name, ins, outs, smc, press, leds, own, fpos, fT, fsT, fsV, fsent, ledT, meterT }
   const kOf = (a) => (typeof a === 'string' ? a : a.phys || a.key);
-  function cfg(key) { const C = ST.ctrls || (ST.ctrls = {}); let c = C[key]; if (!c) c = C[key] = { on: 1, type: 'auto', role: 'auto', page2: 'mix', target: -1 }; return c; }
+  function cfg(key) { const C = ST.ctrls || (ST.ctrls = {}); let c = C[key]; if (!c) c = C[key] = { on: 1, type: 'auto', role: 'auto', page2: 'mix', target: -1, classic: 0 }; return c; }
   function isSmcDev(a) { const k = kOf(a), c = cfg(k), d = devs.get(k); return c.type === 'smc' || (c.type === 'auto' && isSmcName(d ? d.name : a.label || a.name || k)); }
   function roleOf(a) {
     // tout SMC suit la page choisie à l'écran (MIXEUR, ÉDITION…) ; un SMC n'a sa propre page que s'il est réglé à la main en « second »
@@ -613,6 +617,9 @@ const MIDI = (() => {
     exportMaps, importMaps, resetMaps() { M.maps = defaults(); CTRL.emit('learn'); CTRL.saveSoon(); },
     removeMap(m) { M.maps = M.maps.filter((x) => x !== m); CTRL.emit('learn'); CTRL.saveSoon(); },
     isSmcName, setSmcName(name, on) { ST.smcNames = Object.assign({}, ST.smcNames, { [name]: on }); bind(); CTRL.saveSoon(); },
+    // [CONTRÔLEUR CLASSIQUE] « classique » = notes et CC traités comme un vrai clavier ; sinon table TAMBOUR (canaux 15/16)
+    setClassic(key, on) { cfg(key).classic = on ? 1 : 0; CTRL.saveSoon(); CTRL.emit('midi'); },
+    getClassic(key) { return !!cfg(key).classic; },
     test: { onMsg, owner, src, devs, ledWant, dev, faderWant } // pour les essais automatiques
   };
 })();
