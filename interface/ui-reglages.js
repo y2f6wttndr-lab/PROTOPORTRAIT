@@ -301,6 +301,27 @@ const REG = (() => {
           CTRL.emit('pattern'); CTRL.saveSoon();
           toast(n ? n + ' COURBE(S) MUTE/SOLO EFFACÉE(S)' : 'AUCUNE COURBE MUTE/SOLO ENREGISTRÉE');
         }, 'warn'), h('span', { class: 'rnote' }, 'UNE SOURDINE OU UN SOLO ENREGISTRÉ EN AUTOMATION N’EST PAS SUR LES TOUCHES M/S : LE SÉQUENCEUR LA REJOUE, ALORS QUE JOUER LA CONTOURNE')),
+        // [RÉPARER LE SÉQUENCEUR] une longueur ou une résolution absente/corrompue (motif importé, envoi réseau partiel)
+        // donne un calcul de pas NaN : la piste ne planifie plus rien, alors que JOUER continue. Ce bouton remet les huit
+        // pistes dans un état sain sans toucher aux pas ni aux sons.
+        line('SÉQUENCEUR', btn('RÉPARER LE SÉQUENCEUR', () => {
+          let n = 0;
+          for (let i = 0; i < 8; i++) {
+            const T = TB.S.pat.t[i]; if (!T) continue;
+            if (!isFinite(T.len) || T.len < 1 || T.len > 64) { T.len = 16; n++; }
+            if (!Number.isInteger(T.div) || T.div < 0 || T.div > 8) { T.div = 0; n++; }
+            if (!Number.isInteger(T.mul) || T.mul < 0 || T.mul > 4) { T.mul = 0; n++; }
+            T.mute = 0; ST.userMute[i] = 0; ST.solo[i] = 0;
+            if (typeof AUTO !== 'undefined' && AUTO.lanes) {
+              const a = AUTO.lanes(i);
+              if (a) Object.keys(a).forEach((id) => { if (/^(mute|solo):/.test(id)) AUTO.remove(i, id); });
+            }
+            if (TB.seq && TB.seq.resync) TB.seq.resync(i);
+          }
+          CTRL.applyMutes(); CTRL.commitSoon();
+          if (typeof TB.save === 'function') TB.save();
+          toast('SÉQUENCEUR RÉPARÉ · ' + n + ' RÉGLAGE(S) CORRIGÉ(S) · MUTES ET AUTOMATIONS EFFACÉS');
+        }, 'warn'), h('span', { class: 'rnote' }, 'LONGUEUR 16 ET RÉSOLUTION 1/16 SI ELLES SONT INVALIDES, MUTES/SOLOS ET LEURS AUTOMATIONS EFFACÉS, PUIS RESYNCHRONISATION DES HUIT PISTES')),
         h('p', { class: 'rpara' }, 'Sur iPad : si rien ne sort, vérifiez le volume et le bouton silencieux, puis touchez l’écran une fois. Pour un plein écran, ajoutez la page à l’écran d’accueil (Partager → Sur l’écran d’accueil).')
       ];
     },
