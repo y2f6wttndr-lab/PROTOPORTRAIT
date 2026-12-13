@@ -316,14 +316,17 @@ const SMP = (() => {
       const r = sons && sons.get(s.sid), S = r ? { n: s.n, sid: s.sid, saved: true, buf: mkBuf(r.ch, r.sr) } : { n: s.n, sid: s.sid, saved: true, manque: 1, buf: mkBuf([new Float32Array(16)], 44100) };
       if (partage) partage.set(s.sid, S); return S;
     };
-    const B = { id: rec.id, name: rec.name, kind: rec.kind, pads: rec.pads | 0, trig: rec.trig | 0, mono: rec.mono | 0, zones: rec.zones, samples: rec.samples.map(son), size: 0, date: rec.date };
+    const B = { id: rec.id, name: rec.name, kind: rec.kind, pads: rec.pads | 0, trig: rec.trig | 0, mono: rec.mono | 0, zones: rec.zones, samples: rec.samples.map(son), size: 0, date: rec.date,
+      cat: rec.cat || '', pack: rec.pack || '', packNom: rec.packNom || '', origin: rec.origin || 'perso' };
     B.size = B.samples.reduce((a, S) => a + S.buf.length * S.buf.numberOfChannels * 4, 0);
     // positions en images du tampon (suréchantillonné si besoin)
     B.samples.forEach((s, i) => { const k = s.buf._k || 1; if (k > 1) for (const z of B.zones) if (z.smp === i) { z.s0 *= k; z.e0 *= k; if (z.loop) z.loop = [z.loop[0] * k, z.loop[1] * k]; } });
     return B;
   }
-  async function add(bank) {
-    const rec = { id: uid(), name: bank.name || 'BANQUE', kind: bank.kind, pads: bank.pads | 0, date: Date.now(), zones: bank.zones, samples: bank.samples.map((s) => ({ n: s.n, ch: s.ch, sr: s.sr })) };
+  async function add(bank, meta) {
+    const M = meta || {};
+    const rec = { id: uid(), name: bank.name || 'BANQUE', kind: bank.kind, pads: bank.pads | 0, date: Date.now(), zones: bank.zones, samples: bank.samples.map((s) => ({ n: s.n, ch: s.ch, sr: s.sr })),
+      cat: M.cat || '', pack: M.pack || '', packNom: M.packNom || '', origin: M.origin || 'perso' };
     const B = live(Object.assign({}, rec, { zones: rec.zones.map((z) => Object.assign({}, z, { loop: z.loop ? z.loop.slice() : null })) }));
     BANKS.set(B.id, B); changed();
     try { await dbPut(rec); } catch (e) { B.temp = true; }
@@ -346,11 +349,38 @@ const SMP = (() => {
   // ================= import =================
   // files : objets File (ou { name, get() → ArrayBuffer }) ; renvoie les banques créées. SF2 : onPreset(list) → index du preset (ou tableau d'index)
   const AUD = /\.(wav|wave|aif|aiff|aifc|mp3|ogg|oga|opus|flac|m4a|mp4|aac|caf|webm)$/i;
+  const SB = 'tambour-soundbank/1';
+  // SOUNDBANK : un « soundbank.json » dans le ZIP décrit des programmes (un programme = une banque, avec sa catégorie).
+  // On le lit avant tout le reste pour ne pas importer un CD entier en vrac quand le pack dit quoi en faire.
+  async function lireSoundbank(files) {
+    const f = files.find((x) => /(^|\/)soundbank\.json$/i.test(x.name));
+    if (!f) return null;
+    let m; try { m = JSON.parse(new TextDecoder().decode(await f.get())); } catch (e) { console.warn('soundbank illisible', e); return null; }
+    if (!m || typeof m !== 'object' || !m.format) return null;
+    if (String(m.format) !== SB) throw new Error('soundbank ' + m.format + ' : version inconnue (attendu ' + SB + ')');
+    return { m, f };
+  }
   async function importFiles(input, opt = {}) {
     let files = [...input].map((f) => (f.get ? f : { name: f.webkitRelativePath || f.name, get: () => f.arrayBuffer() }));
     const out = [], say = opt.progress || (() => {});
     // ZIP : on les ouvre et on garde leurs fichiers
     for (const z of files.filter((f) => /\.zip$/i.test(f.name))) { say('ZIP · ' + base(z.name)); const inner = await unzip(await z.get()); files = files.filter((f) => f !== z).concat(inner); }
+    // SOUNDBANK : le ZIP porte un soundbank.json → une banque par programme, et on s'arrête là (pas d'import en vrac)
+    const sb = await lireSoundbank(files);
+    if (sb) {
+      const M = sb.m, meta = { cat: String(M.cat || '').toUpperCase().slice(0, 12), pack: String(M.id || ''), packNom: String(M.nom || ''), origin: 'pack' };
+      say('SOUNDBANK · ' + (meta.packNom || base(sb.f.name)));
+      for (const p of (Array.isArray(M.programmes) ? M.programmes : [])) {
+        const sf = p && p.sfz ? files.find((x) => x.name === p.sfz) || files.find((x) => base(x.name).toLowerCase() === base(String(p.sfz)).toLowerCase()) : null;
+        if (!sf) { console.warn('soundbank : SFZ absent', p && p.sfz); continue; }
+        let b; try { b = await fromSfz(new TextDecoder().decode(await sf.get()), sf.name, files); } catch (e) { console.warn('soundbank : programme illisible', p && p.nom, e); continue; }
+        b.name = String(p.nom || b.name);
+        say('BANQUE · ' + b.name + ' · ' + b.zones.length + ' ZONES');
+        out.push(await add(b, meta));
+      }
+      if (out.length) return out;
+      say('SOUNDBANK · aucun programme lisible · import simple');
+    }
     for (const f of files.filter((x) => /\.sf2$/i.test(x.name))) {
       say('SOUNDFONT · ' + base(f.name)); const sf = parseSf2(await f.get());
       let pick = opt.onPreset ? await opt.onPreset(sf.presets, base(f.name)) : 0; if (pick == null) continue; if (!Array.isArray(pick)) pick = [pick];

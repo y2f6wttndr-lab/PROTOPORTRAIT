@@ -72,6 +72,7 @@ const SONS = (() => {
     else p.append(UI.h('div', { class: 'pop-v' }, 'Aucune banque. Importez des sons (WAV, AIFF, MP3, OGG, FLAC, M4A…), une SoundFont (.sf2), un SFZ ou un ZIP — ou glissez-les sur l’écran.'));
     p.append(UI.h('div', { class: 'pop-row' }, UI.pbtn('IMPORTER DES FICHIERS…', () => { UI.closePop(); pick(false, i); }), canDir() ? UI.pbtn('IMPORTER UN DOSSIER…', () => { UI.closePop(); pick(true, i); }) : null,
       B && B.kind === 'kit' && B.zones.length > 1 ? UI.pbtn('KIT → PISTES 1–4', () => { kitToDrums(B); reopen(); }) : null));
+    if (B && B.pack) p.append(UI.h('div', { class: 'pop-v' }, 'SOUNDBANK · ' + B.packNom.toUpperCase() + (B.cat ? ' · ' + B.cat : '') + ' · ' + B.zones.length + ' SON' + (B.zones.length > 1 ? 'S' : '')));
     if (!B) return;
     if (i >= 4) p.append(UI.h('div', { class: 'pop-s' }, 'JEU'), UI.seg([{ n: 'UN ÉCHANTILLON (TRANSPOSÉ)', v: 0 }, { n: 'CLAVIER (ZONES DE LA BANQUE)', v: 1 }], kv.p.map | 0, (v) => { TB.setParam(i, 'map', v); TB.commit(); UI.kitRev++; }));
     if (B.zones.length > 1 && !(i >= 4 && kv.p.map === 1)) {
@@ -115,7 +116,7 @@ const SONS = (() => {
         UI.h('span', { class: 'rnote' }, L.length ? L.length + ' banque' + (L.length > 1 ? 's' : '') + ' · ' + mb(L.reduce((a, b) => a + b.size, 0)) + ' dans ce navigateur' : 'aucune banque'))));
       for (const B of L) {
         const used = TB.S.kit.v.map((kv, k) => (kv.type === 'sample' && kv.p.bank === B.id ? 'T' + (k + 1) : null)).filter(Boolean).join(' ');
-        box.append(UI.h('div', { class: 'mrow bank' }, UI.h('span', { class: 'src' }, B.name.toUpperCase()), UI.h('span', { class: 'tg' }, (B.kind === 'kit' ? 'KIT' : 'INSTRUMENT') + ' · ' + B.zones.length + ' SON' + (B.zones.length > 1 ? 'S' : '') + ' · ' + mb(B.size) + (used ? ' · ' + used : '') + (B.temp ? ' · NON GARDÉE' : '')),
+        box.append(UI.h('div', { class: 'mrow bank' }, UI.h('span', { class: 'src' }, B.name.toUpperCase()), UI.h('span', { class: 'tg' }, (B.cat ? B.cat + ' · ' : '') + (B.kind === 'kit' ? 'KIT' : 'INSTRUMENT') + ' · ' + B.zones.length + ' SON' + (B.zones.length > 1 ? 'S' : '') + ' · ' + mb(B.size) + (used ? ' · ' + used : '') + (B.temp ? ' · NON GARDÉE' : '')),
           rb('→ T' + (ST.sel + 1), () => { assign(ST.sel, B); toast('« ' + B.name.toUpperCase() + ' » → T' + (ST.sel + 1)); }),
           B.kind === 'kit' && B.zones.length > 1 ? rb('KIT → T1–T4', () => kitToDrums(B)) : UI.h('span', {}, ''),
           rb('SUPPRIMER', () => UI.pop(null, (p) => { p.append(UI.h('div', { class: 'pop-t' }, 'SUPPRIMER « ' + B.name.toUpperCase() + ' » ?'), UI.h('div', { class: 'pop-v' }, used ? 'Les pistes ' + used + ' n’auront plus de son.' : 'La banque est effacée de ce navigateur.'),
