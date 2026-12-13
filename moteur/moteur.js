@@ -114,40 +114,40 @@ function act(fn){commit();const r=fn();commit();return r;}
 function restore(str){const o=JSON.parse(str);S.kit=fixKit(o.kit);S.pat=o.pat;H.cur=str;pushAllParams();applyParams();}
 function undo(){commit();if(!H.u.length)return false;H.r.push(H.cur);restore(H.u.pop());return true;}
 function redo(){commit();if(!H.r.length)return false;H.u.push(H.cur);restore(H.r.pop());return true;}
-﻿/* TAMBOURÂ·5 â€” moteur Â· Contexte audio : worklet, graphe (tranches, bus, BBD, rÃ©verb, master), application des rÃ©glages, init.
- * Morceau du moteur : assemblÃ© avec les autres dans www/moteur/moteur.js par Â« node outils/assembler.js Â» (voir sources/moteur/LISEZMOI.md).
+﻿/* TAMBOUR·5 — moteur · Contexte audio : worklet, graphe (tranches, bus, BBD, réverb, master), application des réglages, init.
+ * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
 /* ============================ CONTEXTE AUDIO ============================ */
 let ctx=null,G=null,SR=48000,LIVE=null,O=null,wkReady=new WeakMap();
 const nodes=Array(NV).fill(null);
-// le module est fabriquÃ© Ã  partir du texte de la fonction : blob (https, localhost) puis data: (fichier ouvert en local, file://)
+// le module est fabriqué à partir du texte de la fonction : blob (https, localhost) puis data: (fichier ouvert en local, file://)
 let WKSRC=null,WKURL=null;
 function wkSrc(){if(WKSRC)return WKSRC;const a=typeof TB_MODULES_DSP=='function'?TB_MODULES_DSP():'{}';const b=typeof TB_INSTRUMENTS_DSP=='function'?TB_INSTRUMENTS_DSP():'{}';WKSRC='('+TB_SYNTH_WORKLET.toString()+')('+((a!='{}'||b!='{}')?'Object.assign('+a+','+b+')':'null')+');';return WKSRC;}
 async function loadWorklet(c){if(wkReady.get(c))return;
  if(typeof self!=='undefined'&&self.TB_WORKLET_TEXT){try{const b=URL.createObjectURL(new Blob([self.TB_WORKLET_TEXT],{type:'application/javascript'}));await c.audioWorklet.addModule(b);URL.revokeObjectURL(b);wkReady.set(c,1);return;}catch(e){try{await c.audioWorklet.addModule('data:application/javascript;charset=utf-8,'+encodeURIComponent(self.TB_WORKLET_TEXT));wkReady.set(c,1);return;}catch(e2){}}}
- if(!c.__tbNouveau){c.__tbNouveau=1;try{await c.audioWorklet.addModule('moteur/engine/worklet.js');wkReady.set(c,1);return;}catch(e){}}if(!c.audioWorklet)throw new Error('AudioWorklet indisponible (navigateur trop ancien ou page non sÃ©curisÃ©e)');
- // [interface] le module est prÃ©parÃ© une seule fois (les aperÃ§us du son en crÃ©ent un contexte Ã  chaque fois)
+ if(!c.__tbNouveau){c.__tbNouveau=1;try{await c.audioWorklet.addModule('moteur/engine/worklet.js');wkReady.set(c,1);return;}catch(e){}}if(!c.audioWorklet)throw new Error('AudioWorklet indisponible (navigateur trop ancien ou page non sécurisée)');
+ // [interface] le module est préparé une seule fois (les aperçus du son en créent un contexte à chaque fois)
  const src=wkSrc();let err=null;
  if(!WKURL)WKURL=URL.createObjectURL(new Blob([src],{type:'application/javascript'}));
  try{await c.audioWorklet.addModule(WKURL);wkReady.set(c,1);}catch(e){err=e;}
  if(!wkReady.get(c)){try{await c.audioWorklet.addModule('data:application/javascript;charset=utf-8,'+encodeURIComponent(src));wkReady.set(c,1);}catch(e){err=e;}}
- // [interface] dernier recours : le mÃªme module en fichier (pages hÃ©bergÃ©es dont la politique de sÃ©curitÃ© refuse blob: et data:)
- if(!wkReady.get(c)){const f=(typeof self!='undefined'&&self.TB_WORKLET_URL)||'moteur/tb-synth-module.js';try{await c.audioWorklet.addModule(f);wkReady.set(c,1);}catch(e){throw new Error('Chargement du moteur temps rÃ©el impossible : '+(err&&err.message)+' / '+e.message);}}}
-// [stabilitÃ©] un rÃ©glage identique n'est pas renvoyÃ© : chaque envoi modifie la file d'automation que lit le fil audio
+ // [interface] dernier recours : le même module en fichier (pages hébergées dont la politique de sécurité refuse blob: et data:)
+ if(!wkReady.get(c)){const f=(typeof self!='undefined'&&self.TB_WORKLET_URL)||'moteur/tb-synth-module.js';try{await c.audioWorklet.addModule(f);wkReady.set(c,1);}catch(e){throw new Error('Chargement du moteur temps réel impossible : '+(err&&err.message)+' / '+e.message);}}}
+// [stabilité] un réglage identique n'est pas renvoyé : chaque envoi modifie la file d'automation que lit le fil audio
 function sp(p,v,tc){tc=tc||.012;if(p._tv===v&&p._tc===tc)return;p._tv=v;p._tc=tc;const t=ctx.currentTime;try{if(p.cancelAndHoldAtTime)p.cancelAndHoldAtTime(t);else{const x=p.value;p.cancelScheduledValues(t);p.setValueAtTime(x,t);}}catch(e){}p.setTargetAtTime(v,t,tc);}
 function curve(k){const n=2048,c=new Float32Array(n),d=Math.tanh(k);for(let i=0;i<n;i++){const x=i/(n-1)*2-1;c[i]=Math.tanh(k*x)/d;}return c;}
-// [stabilitÃ©] la branche saturÃ©e (WaveShaper surÃ©chantillonnÃ© Ã—2) n'est branchÃ©e que quand le drive sert : 9 tranches Ã— 2 de calcul en moins au repos
+// [stabilité] la branche saturée (WaveShaper suréchantillonné ×2) n'est branchée que quand le drive sert : 9 tranches × 2 de calcul en moins au repos
 function mkDrive(c){const i=c.createGain(),dry=c.createGain(),pre=c.createGain(),sh=c.createWaveShaper(),wet=c.createGain(),o=c.createGain();
  sh.curve=curve(3);sh.oversample=ECO?'none':'2x';wet.gain.value=0;i.connect(dry);dry.connect(o);pre.connect(sh);sh.connect(wet);wet.connect(o);
  let on=false,offT=0;
  return{i,o,set(d){if(d>.0005){if(offT){clearTimeout(offT);offT=0;}if(!on){on=true;i.connect(pre);}}
   sp(dry.gain,1-d);sp(pre.gain,(1+d*12)/3);sp(wet.gain,d*.8);
   if(d<=.0005&&on&&!offT){if(O){on=false;try{i.disconnect(pre);}catch(e){}}else offT=setTimeout(()=>{offT=0;if(on&&wet.gain._tv<=.0005*.8){on=false;try{i.disconnect(pre);}catch(e){}}},300);}}};}
-// compresseur sans anticipation (worklet tb-dyn) : mÃªmes AudioParams que DynamicsCompressorNode, sans les 6 ms de retard
+// compresseur sans anticipation (worklet tb-dyn) : mêmes AudioParams que DynamicsCompressorNode, sans les 6 ms de retard
 function mkDyn(c,clip){const n=new AudioWorkletNode(c,'tb-dyn',{numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[2],channelCount:2,channelCountMode:'explicit',processorOptions:{clip:!!clip}});
  for(const k of['threshold','knee','ratio','attack','release'])n[k]=n.parameters.get(k);return n;}
-// [MODULE DJ] interrupteur lu au dÃ©marrage de l'app (RÃ‰GLAGES â€º AUDIO â€º MODULE DJ) : NON = TAMBOUR seul, sans platines, effets DJ,
-// entrÃ©e vinyle, Mixfader ni session iOS Â« enregistrement + lecture Â» ; sert aussi Ã  vÃ©rifier d'oÃ¹ viennent les craquements
+// [MODULE DJ] interrupteur lu au démarrage de l'app (RÉGLAGES › AUDIO › MODULE DJ) : NON = TAMBOUR seul, sans platines, effets DJ,
+// entrée vinyle, Mixfader ni session iOS « enregistrement + lecture » ; sert aussi à vérifier d'où viennent les craquements
 const DJK='tambour5.dj',DJ_ON=(()=>{try{return localStorage.getItem(DJK)!=='non';}catch(e){return true;}})();
 function setDjOn(b){try{localStorage.setItem(DJK,b?'oui':'non');}catch(e){}}
 function buildGraph(c){
@@ -165,17 +165,17 @@ function buildGraph(c){
  return {c,moteur,V,an,sum:somme,djb:somme,djfxIn,pfx:port(inst('fx.jeu')),mst:port(inst('master.mst')),djfx:port(inst('fx.jeu')),last:Array.from({length:NV},()=>({}))};
 }
 function use(g){G=g;ctx=g.c;SR=ctx.sampleRate;}
-// [DÃ‰VELOPPEUR] notes parties en retard (heure prÃ©vue dÃ©jÃ  passÃ©e quand elles arrivent au moteur) : lu par RÃ‰GLAGES â€º DÃ‰VELOPPEUR
+// [DÉVELOPPEUR] notes parties en retard (heure prévue déjà passée quand elles arrivent au moteur) : lu par RÉGLAGES › DÉVELOPPEUR
 const DEVST={late:0,ev:0};function devLate(t){if(!ctx||O||t==null)return;DEVST.ev++;if(t<ctx.currentTime-.002)DEVST.late++;}
 const revLen=x=>.3+x*x*5.2;
 function makeIR(size,damp,c=ctx,sr=SR){const SR=sr,L=(ECO||MOY)&&typeof OfflineAudioContext!=='undefined'&&!(c instanceof OfflineAudioContext)?Math.min(ECO?1.6:3,revLen(size)):revLen(size),n=Math.ceil(L*SR),b=c.createBuffer(2,n,SR);
  for(let ch=0;ch<2;ch++){const d=b.getChannelData(ch);let lp=0;for(let i=0;i<n;i++){const t=i/n,a=.08+.9*Math.pow(1-damp,.7)*(1-t*damp);lp+=Math.max(.02,a)*((R()*2-1)-lp);d[i]=lp*Math.pow(1-t,2.2+size*.6)*(i<SR*.004?i/(SR*.004):1);}}
  return b;}
-// [stabilitÃ©] fabriquer la rÃ©verb (des centaines de milliers d'Ã©chantillons) bloque l'Ã©cran : pendant un geste, on attend qu'il s'arrÃªte
+// [stabilité] fabriquer la réverb (des centaines de milliers d'échantillons) bloque l'écran : pendant un geste, on attend qu'il s'arrête
 let irT=0;function irSoon(){clearTimeout(irT);irT=setTimeout(()=>{irT=0;const g=LIVE;if(!g)return;const R3=S.kit.rev,k=Math.round(R3.size*50)+','+Math.round(R3.damp*50);
  if(k!==g.irk){g.irk=k;g.conv.buffer=makeIR(R3.size,R3.damp,g.c,g.c.sampleRate);}},200);}
 function bbdTime(){const B=S.kit.bbd;return clamp(B.sync?BBDDIV[Math.min(7,Math.floor(B.time*8))]*60/S.bpm:.02*Math.pow(100,B.time),.01,2.4);}
-// [stabilitÃ©] pendant un geste, applyParams est appelÃ© Ã  chaque mouvement du doigt : on regroupe (au plus une fois toutes les 16 ms)
+// [stabilité] pendant un geste, applyParams est appelé à chaque mouvement du doigt : on regroupe (au plus une fois toutes les 16 ms)
 let apT=0;function applyParamsSoon(){if(O||!G||G!==LIVE){applyParams();return;}if(apT)return;apT=setTimeout(()=>{apT=0;applyParams();},16);}
 function applyParams(){
  if(!G||!G.moteur)return;const m=G.moteur,K=S.kit;
@@ -195,43 +195,43 @@ function applyParams(){
  for(const id of ['comp.batterie','comp.batterie.fx'])m.regler(id,{threshold:-(bu.thr||0)*36,ratio:br,makeup:Math.pow(10,(bu.thr||0)*36*(1-1/br)*.4/20)});
  postMst();postPfxCfg();G.last.forEach(l=>{for(const x in l)delete l[x]});applyCont(ctx.currentTime);
 }
-// latence demandÃ©e : 'min' (le plus petit tampon que le navigateur accepte), 'normale' ('interactive'), 'stable' ('balanced', par dÃ©faut),
-// 'large' ('playback', le plus grand tampon : pour les iPad qui craquent encore). [stabilitÃ©] STABLE par dÃ©faut ; nouvelle clÃ© de rangement
-// iPad (app native) : grand tampon par dÃ©faut, sinon le son craque dÃ¨s qu'on touche l'Ã©cran (v3 : nouveau dÃ©faut pour tous les iPad)
+// latence demandée : 'min' (le plus petit tampon que le navigateur accepte), 'normale' ('interactive'), 'stable' ('balanced', par défaut),
+// 'large' ('playback', le plus grand tampon : pour les iPad qui craquent encore). [stabilité] STABLE par défaut ; nouvelle clé de rangement
+// iPad (app native) : grand tampon par défaut, sinon le son craque dès qu'on touche l'écran (v3 : nouveau défaut pour tous les iPad)
 const IOSAPP=(()=>{try{const C=window.Capacitor;return!!(C&&C.isNativePlatform&&C.isNativePlatform()&&C.getPlatform()==='ios');}catch(e){return false;}})();
 const LATK='tambour5.latence.v3',LATH={min:0,normale:'interactive',stable:'balanced',large:'playback'},LATD=IOSAPP?'large':'stable';
 function latPref(){try{const v=localStorage.getItem(LATK);return v in LATH?v:LATD;}catch(e){return LATD;}}
 function setLatPref(v){try{localStorage.setItem(LATK,v);}catch(e){}}
-// [Ã‰CO] mode lÃ©ger pour les iPad qui crÃ©pitent (iPad mini, Air 2) : moteur Ã  24 kHz, grand tampon, drive sans surÃ©chantillonnage,
-// rÃ©verbe de 1,6 s au plus, 4 voix par synthÃ© au plus. Lu au dÃ©marrage du son (il faut relancer). Les rendus WAV restent en qualitÃ© pleine.
-// [QUALITÃ‰] trois niveaux, du plus lÃ©ger au plus lourd : 0 BASSE (= Ã‰CO), 1 MOYENNE, 2 HAUTE. Lu au dÃ©marrage du son (il faut relancer).
+// [ÉCO] mode léger pour les iPad qui crépitent (iPad mini, Air 2) : moteur à 24 kHz, grand tampon, drive sans suréchantillonnage,
+// réverbe de 1,6 s au plus, 4 voix par synthé au plus. Lu au démarrage du son (il faut relancer). Les rendus WAV restent en qualité pleine.
+// [QUALITÉ] trois niveaux, du plus léger au plus lourd : 0 BASSE (= ÉCO), 1 MOYENNE, 2 HAUTE. Lu au démarrage du son (il faut relancer).
 const ECOK='tambour5.eco',QK='tambour5.qualite',QN=['basse','moyenne','haute'];
 function qualPref(){try{const v=localStorage.getItem(QK);const i=QN.indexOf(v);if(i>=0)return i;if(localStorage.getItem(ECOK)==='1')return 0;}catch(e){}return 2;}
 let QUAL=qualPref();let ECO=QUAL===0,MOY=QUAL===1;
-function setQual(q){q=Math.max(0,Math.min(2,q|0));try{localStorage.setItem(QK,QN[q]);}catch(e){}}// s'applique au prochain dÃ©marrage du son
+function setQual(q){q=Math.max(0,Math.min(2,q|0));try{localStorage.setItem(QK,QN[q]);}catch(e){}}// s'applique au prochain démarrage du son
 function setEco(b){setQual(b?0:2);}
 // charge : la part du temps disponible que le rendu audio utilise (renderCapacity quand le navigateur la donne),
-// sinon le retard du fil principal (interface + sÃ©quenceur), qui prÃ©cÃ¨de le plus souvent les craquements.
+// sinon le retard du fil principal (interface + séquenceur), qui précède le plus souvent les craquements.
 const LOAD={v:0,src:'',lag:0};
 (function loadWatch(){let t=performance.now();setInterval(()=>{const n=performance.now(),lag=Math.max(0,n-t-250);t=n;LOAD.lag+= (lag-LOAD.lag)*(lag>LOAD.lag?.5:.15);
  if(!LOAD.rc){LOAD.v=Math.min(1,LOAD.lag/120);LOAD.src='interface';}},250);})();
 function loadRC(c){try{if(c&&c.renderCapacity&&c.renderCapacity.start){c.renderCapacity.addEventListener('update',e=>{LOAD.rc=1;LOAD.v=Math.max(e.averageLoad||0,0);LOAD.src='audio';});c.renderCapacity.start({updateInterval:.5});}}catch(e){}}
 async function init(){if(LIVE)return TB;
- // [CACHE] la qualitÃ© se relit ICI (et plus seulement au chargement du moteur) : un repli posÃ© juste avant le dÃ©marrage
- // (tampon refusÃ© la fois prÃ©cÃ©dente, lu dans le cache par l'interface) s'applique Ã  cette session, sans recharger la page.
+ // [CACHE] la qualité se relit ICI (et plus seulement au chargement du moteur) : un repli posé juste avant le démarrage
+ // (tampon refusé la fois précédente, lu dans le cache par l'interface) s'applique à cette session, sans recharger la page.
  // Les rendus hors ligne (render) n'appellent pas init() : ils gardent la valeur du chargement, comme avant.
  QUAL=qualPref();ECO=QUAL===0;MOY=QUAL===1;
  const AC=window.AudioContext||window.webkitAudioContext;let c;const lh=latPref();let tsr=0;try{const t=JSON.parse(localStorage.getItem('tambour5.audio.test')||'{}');tsr=t.sr|0;}catch(e){}const co=ECO?{latencyHint:'playback',sampleRate:24000}:{latencyHint:LATH[lh]};if(tsr)co.sampleRate=tsr;try{c=new AC(co);}catch(e){try{const co2=Object.assign({},co);delete co2.sampleRate;c=new AC(co2);}catch(e2){c=new AC();}}
  loadRC(c);await loadWorklet(c);LIVE=buildGraph(c);use(LIVE);lfoSt.t=ctx.currentTime;syncKinds();for(let i=0;i<NV;i++)if(KIND[i]!='drum'&&!playerOf(i))mkNode(i);applyParams();actApply();
  for(const id in MODS)if(MODS[id].player&&MODS[id].player.init)try{MODS[id].player.init(API);}catch(e){console.warn(e);}
- dmqDemarre();   // [DÃ‰MASQUAGE] EQ entre les pistes (28-demasquage.js), si le kit l'a allumÃ©e
+ dmqDemarre();   // [DÉMASQUAGE] EQ entre les pistes (28-demasquage.js), si le kit l'a allumée
  if(ctx.state!='running')await ctx.resume().catch(()=>{});return TB;}
 function mkNode(i,events){const kv=S.kit.v[i];const TA=typeof TB_AUDIO!=='undefined'?TB_AUDIO:null;
  if(TA&&TA.creerSynthe){const s=TA.creerSynthe(ctx,{kind:kv.type,reglages:clone(kv.p),events:events||[],eco:ECO&&!O,maxPoly:MOY&&!O?8:0});
   s.sorties.out.connect(G.V[i].inp);s._kind=kv.type;s._nouveau=1;if(!O){nodes[i]=s;if(!actOK(i))s.sommeil(true);}return s;}
  const n=new AudioWorkletNode(ctx,'tb-synth',{numberOfInputs:0,numberOfOutputs:1,outputChannelCount:[2],processorOptions:{kind:kv.type,params:clone(kv.p),events:events||[],eco:ECO&&!O,maxPoly:MOY&&!O?8:0}});
  n.connect(G.V[i].inp);n._kind=kv.type;if(!O){nodes[i]=n;if(!actOK(i))n.port.postMessage({y:'sleep',v:1});}return n;}
-// [modules] un module Â« player Â» (Ã©chantillons) reÃ§oit les messages des notes au lieu du worklet, aussi pendant un rendu hors ligne
+// [modules] un module « player » (échantillons) reçoit les messages des notes au lieu du worklet, aussi pendant un rendu hors ligne
 function post(i,m){if(m&&m.t!=null)devLate(m.t);const pl=playerOf(i);if(pl){if(ctx)pl.msg(i,O&&m.t==null?Object.assign({},m,{t:0}):m,API);return;}if(O){if(m.t==null)m=Object.assign({},m,{t:0});O.ev[i].push(m);return;}const n=nodes[i];if(n){if(n._nouveau){if(m.y==='on')n.noteOn(m.n,m.v,m.t);else if(m.y==='off')n.noteOff(m.n,m.t);else if(m.y==='p')n.param(m.k,m.v);else if(m.y==='P')n.params(m.p);else if(m.y==='pb'||m.y==='mw'||m.y==='sus')n.ctl(m.y,m.v);else if(m.y==='all')n.toutesNotesOff();else if(m.y==='sleep')n.sommeil(!!m.v);else n.envoyer(m);}else n.port.postMessage(m);}}
 /* TAMBOUR·5 — moteur · Mastering intelligent : préréglages et macros.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).

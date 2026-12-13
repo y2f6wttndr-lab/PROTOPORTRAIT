@@ -105,6 +105,8 @@
 .kit-kb-t { color: var(--tb-faint); font-size: 13px; margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kit-kb-o { min-width: 92px; text-align: center; font-size: 13px; }
 .kit-kb-h .kit-btn { min-height: 30px; padding: 3px 9px; font-size: 13px; }
+/* la croix du clavier ÉPINGLÉ : petite, à droite de l'octave, elle referme le bandeau (o.fermer) */
+.kit-kb-h .kit-kb-x { flex: none; min-width: 34px; padding: 0 8px; margin-left: 2px; font-size: 15px; line-height: 1; }
 .kit-kb { position: relative; flex: 1; min-height: 60px; touch-action: none; cursor: pointer; }
 .kit-key { position: absolute; top: 0; box-sizing: border-box; }
 .kit-key.w { bottom: 0; width: calc(100% / 15); background: var(--tb-touche); border: 1px solid var(--tb-line); }

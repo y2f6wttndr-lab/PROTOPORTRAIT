@@ -25,7 +25,11 @@ KIT.clavier = (o) => {
   const tl = h('span', { class: 'kit-kb-t' }), oct = h('span', { class: 'kit-kb-o' });
   const om = h('button', { class: 'kit-btn' }, 'OCT −'), op = h('button', { class: 'kit-btn' }, 'OCT +');
   press(om, { tap: () => CTRL.fire('kboct:-1'), id: 'kboct:-1' }); press(op, { tap: () => CTRL.fire('kboct:+1'), id: 'kboct:+1' });
-  const el = h('div', { class: 'kit-clavier' }, h('div', { class: 'kit-kb-h' }, tl, om, oct, op), kb);
+  // [FERMER] la croix du clavier ÉPINGLÉ : elle referme le bandeau sur place, sans repasser par l'écran CLAVIER
+  // (o.fermer n'est donnée QUE par le bandeau ; les claviers du sampler et du portrait n'en ont pas).
+  const fx = o.fermer ? h('button', { class: 'kit-btn kit-kb-x', 'aria-label': 'Fermer le clavier épinglé', title: 'Fermer le clavier épinglé' }, '✕') : null;
+  if (fx) press(fx, { tap: () => o.fermer() });
+  const el = h('div', { class: 'kit-clavier' }, h('div', { class: 'kit-kb-h' }, tl, om, oct, op, fx), kb);
 
   // ---- jeu : un doigt = une note ; le doigt qui glisse passe d'une touche à l'autre ----
   const act = new Map();   // pointerId → { i, n, rec, off }

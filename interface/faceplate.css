@@ -104,6 +104,10 @@
 .fp-clav-row { display: flex; align-items: center; gap: 4px; flex: none; }
 .fp-tk { flex: 1 1 0; min-width: 0; height: 26px; border: 1px solid #34584a; border-radius: 4px; background: #10201a; color: #cfe7dc; font: 700 10px 'Share Tech Mono', monospace; padding: 0 2px; }
 .fp-tk.on { background: #ffcf7c; color: #1a0c02; border-color: #7a4c12; }
+/* [PISTE] le numéro (T1 … T8) au-dessus, le moteur (module) de la piste en dessous, dans la police du portrait */
+.fp-tk .kb-tl { line-height: 1.05; }
+.fp-tk .kb-tl b { font: 700 10px 'Share Tech Mono', monospace; letter-spacing: .02em; }
+.fp-tk .kb-tl i { font: 400 8px 'Share Tech Mono', monospace; font-style: normal; max-width: 64px; }
 .fp-tk-rec { flex: 0 0 48px; color: #ff9a8a; }
 .fp-tk-rec.on { background: #e8343b; color: #fff; border-color: #7a1c20; }
 .fp-tk-sm { flex: 0 0 32px; }

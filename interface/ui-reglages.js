@@ -589,7 +589,7 @@ const REG = (() => {
         t('GLISSER', 'molettes et faders : glisser vers le haut ou le bas (la molette suit le doigt, elle ne saute pas)'),
         t('DEUX DOIGTS / MAJ', 'réglage fin pendant qu’on glisse'),
         t('DOUBLE TAP', 'valeur par défaut'),
-        t('APPUI LONG', 'menu du contrôle : MIDI learn, oubli, valeur par défaut'),
+        t('MIDI LEARN', 'touche LEARN de la barre (ou la ligne MODE APPRENTISSAGE) : touchez le réglage, puis bougez le contrôle MIDI ; sans menu d’appui long'),
         t('MATRICE 8×8', 'tap = allumer / éteindre · glisser le long de la rangée = peindre · vers le haut = accent · appui long = accent · SEQ : toucher = choisir le pas, molettes = ses réglages'),
         t('PADS (BRANCHÉ)', 'JOUER (tenir pour les notes longues) · STYLE (appui long : choix du style) · ALÉA · MOTIF'),
         t('ÉCRAN D’ÉDITION', 'ÉDITION (ou Tn) ouvre les sons (styles, presets, texte chanté) · ◀ ▶ change de page · EFFETS édite le delay, la réverb, le master'),
@@ -623,8 +623,40 @@ const REG = (() => {
     };
   }
 
+  // ---------- inventaire de TOUTES les cibles réglables ----------
+  // Une seule liste pour l'apprentissage MIDI (le sélecteur ci-dessous) ET pour RÉGLAGES › MAPPING : chaque groupe
+  // dit d'où il vient (src : 'sel' = piste choisie, '0'–'7' = une piste, 'fx', 'gen') pour que le sélecteur garde
+  // ses onglets. Tout ce que CTRL sait régler ou déclencher doit y être : réglages de chaque piste (toutes les pages),
+  // effets et sortie, macros, effets de jeu, général, transport, pages, séquences, matrice, clavier, boutons.
+  function cibles() {
+    const G = [];
+    const add = (src, g, items) => G.push({ src, g, items: items.filter((x) => Array.isArray(x) && x[0]) });
+    add('sel', 'PISTE CHOISIE (SUIT LA SÉLECTION)', [['lvl:sel', 'NIVEAU'], ['cut:sel', 'FILTRE'], ['send:sel', 'ENVOI FX'], ['res:sel', 'RÉSONANCE (SYNTHÉS)']]);
+    add('sel', 'MOLETTES DE L’ÉCRAN D’ÉDITION (SUIVENT LA PAGE)', [...Array(8)].map((_, k) => ['slot:' + k, 'MOLETTE ' + (k + 1)]));
+    add('fx', 'EFFETS ET SORTIE', Object.keys(PARAMS.FX).map((k) => ['fx:' + k, PARAMS.FX[k].lbl]));
+    add('fx', 'MACROS (4 PAR PISTE)', [...Array(8)].flatMap((_, i) => [0, 1, 2, 3].map((k) => ['mac:' + i + ':' + k, 'T' + (i + 1) + ' MACRO ' + (k + 1)])));
+    add('fx', 'EFFETS DE JEU : LANCER (TENIR)', TB.pfx.names.map((n, k) => ['pfx:' + k, n]));
+    add('fx', 'EFFETS DE JEU : RÉGLAGE', TB.pfx.names.map((n, k) => ['pfxx:' + k, n]));
+    add('fx', 'EFFETS DE JEU : COMMANDES', [['pfxpage:0', 'PAGE STRAWBERRY'], ['pfxpage:1', 'PAGE VANILLA'], ['pfxhold', 'HOLD'], ['pfxkill', 'TOUT COUPER']]);
+    add('gen', 'GÉNÉRAL', [['bpm', 'TEMPO'], ['shuf', 'SHUFFLE'], ['grv', 'GROOVE']]);
+    add('gen', 'TRANSPORT ET NAVIGATION', [['playstop', 'LECTURE / STOP'], ['play', 'LECTURE'], ['stop', 'STOP'], ['rec', 'ENREGISTREMENT À LA VOLÉE (●)'], ['undo', 'ANNULER'], ['redo', 'RÉTABLIR'],
+      ['sel:-1', 'PISTE PRÉCÉDENTE'], ['sel:+1', 'PISTE SUIVANTE'], ['page:-1', 'PAGE D’ÉDITION ◀'], ['page:+1', 'PAGE D’ÉDITION ▶'], ['fxmode', 'PAGE EFFETS']]);
+    add('gen', 'PAGES', PAGES.LIST.map((id, k) => ['pg:' + id, '■' + (k + 1) + ' ' + PAGES.name(id)]).concat([['pg:-1', 'PAGE PRÉCÉDENTE'], ['pg:+1', 'PAGE SUIVANTE']]));
+    add('gen', 'ENREGISTREMENT ET PAS', [['recv', 'ENREGISTREMENT À LA VOLÉE (TENIR)'], ['metro', 'MÉTRONOME'], ['trkfx:sel', 'EFFETS DE LA PISTE CHOISIE'], ['res:-1', 'RÉSOLUTION ◀'], ['res:+1', 'RÉSOLUTION ▶'], ['double', '×2']]);
+    add('gen', 'SÉQUENCES ET TRANSPOSITION', [...Array(16)].map((_, k) => ['seqslot:' + k, 'SÉQUENCE ' + (k + 1)]).concat([['transp:-1', 'TRANSPOSER −1'], ['transp:+1', 'TRANSPOSER +1'], ['transp:-12', 'OCTAVE −'], ['transp:+12', 'OCTAVE +'], ['transp:0', 'TRANSPOSITION 0']]));
+    add('gen', 'MATRICE, CLAVIER ET BOUTONS', [['matmode:0', 'MATRICE MOTIF'], ['matmode:1', 'MATRICE SEQ'], ['matmode:2', 'MATRICE MÉMOIRE'], ['matmode:3', 'MATRICE CHAÎNE'], ['matmode:4', 'MATRICE COUCHES'], ['matmode:5', 'MATRICE PATTERN'], ['matmode:6', 'MATRICE SONG'],
+      ['kboct:-1', 'CLAVIER OCTAVE −'], ['kboct:+1', 'CLAVIER OCTAVE +'], ['kbpin', 'CLAVIER ÉPINGLÉ'], ['fn1', 'PAGE A / PAGE B'], ['fn2', 'SHIFT · AFFICHAGE DES 8 BOUTONS']]);
+    for (let i = 0; i < 8; i++) {
+      const s = String(i);
+      add(s, 'BOUTONS DE LA PISTE', [['trig:' + i, 'JOUER'], ['mute:' + i, 'SOURDINE'], ['solo:' + i, 'SOLO'], ['arm:' + i, 'ENREGISTREMENT'], ['sel:' + i, 'SÉLECTIONNER'],
+        ['rstyle:' + i, 'SON DANS LE STYLE'], ['rfull:' + i, 'TOUT ALÉATOIRE'], ['rpat:' + i, 'MOTIF ALÉATOIRE'], ['preset:' + i + ':-1', 'PRESET ◀'], ['preset:' + i + ':+1', 'PRESET ▶']]);
+      for (const pg of PARAMS.pages(i)) add(s, pg.n, pg.k.filter(Boolean).map((k) => { const m = PARAMS.meta(i, k); return ['p:' + i + ':' + k, m ? m.lbl : k]; }));
+    }
+    return G;
+  }
   // ---------- choix d'une cible pour une nouvelle affectation ----------
   function targetPicker(anchor) {
+    const TOUT = cibles();
     pop(anchor, (p) => {
       p.classList.add('picker');
       p.append(h('div', { class: 'pop-t' }, 'NOUVELLE AFFECTATION · CHOISISSEZ LA CIBLE'));
@@ -635,28 +667,7 @@ const REG = (() => {
       const group = (title, ids) => { list.append(h('div', { class: 'pop-s' }, title)); const g = h('div', { class: 'pk-g' }); ids.forEach((x) => g.append(Array.isArray(x) ? item(x[0], x[1]) : item(x))); list.append(g); };
       const show = (s) => {
         list.textContent = ''; [...srcs.children].forEach((c) => c.classList.toggle('on', c._s === s));
-        if (s === 'sel') {
-          group('PISTE CHOISIE (SUIT LA SÉLECTION)', [['lvl:sel', 'NIVEAU'], ['cut:sel', 'FILTRE'], ['send:sel', 'ENVOI FX'], ['res:sel', 'RÉSONANCE (SYNTHÉS)']]);
-          group('MOLETTES DE L’ÉCRAN D’ÉDITION (SUIVENT LA PAGE)', [...Array(8)].map((_, k) => ['slot:' + k, 'MOLETTE ' + (k + 1)]));
-        } else if (s === 'fx') {
-          group('EFFETS ET SORTIE', Object.keys(PARAMS.FX).map((k) => ['fx:' + k, PARAMS.FX[k].lbl]));
-          group('MACROS (4 PAR PISTE)', [...Array(8)].flatMap((_, i) => [0, 1, 2, 3].map((k) => ['mac:' + i + ':' + k, 'T' + (i + 1) + ' MACRO ' + (k + 1)])));
-          group('EFFETS DE JEU : LANCER (TENIR)', TB.pfx.names.map((n, k) => ['pfx:' + k, n]));
-          group('EFFETS DE JEU : RÉGLAGE', TB.pfx.names.map((n, k) => ['pfxx:' + k, n]));
-          group('EFFETS DE JEU : COMMANDES', [['pfxpage:0', 'PAGE STRAWBERRY'], ['pfxpage:1', 'PAGE VANILLA'], ['pfxhold', 'HOLD'], ['pfxkill', 'TOUT COUPER']]);
-        } else if (s === 'gen') {
-          group('GÉNÉRAL', [['bpm', 'TEMPO'], ['shuf', 'SHUFFLE'], ['grv', 'GROOVE']]);
-          group('TRANSPORT ET NAVIGATION', [['playstop', 'LECTURE / STOP'], ['play', 'LECTURE'], ['stop', 'STOP'], ['rec', 'ENREGISTREMENT À LA VOLÉE (●)'], ['undo', 'ANNULER'], ['redo', 'RÉTABLIR'],
-            ['sel:-1', 'PISTE PRÉCÉDENTE'], ['sel:+1', 'PISTE SUIVANTE'], ['page:-1', 'PAGE D’ÉDITION ◀'], ['page:+1', 'PAGE D’ÉDITION ▶'], ['fxmode', 'PAGE EFFETS']]);
-          group('PAGES', PAGES.LIST.map((id, k) => ['pg:' + id, '■' + (k + 1) + ' ' + PAGES.name(id)]).concat([['pg:-1', 'PAGE PRÉCÉDENTE'], ['pg:+1', 'PAGE SUIVANTE']]));
-          group('ENREGISTREMENT ET PAS', [['recv', 'ENREGISTREMENT À LA VOLÉE (TENIR)'], ['metro', 'MÉTRONOME'], ['trkfx:sel', 'EFFETS DE LA PISTE CHOISIE'], ['res:-1', 'RÉSOLUTION ◀'], ['res:+1', 'RÉSOLUTION ▶'], ['double', '×2']]);
-          group('SÉQUENCES ET TRANSPOSITION', [...Array(16)].map((_, k) => ['seqslot:' + k, 'SÉQUENCE ' + (k + 1)]).concat([['transp:-1', 'TRANSPOSER −1'], ['transp:+1', 'TRANSPOSER +1'], ['transp:-12', 'OCTAVE −'], ['transp:+12', 'OCTAVE +'], ['transp:0', 'TRANSPOSITION 0']]));
-        } else {
-          const i = +s;
-          group('BOUTONS DE LA PISTE', [['trig:' + i, 'JOUER'], ['mute:' + i, 'SOURDINE'], ['solo:' + i, 'SOLO'], ['arm:' + i, 'ENREGISTREMENT'], ['sel:' + i, 'SÉLECTIONNER'],
-            ['rstyle:' + i, 'SON DANS LE STYLE'], ['rfull:' + i, 'TOUT ALÉATOIRE'], ['rpat:' + i, 'MOTIF ALÉATOIRE'], ['preset:' + i + ':-1', 'PRESET ◀'], ['preset:' + i + ':+1', 'PRESET ▶']]);
-          for (const pg of PARAMS.pages(i)) group(pg.n, pg.k.filter(Boolean).map((k) => { const m = PARAMS.meta(i, k); return ['p:' + i + ':' + k, m ? m.lbl : k]; }));
-        }
+        TOUT.filter((g) => g.src === s).forEach((g) => group(g.g, g.items));
       };
       const src = (s, n) => { const b = h('button', { class: 'pk-s' }, n); b._s = s; press(b, { tap: () => show(s) }); srcs.append(b); };
       src('sel', 'PISTE CHOISIE'); for (let i = 0; i < 8; i++) src(String(i), 'T' + (i + 1) + ' ' + TB.NAMES[i]); src('fx', 'EFFETS'); src('gen', 'GÉNÉRAL');
@@ -665,5 +676,5 @@ const REG = (() => {
   }
   // section précédente / suivante (◀ ▶ du SMC dans la page RÉGLAGES)
   function step(d) { const k = SECTIONS.findIndex((x) => x[0] === cur); open(SECTIONS[(k + d + SECTIONS.length) % SECTIONS.length][0]); }
-  return { build, open: (s) => { if (body) open(s); }, step: (d) => { if (body) step(d); } };
+  return { build, cibles, open: (s) => { if (body) open(s); }, step: (d) => { if (body) step(d); } };
 })();

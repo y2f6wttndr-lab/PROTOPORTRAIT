@@ -1,4 +1,4 @@
-﻿/* TAMBOURÂ·5 â€” changement de mode de la matrice : une couleur par mode. Licence : GPL-3.0. */
+﻿/* TAMBOUR·5 — changement de mode de la matrice : une couleur par mode. Licence : GPL-3.0. */
 .ed-grid { position: relative; }
 .ed-grid.gm-flash {
   animation: gm-pulse .7s linear infinite; transition: box-shadow .25s ease-out;

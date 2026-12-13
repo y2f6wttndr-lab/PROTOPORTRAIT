@@ -25,6 +25,16 @@ img { -webkit-user-drag: none; }
   background: radial-gradient(circle, rgba(255,214,140,.75), rgba(255,160,60,0) 68%); }
 .key.tr.lit::after { opacity: 1; }
 .key.tr.rec::after { background: radial-gradient(circle, rgba(255,140,110,.8), rgba(255,60,30,0) 68%); }
+/* [CONTRASTE] barre de transport : l'état ALLUMÉ doit se voir au premier coup d'œil et l'état éteint rester mat.
+   Avant, seul un halo derrière la touche changeait : de dos ou en plein jour, on ne voyait pas la différence. */
+.top .transport .key img { transition: transform .05s, filter .08s, opacity .08s; }
+.top .transport .key:not(.on):not(.lit) img { filter: brightness(.82) saturate(.7) contrast(.94); opacity: .9; }
+.top .transport .key:not(.on):not(.lit) span { color: #584C40; opacity: .82; text-shadow: 0 1px 0 rgba(255,255,255,.35); }
+.top .transport .key.on img, .top .transport .key.lit img { filter: brightness(1.22) saturate(1.45) contrast(1.06); }
+.top .transport .key.on span, .top .transport .key.lit span { color: #1C0B00; opacity: 1; text-shadow: 0 0 8px rgba(255,226,168,.95), 0 1px 0 rgba(255,255,255,.6); }
+.top .transport .key.on::after, .top .transport .key.lit::after { opacity: 1; }
+.top .transport .key.lit { z-index: 3; }
+.top .transport .key:not(.on):not(.lit)::after { opacity: .18; }
 .key.cap span.ico { font-size: 14px; color: #0E2234; }
 
 /* ---------- barre du haut ---------- */
@@ -68,10 +78,21 @@ img { -webkit-user-drag: none; }
 /* [ÉCRAN] choix des sons : un bloc DANS la dalle, en haut, sans papier ni surcouche.
    Il remplace le contenu de l'écran d'édition le temps du choix ; la vitre 3D est retirée pour laisser
    la dalle nue, et tout défile dans l'écran. */
-.ed-sons { display: none; position: static; width: 100%; height: 100%; min-width: 0; max-width: none; max-height: none; box-sizing: border-box; padding: 0 2px 6px; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; color: #F2C27A; touch-action: pan-y; }
+.ed-sons { display: none; position: relative; width: 100%; height: 100%; min-width: 0; max-width: none; max-height: none; box-sizing: border-box; padding: 0 2px 6px; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; color: #F2C27A; touch-action: pan-y; }
 .ed-sons.on { display: block; }
-.ed-inner.sons { display: block; overflow: hidden; }
-.ed-inner.sons > *:not(.ed-sons) { display: none !important; }
+.ed-inner.sons { display: flex; flex-direction: column; gap: 8px; overflow: hidden; }
+/* [SONS] la barre du haut reste visible au-dessus de la dalle : le chip du son y referme la dalle et remontre
+   les molettes (appui court), les pages ◀ ▶ restent à portée, et en portrait c'est la tête du mode 4 PISTES. */
+.ed-inner.sons > *:not(.ed-sons):not(.ed-left):not(.p4e) { display: none !important; }
+.ed-inner.sons > .ed-left { flex: none; order: 1; }
+.ed-inner.sons > .ed-left > *:not(.ed-head) { display: none !important; }
+.ed-inner.sons > .p4e { flex: none; display: block; order: 1; }
+.ed-inner.sons > .p4e > *:not(.p4-head) { display: none !important; }
+.ed-inner.sons > .ed-sons { flex: 1; min-height: 0; height: auto; order: 2; }
+/* en portrait le mode 4 PISTES impose .ed-inner en block (html.p4 .ed-inner) : on garde la même pile tête + dalle */
+html.p4 .ed-inner.sons { display: flex; flex-direction: column; gap: 8px; }
+html.p4 .ed-inner.sons > .p4e { order: 1; flex: none; display: block; height: auto !important; }
+html.p4 .ed-inner.sons > .ed-sons { order: 2; flex: 1; min-height: 0; height: auto; }
 .edit.sons .ed-glass { display: none; }
 .ed-sons .pop-t { color: var(--amb); text-shadow: 0 0 6px rgba(255,150,40,.55); padding-right: 46px; }
 .ed-sons .pop-v, .ed-sons .pop-s { color: #F2C27A; }
@@ -254,7 +275,14 @@ body.leger .pad img { transition: none; }
 
 /* ---------- clavier et tonalité ---------- */
 .scr.clav { gap: 8px; }
-.kb-head { height: 52px; flex: none; display: flex; align-items: center; gap: 6px; }
+/* [PISTE] l'en-tête doit tenir dans les 1108 px de l'écran : à 6 px d'écart et 57 px par touche, il mesurait
+   1170 px et le dernier bouton (ÉPINGLER) sortait à droite de l'écran. Écart 4 px, touches 54 px, et chaque
+   touche porte son numéro de piste sur deux lignes (T1 / FM). */
+.kb-head { height: 52px; flex: none; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; row-gap: 4px; }
+.kb-head > .key { flex: none; }
+.kb-tl { display: flex; flex-direction: column; align-items: center; line-height: 1.02; }
+.kb-tl b { font: 700 11px var(--lbl); letter-spacing: .02em; }
+.kb-tl i { font: 700 8px var(--lbl); font-style: normal; letter-spacing: .04em; opacity: .82; max-width: 50px; overflow: hidden; text-overflow: ellipsis; }
 .kb-oct { min-width: 80px; text-align: center; font: 400 14px var(--lcd); color: var(--amb); background: #0E0A07; border-radius: 3px; padding: 10px 6px; text-shadow: 0 0 5px rgba(255,170,60,.7);
   box-shadow: inset 0 0 8px #000, 0 0 0 1px rgba(40,30,20,.6), 0 1px 0 1px rgba(255,255,255,.6); }
 .kb-mid { flex: none; height: 268px; display: flex; gap: 14px; padding: 0 6px; }

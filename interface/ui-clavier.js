@@ -138,10 +138,14 @@ const KEYS = (() => {
   // ---------- écran ----------
   function build() {
     // en-tête : piste jouée, octave, mode d'enregistrement
-    const tk = [];
+    // [PISTE] chaque touche dit SON numéro de piste (T1 … T8) et, dessous, le moteur (module) qui y tourne.
+    // Sans le numéro, les libellés (FM, VOIX, 303, ANIMAUX…) se lisaient comme des modules et non comme des pistes.
+    const tk = [], tkMod = [];
     for (let i = 0; i < 8; i++) {
-      const b = key(57, 44, 'k_sel', 'k_sel_on', TB.NAMES[i], { aria: 'Jouer la piste ' + (i + 1) });
-      press(b, { tap: () => { CTRL.fire('sel:' + i); CTRL.audition(i); } }); tk.push(b);
+      const mod = h('i', {}, TB.NAMES[i]);
+      const b = key(54, 44, 'k_sel', 'k_sel_on', h('span', { class: 'kb-tl' }, h('b', {}, 'T' + (i + 1)), mod),
+        { aria: 'Piste ' + (i + 1) + ' · ' + TB.NAMES[i] });
+      press(b, { tap: () => { CTRL.fire('sel:' + i); CTRL.audition(i); } }); tk.push(b); tkMod.push(mod);
     }
     const octV = h('span', { class: 'kb-oct' }, '');
     const oL = key(44, 44, 'k_small', 'k_small_on', '◀', { icon: true, aria: 'Octave plus grave' }), oR = key(44, 44, 'k_small', 'k_small_on', '▶', { icon: true, aria: 'Octave plus aiguë' });
@@ -339,6 +343,7 @@ const KEYS = (() => {
       frame() {
         const i = ST.sel, kv = TB.S.kit.v[i], base = baseOf(i), T = TB.S.pat.t[i], L = Math.max(1, T.len);
         tk.forEach((b, n) => b.setOn(n === i));
+        tkMod.forEach((m, n) => { const t = TB.NAMES[n]; if (m.textContent !== t) m.textContent = t; });   // le moteur de la piste change → l'étiquette suit
         recK.setOn(!!ST.arm[i]); snapK.setOn(!!KB.snap && tonOn()); zoneK.setOn(!!ST.kbZone); pinK.setOn(!!ST.kbPin);
         // zone séquences : en cours (allumée), en attente (clignote), pleine (point), vide
         if (ST.kbZone) {

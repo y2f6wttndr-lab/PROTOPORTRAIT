@@ -102,13 +102,13 @@ const EFFETS = (() => {
   function build() {
     // ---- en-tête : pages, HOLD, TOUT COUPER, effets en cours ----
     const pg = [key(126, 44, 'k_sel', 'k_sel_on', 'STRAWBERRY', { aria: 'Page STRAWBERRY' }), key(126, 44, 'k_sel', 'k_sel_on', 'VANILLA', { aria: 'Page VANILLA' })];
-    pg.forEach((b, k) => press(b, { tap: () => { ST.fxView = 'bars'; CTRL.fire('pfxpage:' + k); }, long: () => UI.menu(b, 'pfxpage:' + k) }));
+    pg.forEach((b, k) => press(b, { tap: () => { ST.fxView = 'bars'; CTRL.fire('pfxpage:' + k); } }));
     const eng = key(126, 44, 'k_sel', 'k_sel_on', 'MOTEUR', { aria: 'Effets du moteur : mastering, delay, réverb, bus' });
     press(eng, { tap: () => { ST.fxView = ST.fxView === 'moteur' ? 'bars' : 'moteur'; ST.dirty = true; } });
     const hold = key(86, 44, 'k_sel', 'k_sel_on', 'HOLD', { aria: 'HOLD : les effets restent lancés après le relâché' });
-    press(hold, { tap: () => CTRL.fire('pfxhold'), long: () => UI.menu(hold, 'pfxhold') });
+    press(hold, { tap: () => CTRL.fire('pfxhold') });
     const kill = key(120, 44, 'k_sel', 'k_sel_on', 'TOUT COUPER', { aria: 'Arrêter tous les effets de jeu' });
-    press(kill, { tap: () => CTRL.fire('pfxkill'), long: () => UI.menu(kill, 'pfxkill') });
+    press(kill, { tap: () => CTRL.fire('pfxkill') });
     const info = h('div', { class: 'fx-info lcd' }, h('span', {}, ''), h('div', { class: 'glare' }));
     // jeu des effets : MIX (sec/mouillé), DOUCEUR (entrée/sortie), HUMAIN, GROOVE (shuffle)
     const play = ['pfxp.mix', 'pfxp.att', 'pfxp.hum', 'pfxp.sw'].map((k) => { const c = knob(40, 'fxm'); c.set('fx:' + k); return c; });
@@ -117,7 +117,7 @@ const EFFETS = (() => {
     // ---- envois : chaque piste (et les retours) passe par les effets de jeu ou va en direct ----
     const sends = [...Array(9)].map((_, k) => {
       const b = h('button', { class: 'chip fx-send', 'aria-label': k < 8 ? 'Envoi de la piste ' + (k + 1) + ' aux effets de jeu' : 'Envoi des retours delay et réverb aux effets de jeu' });
-      press(b, { tap: () => CTRL.fire('pfxs:' + k), long: () => UI.menu(b, 'pfxs:' + k), id: 'pfxs:' + k });
+      press(b, { tap: () => CTRL.fire('pfxs:' + k), id: 'pfxs:' + k });
       b._tip = () => (k < 8 ? 'T' + (k + 1) + ' ' + TB.NAMES[k] : 'RETOURS DELAY · RÉVERB') + ' : plein = passe par les effets de jeu, vide = direct (les effets ne la touchent pas)';
       return b;
     });

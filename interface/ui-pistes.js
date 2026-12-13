@@ -3,7 +3,7 @@
  */
 const PISTES = (() => {
   'use strict';
-  const { h, img, key, press, drag, menu, pop, pbtn, seg, toast, clamp, COL } = UI;
+  const { h, img, key, press, drag, pop, pbtn, seg, toast, clamp, COL } = UI;
   const D = Math.PI / 180;
   // effets globaux : ST.fxMode vaut true (bouton GLOBAL, page FX GLOB.) — avant, l'écran attendait 1 et ses molettes restaient vides
   const GLOB = () => !!ST.fxMode && ST.fxMode !== 2;
@@ -300,20 +300,43 @@ const PISTES = (() => {
       const b = ST.p4b | 0, bt = QUATRE.quatre() ? '4 PISTES · ' + TB.pistes.actives.map((x, i) => (x ? 'T' + (i + 1) : '')).filter(Boolean).join(' ') : 'PAGE ' + (b ? 'B' : 'A') + ' · T' + (b * 4 + 1) + '–T' + (b * 4 + 4); if (bankC.textContent !== bt) bankC.textContent = bt;
       const v = Math.round(TB.S.bpm) + ' BPM'; if (bpmT.textContent !== v) bpmT.textContent = v;
     }
-    press(chip, { tap: () => sounds(chip, ST.sel), long: () => sounds(chip, ST.sel) });
-    patT._tip = 'MATRICE 8×8 : MOTIF (64 pas) · SEQ (toucher = choisir le pas, molettes = ses réglages) · MÉMOIRE (64 mémoires motif + son) · CHAÎNE (enchaînement des mémoires) · COUCHES · PATTERN (8 pistes × 8 pas, page 1–8 / 9–16) · SONG (16 séquences)';
-    press(patT, { down: () => { ST.edGrid = ((ST.edGrid | 0) + 1) % GM.length; ST.page = 0; if ((ST.edGrid | 0) === 5 || (ST.edGrid | 0) === 6) { ST.edLay = 0; patPage = 0; } patT.textContent = GM[ST.edGrid]; patSig = ''; gmFlash(ST.edGrid); CTRL.saveSoon(); toast('MATRICE : ' + GM[ST.edGrid]); }, up: () => gmStop() });
+    // [RÉGLAGES DU SON] les huit potentiomètres montrent les pages du SON de la piste choisie : on revient au son
+    // (pas aux effets), à la matrice MOTIF (SEQ, CHAÎNE et COUCHES prennent les molettes pour leurs propres pages),
+    // page 1, et on referme la dalle SONS si elle était ouverte (c'est elle qui masquait les molettes).
+    function reglagesSon() {
+      closeSons();
+      const i = ST.sel, gm = ST.edGrid | 0;
+      ST.fxMode = 0;
+      if (gm === 1 || gm === 3 || gm === 4) { ST.edGrid = 0; ST.edLay = 0; patPage = 0; }
+      ST.page = 0;
+      if (typeof PAGES !== 'undefined') PAGES.go('edit');
+      patT.textContent = GM[ST.edGrid | 0] || 'MOTIF'; patSig = '';
+      CTRL.emit('state', 'page');
+      toast('RÉGLAGES DU SON · T' + (i + 1) + ' ' + TB.NAMES[i]);
+    }
+    // chip du TYPE DE SON (au-dessus du graph) : appui court = les réglages des 8 molettes, appui long = le choix du son
+    chip._tip = 'APPUI COURT : LES RÉGLAGES DU SON (LES 8 MOLETTES) · APPUI LONG : LE CHOIX DU SON (MOTEUR, BANQUE, PRESETS, STYLE)';
+    press(chip, { tap: () => reglagesSon(), long: () => sounds(chip, ST.sel) });
+    patT._tip = 'MATRICE 8×8 : MOTIF (64 pas) · SEQ (toucher = choisir le pas, molettes = ses réglages) · MÉMOIRE (64 mémoires motif + son) · CHAÎNE (enchaînement des mémoires) · COUCHES · PATTERN (8 pistes × 8 pas, page 1–8 / 9–16) · SONG (16 séquences)\nPremier appui (ou appui après une pause) : les réglages des 8 potentiomètres ; appuis suivants : page de la matrice suivante';
+    // [MOTIF] premier appui (ou appui après une pause de 3 s) : les réglages des 8 potentiomètres.
+    // Les appuis rapprochés font ensuite défiler les pages de la matrice : MOTIF → SEQ → MÉMOIRE → CHAÎNE → …
+    let motifT = 0;
+    press(patT, { down: () => {
+      const t = performance.now(), repos = t - motifT > 3000; motifT = t;
+      if (repos) { reglagesSon(); gmFlash(ST.edGrid | 0); return; }
+      ST.edGrid = ((ST.edGrid | 0) + 1) % GM.length; ST.page = 0; if ((ST.edGrid | 0) === 5 || (ST.edGrid | 0) === 6) { ST.edLay = 0; patPage = 0; } patT.textContent = GM[ST.edGrid]; patSig = ''; gmFlash(ST.edGrid); CTRL.saveSoon(); toast('MATRICE : ' + GM[ST.edGrid]);
+    }, up: () => gmStop() });
     press(patL, { tap: () => {
       const gm = ST.edGrid | 0;
       if (gm === 3) { const g = TB.motif.get(ST.sel); TB.motif.chainOn(ST.sel, g.chainOn ? 0 : 1); TB.save(); patSig = ''; toast(g.chainOn ? 'CHAÎNE COUPÉE' : 'CHAÎNE EN LECTURE'); }
       else if (gm === 5) { patPage = patPage ? 0 : 1; patSig = ''; toast('PATTERN · PAS ' + (patPage * 8 + 1) + '–' + (patPage * 8 + 8)); }
       else if (gm === 6) toast('SONG · SÉQUENCE ' + ((TB.bank.slot | 0) + 1) + ' · ' + TB.bank.list.filter((x) => x).length + '/16');
     } });
-    press(pageL, { tap: () => CTRL.fire('page:-1'), long: () => menu(pageL, 'page:-1') });
-    press(pageR, { tap: () => CTRL.fire('page:+1'), long: () => menu(pageR, 'page:+1') });
+    press(pageL, { tap: () => CTRL.fire('page:-1') });
+    press(pageR, { tap: () => CTRL.fire('page:+1') });
     press(pageT, { tap: () => CTRL.fire('page:+1') });
-    press(fx, { tap: () => CTRL.fire('fxmode'), long: () => menu(fx, 'fxmode') });
-    press(tfx, { tap: () => CTRL.fire('trkfx:sel'), long: () => menu(tfx, 'trkfx:sel') });
+    press(fx, { tap: () => CTRL.fire('fxmode') });
+    press(tfx, { tap: () => CTRL.fire('trkfx:sel') });
     const sx = scope.getContext('2d'), ex = env.getContext('2d');
     const hist = new Float32Array(240); let hp = 0, sig = '', envSig = '';
     function relabel() {
@@ -1039,7 +1062,7 @@ const PISTES = (() => {
       down: () => { B = PAGES.rowDef(null, row); if (B && B.down && !B.tap) B.down(i); CTRL.emit('state', 'btn'); },
       up: () => { if (B && B.up) B.up(i); B = null; },
       tap: () => { const R = PAGES.rowDef(null, row); if (R && R.tap) { R.tap(i); CTRL.emit('state', 'btn'); } },
-      long: () => { const R = PAGES.rowDef(null, row); if (R && R.menu) { R.menu(b, i); return; } const id = idOf(); if (id) menu(b, id); },
+      long: () => { const R = PAGES.rowDef(null, row); if (R && R.menu) R.menu(b, i); },
       id: idOf,
       tip: () => { const R = PAGES.rowDef(null, row); return R ? (row === 'SEL' ? '■' : row) + ' (bouton ' + (row === 'SEL' ? 'carré' : row) + ' de la tranche ' + (i + 1) + ' du SMC) · ' + R.t + ' · page ' + PAGES.name(PAGES.cur()) + (R.id ? '\nAppui long : APPRENDRE MIDI' : '') : null; }
     });
@@ -1068,7 +1091,7 @@ const PISTES = (() => {
     chanKey(kE, 'SEL', i); chanKey(kM, 'M', i); chanKey(kS, 'S', i); chanKey(kR, 'R', i);
     const spark = h('canvas', { width: 116, height: 28, class: 'spark' }), lv = h('span', { class: 'otx' });
     const oled = h('div', { class: 'oled small2', role: 'button', 'aria-label': 'Choisir T' + (i + 1) }, on, h('div', { class: 'orow' }, spark, lv), h('div', { class: 'pix' }));
-    press(oled, { tap: () => CTRL.fire('sel:' + i), long: () => menu(oled, 'sel:' + i) });
+    press(oled, { tap: () => CTRL.fire('sel:' + i) });
     const rot = h('div', { class: 'rotor' }, h('i')), kn = h('div', { class: 'k62', role: 'slider', 'aria-label': 'Filtre T' + (i + 1) }, img('knob.png', '', ''), rot);
     drag(kn, knid, { range: 170 });
     const kv = h('span', { class: 'kv' }), kl = h('span', { class: 'kl' }, 'FILTRE');
@@ -1120,19 +1143,19 @@ const PISTES = (() => {
     const lamps = ['M', 'S', 'R', 'SEL'].map((r) => h('i', { class: 'olamp l' + r }));
     const l1 = h('div', { class: 'otx' }), l2 = h('div', { class: 'otx' }), l3 = h('div', { class: 'otx pre' });
     const oled = h('div', { class: 'oled big', role: 'button', 'aria-label': 'Choisir T' + (i + 1) }, on, h('div', { class: 'olamps' }, ...lamps), l1, l2, l3, h('div', { class: 'pix' }));
-    press(oled, { tap: () => CTRL.fire('sel:' + i), long: () => menu(oled, 'sel:' + i) });
+    press(oled, { tap: () => CTRL.fire('sel:' + i) });
     const pJ = pad('JOUER'), pS = pad('STYLE'), pA = pad('ALÉA'), pM = pad('MOTIF');
     const hitT = [0, 0, 0, 0];
     let held = false;
-    press(pJ, { down: () => { held = true; CTRL.fire('trig:' + i); }, up: () => { held = false; CTRL.fire('trig:' + i, false); }, long: () => menu(pJ, 'trig:' + i) });
+    press(pJ, { down: () => { held = true; CTRL.fire('trig:' + i); }, up: () => { held = false; CTRL.fire('trig:' + i, false); } });
     press(pS, { tap: () => { hitT[1] = performance.now(); CTRL.fire('rstyle:' + i); UI.kitRev++; }, long: () => sounds(pS, i) });
-    press(pA, { tap: () => { hitT[2] = performance.now(); CTRL.fire('rfull:' + i); UI.kitRev++; }, long: () => menu(pA, 'rfull:' + i) });
-    press(pM, { tap: () => { hitT[3] = performance.now(); CTRL.fire('rpat:' + i); }, long: () => menu(pM, 'rpat:' + i) });
+    press(pA, { tap: () => { hitT[2] = performance.now(); CTRL.fire('rfull:' + i); UI.kitRev++; } });
+    press(pM, { tap: () => { hitT[3] = performance.now(); CTRL.fire('rpat:' + i); } });
     const tray = h('div', { class: 'tray' }, img('tray_paper.png', 'display:block;width:122px;height:120px'), pJ, pS, pA, pM);
     const macs = [0, 1, 2, 3].map((k) => macroKnob(i, k));
     const cB = key(58, 44, 'cap_blue', null, '◀', { cls: 'cap', icon: true, aria: 'Preset précédent' }), cT = key(58, 44, 'cap_teal', null, '▶', { cls: 'cap', icon: true, aria: 'Preset suivant' });
-    press(cB, { tap: () => { CTRL.fire('preset:' + i + ':-1'); UI.kitRev++; }, long: () => menu(cB, 'preset:' + i + ':-1') });
-    press(cT, { tap: () => { CTRL.fire('preset:' + i + ':+1'); UI.kitRev++; }, long: () => menu(cT, 'preset:' + i + ':+1') });
+    press(cB, { tap: () => { CTRL.fire('preset:' + i + ':-1'); UI.kitRev++; } });
+    press(cT, { tap: () => { CTRL.fire('preset:' + i + ':+1'); UI.kitRev++; } });
     const el = h('div', { class: 'strip branche' }, oled, tray,
       h('div', { class: 'pres' }, h('span', { class: 'kl' }, 'PRESET'), h('div', { class: 'k2' }, cB, cT)),
       h('div', { class: 'macs' }, ...macs.map((m) => m.el)));

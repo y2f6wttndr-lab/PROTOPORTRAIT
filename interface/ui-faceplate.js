@@ -274,16 +274,20 @@ const FACEPLATE = (() => {
   function buildKeys() {
     const { h, press } = UI;
     views.keys.textContent = '';
-    kbKit = ton = arp = recP = clavSync = null; seqBtns = [];
+    kbKit = ton = arp = recP = clavSync = null; seqBtns = [];   // (tks et tkMod sont rebâtis à chaque fois, plus bas)
     if (typeof KEYS === 'undefined' || !KEYS.tonalPanel || typeof KIT === 'undefined' || !KIT.clavier) return;
 
     // --- ligne 1 : pistes + REC ---
+    // [PISTE] le numéro de piste passe devant (T1 … T8) et le moteur (module) reste dessous : les huit touches
+    // se lisaient « FM, VOIX, 303… », donc comme des modules, alors qu'elles choisissent bien les PISTES.
     const rowT = h('div', { class: 'fp-clav-row' });
-    const tks = [];
+    const tks = [], tkMod = [];
     for (let i = 0; i < 8; i++) {
-      const b = h('button', { class: 'fp-tk', 'aria-label': 'Piste ' + (i + 1) }, TB.NAMES[i]);
+      const mod = h('i', {}, TB.NAMES[i]);
+      const b = h('button', { class: 'fp-tk', 'aria-label': 'Piste ' + (i + 1) + ' · ' + TB.NAMES[i] },
+        h('span', { class: 'kb-tl' }, h('b', {}, 'T' + (i + 1)), mod));
       press(b, { tap: () => { CTRL.fire('sel:' + i); CTRL.audition(i); } });
-      rowT.append(b); tks.push(b);
+      rowT.append(b); tks.push(b); tkMod.push(mod);
     }
     const rec = h('button', { class: 'fp-tk fp-tk-rec', 'aria-label': 'Armer la piste' }, 'REC');
     press(rec, { tap: () => CTRL.fire('arm:' + ST.sel) });
@@ -347,6 +351,7 @@ const FACEPLATE = (() => {
     views.keys.append(h('div', { class: 'fp-clav' }, rowT, rowO, h('div', { class: 'fp-clav-tabs' }, bA, bE, bR), panels, seqRow, kbKit.el));
     clavSync = () => {
       tks.forEach((b, i) => b.classList.toggle('on', ST.sel === i));
+      tkMod.forEach((m, i) => { const t = TB.NAMES[i]; if (m.textContent !== t) m.textContent = t; });   // le moteur de la piste change → l'étiquette suit
       rec.classList.toggle('on', !!ST.arm[ST.sel]);
       gam.classList.toggle('on', !!KEYS.KB.snap);
       pin.classList.toggle('on', !!ST.kbPin);

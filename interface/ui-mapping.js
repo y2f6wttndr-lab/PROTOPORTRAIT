@@ -70,6 +70,32 @@ const MAPPING = (() => {
   const pageData = (id) => (data.pages[id] = data.pages[id] || {});
 
   // -------------------------------------------------------------------------
+  // Contrôle du boîtier → RÉGLAGE DE TAMBOUR (affectation MIDI vivante)
+  // -------------------------------------------------------------------------
+  // Le message du contrôle (type / canal / numéro) est relié à une cible de CTRL (p:<piste>:<réglage>, fx:…, bpm…).
+  // L'affectation créée est une affectation MIDI ordinaire (MIDI.importMaps) : elle passe AVANT la page du SMC,
+  // donc le contrôle pilote le réglage choisi sur toutes les pages. Elle est gardée avec les autres (sauvegarde de l'interface).
+  function portSMC() {
+    const L = (typeof MIDI !== 'undefined' && MIDI.devices) || [];
+    return L.find((d) => d.smc) || L[0] || null;
+  }
+  function lier(id, e, cible) {
+    if (typeof MIDI === 'undefined' || !MIDI.exportMaps) return { ok: false, manque: true };
+    const d = portSMC(); if (!d) return { ok: false, manque: true };
+    const c = controls()[id] || {};
+    const type = c.type || (e && e.type) || 'cc', ch = c.ch || (e && e.ch) || 1, num = (type === 'pb' || type === 'none') ? 0 : (c.num || 0);
+    const keep = MIDI.exportMaps().filter((m) => !(m.port === d.key && m.type === type && m.ch === ch && m.num === num && !m.page));
+    if (!cible) { MIDI.importMaps(keep); CTRL.saveSoon(); return { ok: true, d }; }
+    const act = CTRL.isAction(cible);
+    const m = { port: d.key, type, ch, num, target: cible, min: 0, max: 1,
+      mode: e && e.kind === 'knob' ? 'rel1' : type === 'note' ? (act ? 'momentary' : 'toggle') : 'abs',
+      pickup: !!(e && e.kind === 'fader'), caught: false, ck: null, prev: null, st: false, builtin: false };
+    MIDI.importMaps(keep.concat([m]));
+    CTRL.saveSoon();
+    return { ok: true, d };
+  }
+
+  // -------------------------------------------------------------------------
   // Liaison page SMC ↔ vue de TAMBOUR
   // -------------------------------------------------------------------------
   const originaux = {};
@@ -128,6 +154,9 @@ const MAPPING = (() => {
       '.mapm .strip button.f{height:30px}',
       '.mapm button.on{outline:2px solid #C2571E;outline-offset:1px;background:rgba(255,122,47,.25)}',
       '.mapm button.done{box-shadow:inset 0 0 0 1px #2D6BB3}',
+      '.mapm button.tgt{box-shadow:inset 0 0 0 2px #2D6BB3, inset 0 0 0 1px #fff}',
+      '.mapm select optgroup{font:700 12px inherit;color:#241C14}',
+      '.mapm select option{font:600 13px inherit}',
       '.mapm .rowb{display:grid;grid-template-columns:repeat(11,1fr);gap:4px}',
       '.mapm .rowb button{height:26px;border-radius:4px;border:1px solid rgba(60,45,30,.28);background:rgba(255,255,255,.75);color:#241C14;font:700 11px/1 ui-monospace,monospace;cursor:pointer}',
       '.mapm .form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;align-items:end}',
@@ -161,7 +190,7 @@ const MAPPING = (() => {
 
     const wrap = el('div', 'mapm');
     wrap.append(styles());
-    wrap.append(el('p', null, 'Touche un contrôle sur la façade, donne-lui un nom et un message, puis AFFECTER. La liaison « page SMC ↔ vue de TAMBOUR » s’applique tout de suite : sur le boîtier, ⏪ puis ■1–■6 affichera la vue choisie.'));
+    wrap.append(el('p', null, 'Touche un contrôle sur la façade, choisis son RÉGLAGE TAMBOUR dans la liste (tous les réglages de l’app y sont), puis AFFECTER : le contrôle pilote ce réglage sur toutes les pages. Sans réglage choisi, il garde son rôle de page. La liaison « page SMC ↔ vue de TAMBOUR » s’applique tout de suite : sur le boîtier, ⏪ puis ■1–■6 affichera la vue choisie.'));
 
     // ---- façade ----
     const face = el('div', 'face');
@@ -226,7 +255,16 @@ const MAPPING = (() => {
     const fNom = el('input'); fNom.type = 'text'; fNom.maxLength = 32; fNom.placeholder = 'ex. Volume Deck 1';
 
     const lab = (t, node) => { const l = el('label', null, t); l.append(node); return l; };
-    form.append(selName, lab('TYPE', fType), lab('CANAL', fCh), lab('NUMÉRO (CC / note)', fNum), lab('NOM DE LA FONCTION', fNom));
+    // [RÉGLAGE TAMBOUR] la liste COMPLÈTE des cibles (la même que l'apprentissage MIDI : REG.cibles)
+    const fTgt = el('select');
+    { const o = el('option', null, 'AUCUN · LE CONTRÔLE GARDE SON RÔLE (PAGE DU SMC)'); o.value = ''; fTgt.append(o);
+      const L = (typeof REG !== 'undefined' && REG.cibles) ? REG.cibles() : [];
+      L.forEach((G) => {
+        const og = document.createElement('optgroup'); og.label = G.g; fTgt.append(og);
+        G.items.forEach(([id, lbl]) => { const op = el('option', null, String(lbl || id).toUpperCase()); op.value = id; og.append(op); });
+      }); }
+    const lTgt = lab('RÉGLAGE TAMBOUR · TOUS LES RÉGLAGES DE L’APP', fTgt); lTgt.classList.add('wide');
+    form.append(selName, lTgt, lab('TYPE', fType), lab('CANAL', fCh), lab('NUMÉRO (CC / note)', fNum), lab('NOM DE LA FONCTION', fNom));
 
     const btnrow = el('div', 'btnrow');
     const bDo = el('button', 'go', 'AFFECTER');
@@ -238,20 +276,26 @@ const MAPPING = (() => {
     bDo.onclick = () => {
       if (!sel) return;
       const e = byId(sel);
-      controls()[sel] = {
+      const o = {
         type: fType.value,
         ch: Math.max(1, Math.min(16, +fCh.value || 1)),
         num: (fType.value === 'pb' || fType.value === 'none') ? 0 : Math.max(0, Math.min(127, +fNum.value || 0)),
-        nom: (fNom.value || '').trim() || e.label
+        nom: (fNom.value || '').trim() || e.label,
+        cible: fTgt.value || ''
       };
+      controls()[sel] = o;
+      const r = lier(sel, e, o.cible);
       save();
       paint();
-      if (K && K.toast) K.toast('AFFECTÉ · ' + e.label);
+      if (K && K.toast) K.toast(!o.cible ? 'AFFECTÉ · ' + e.label + ' · AUCUN RÉGLAGE CHOISI'
+        : r && r.ok ? 'AFFECTÉ · ' + e.label + ' → ' + (CTRL.label(o.cible) || o.cible)
+          : 'ENREGISTRÉ · BRANCHEZ LE SMC POUR L’ESSAYER');
     };
     bDel.onclick = () => {
       if (!sel) return;
       delete controls()[sel];
       save();
+      lier(sel, byId(sel), '');
       select(sel);
       if (K && K.toast) K.toast('AFFECTATION EFFACÉE');
     };
@@ -325,7 +369,7 @@ const MAPPING = (() => {
       if (K && K.toast) K.toast('PAGES REMISES D’ORIGINE');
     };
 
-    refs = { selName, fType, fCh, fNum, fNom };
+    refs = { selName, fType, fCh, fNum, fNom, fTgt };
     paint();
     return [wrap];
   }
@@ -340,14 +384,17 @@ const MAPPING = (() => {
     refs.fCh.value = m ? m.ch : (e.ch || 1);
     refs.fNum.value = m ? m.num : (e.num || 0);
     refs.fNom.value = m ? m.nom : '';
+    if (refs.fTgt) refs.fTgt.value = (m && m.cible) || '';
     refs.fNum.disabled = (refs.fType.value === 'pb' || refs.fType.value === 'none');
     paint();
   }
 
   function paint() {
     nodes.forEach((node, id) => {
+      const m = controls()[id];
       node.classList.toggle('on', sel === id);
-      node.classList.toggle('done', !!controls()[id]);
+      node.classList.toggle('done', !!m);
+      node.classList.toggle('tgt', !!(m && m.cible));
     });
   }
 
