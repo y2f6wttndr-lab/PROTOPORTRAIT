@@ -77,7 +77,7 @@ const DJUI = (() => {
       let SL = []; try { SL = await TB.lib.list('song'); } catch (e) { /* rien */ }
       if (!SL.length) sbox.append(h('div', { class: 'pop-v' }, 'Aucun song : MÉMOIRE › SONGS pour en enregistrer.'));
       SL.slice(0, 24).forEach((x) => sbox.append(pbtn(x.name + (x.bpm ? ' · ' + x.bpm : ''), async () => { UI.closePop();
-        try { await TB.lib.load('song', x.name); UI.kitRev++; CTRL.applyMutes(); CTRL.emit('state', 'all'); TB.dj.src(k, 3); toast('PLATINE ' + AB[k] + ' · SONG ' + x.name + ' · PADS = SES 16 PATTERNS'); } catch (e) { toast('CHARGEMENT IMPOSSIBLE : ' + e.message); } })));
+        try { await TB.lib.load('song', x.name); UI.kitRev++; CTRL.syncFromPattern(); CTRL.emit('state', 'all'); TB.dj.src(k, 3); toast('PLATINE ' + AB[k] + ' · SONG ' + x.name + ' · PADS = SES 16 PATTERNS'); } catch (e) { toast('CHARGEMENT IMPOSSIBLE : ' + e.message); } })));
       const box = h('div', {}); p.append(h('div', { class: 'pop-s' }, 'BOUCLES ENREGISTRÉES'), box);
       let L = []; try { L = await TB.boucles.list(); } catch (e) { /* rien */ }
       if (!L.length) { box.append(h('div', { class: 'pop-v' }, 'Aucune boucle : MÉMOIRE › BOUCLES pour en enregistrer pendant la lecture.')); return; }

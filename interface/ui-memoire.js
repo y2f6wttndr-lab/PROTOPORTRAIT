@@ -77,7 +77,7 @@ const MEM = (() => {
         tick();
       }
       // ---- bibliothèque (sources/moteur/26-bibliotheque.js) : KITS, PATTERNS, SONGS par nom, dans le grand stockage du navigateur ----
-      const LIBT = { kit: ['KIT', 'LES 8 SONS'], pattern: ['PATTERN', 'LA SÉQUENCE EN COURS + SES 8 SONS'], song: ['SONG', 'LE PROJET ENTIER : 16 PATTERNS AVEC LEURS SONS, TEMPO, MIDI'] };
+      const LIBT = { kit: ['KIT', 'LES 8 SONS'], pattern: ['PATTERN', 'TOUT LE PATTERN EN COURS : SÉQUENCE, 8 SONS, COUCHES, PISTES ACTIVES, EFFETS, TEMPO, LANCEMENT'], song: ['SONG', 'LE PROJET ENTIER : 16 PATTERNS AVEC LEURS SONS, TEMPO, MIDI'] };
       let libDel = false;
       function drawLib(kind) {
         const [T, what] = LIBT[kind], now = new Date(), def = T + ' ' + String(now.getDate()).padStart(2, '0') + '-' + String(now.getMonth() + 1).padStart(2, '0') + ' ' + String(now.getHours()).padStart(2, '0') + 'H' + String(now.getMinutes()).padStart(2, '0');
@@ -94,7 +94,7 @@ const MEM = (() => {
           if (!L.length) list.append(h('div', { class: 'pop-v' }, 'Rien d’enregistré pour l’instant.'));
           L.forEach((x) => list.append(pbtn(x.name + (x.bpm ? ' · ' + x.bpm : ''), async () => {
             if (libDel) { await TB.lib.del(kind, x.name); toast(T + ' SUPPRIMÉ : ' + x.name); fill(); return; }
-            try { await TB.lib.load(kind, x.name); UI.kitRev++; CTRL.applyMutes(); CTRL.emit('state', 'all'); toast(T + ' CHARGÉ : ' + x.name); } catch (e) { toast('CHARGEMENT IMPOSSIBLE : ' + e.message); }
+            try { await TB.lib.load(kind, x.name); UI.kitRev++; if (kind === 'pattern' || kind === 'song') CTRL.syncFromPattern(); else CTRL.applyMutes(); CTRL.emit('state', 'all'); toast(T + ' CHARGÉ : ' + x.name); } catch (e) { toast('CHARGEMENT IMPOSSIBLE : ' + e.message); }
           }, libDel ? 'warn' : ''))); };
         fill();
         if (kind === 'song') body.append(h('div', { class: 'pop-s' }, 'TOUTE LA BIBLIOTHÈQUE (KITS, PATTERNS, SONGS) EN UN FICHIER'), h('div', { class: 'pop-row' },

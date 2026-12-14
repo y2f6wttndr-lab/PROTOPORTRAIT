@@ -131,7 +131,7 @@ const DUO = (() => {
     // ---------- actions matrice ----------
     function charger(i, k) {
       if (!TB.motif) return;
-      if (TB.motif.load(i, k)) { TB.save(); toast('T' + (i + 1) + ' ← M' + (k + 1)); }
+      if (TB.motif.load(i, k)) { TB.save(); CTRL.syncFromPattern(); toast('T' + (i + 1) + ' ← M' + (k + 1)); }
       else toast('M' + (k + 1) + ' VIDE · APPUI LONG POUR ENREGISTRER');
       refresh();
     }
@@ -146,7 +146,7 @@ const DUO = (() => {
       scene = k; bScene.textContent = '▶ SCÈNE ' + (k + 1);
       let n = 0;
       for (let i = 0; i < N; i++) { const g = TB.motif.get(i); if (g.slots[k] && TB.motif.load(i, k)) n++; }
-      if (n) { TB.save(); toast('SCÈNE ' + (k + 1) + ' · ' + n + ' PISTE' + (n > 1 ? 'S' : '')); }
+      if (n) { TB.save(); CTRL.syncFromPattern(); toast('SCÈNE ' + (k + 1) + ' · ' + n + ' PISTE' + (n > 1 ? 'S' : '')); }
       else toast('SCÈNE ' + (k + 1) + ' VIDE');
       refresh();
     }
