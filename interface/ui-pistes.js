@@ -29,8 +29,8 @@ const PISTES = (() => {
     const gh = mk('circle', { r: 2.6, fill: '#BFE7FF', opacity: 0 });
     const lab = h('div', { class: 'ak-l' }), val = h('div', { class: 'ak-v' }), vp = h('span', { class: 'ak-vp' });
     const cell = h('div', { class: 'ak', role: 'slider' }, svg, h('div', { class: 'ak-lr' }, vp, lab), val);
-    cell._k = k; cell._last = null;
-    drag(cell, () => cell._id, { range: 170, menu: { slot: k } });
+    cell._k = k; cell._last = null; cell._tap = null;
+    drag(cell, () => cell._id, { range: 170, menu: { slot: k }, tap: () => { if (cell._tap) cell._tap(); } });
     cell.sync = () => {
       const id = cell._id;
       if (!id) { if (cell._last !== 'x') { cell._last = 'x'; arc.setAttribute('d', ''); tick.setAttribute('d', ''); lab.textContent = ''; val.textContent = ''; cell.classList.add('empty'); } return; }
@@ -64,6 +64,14 @@ const PISTES = (() => {
     // [COUCHES] ST.edLay > 0 : la grille MOTIF dessine et modifie les pas de cette couche (et non la base)
     const LY = () => ST.edLay | 0, SS = (i) => (LY() ? TB.couches.get(i, LY()).s : TB.S.pat.t[i].s);
     const patT = h('button', { class: 'chip solid', 'aria-label': 'Mode de la matrice 8×8' }, GM[ST.edGrid | 0] || 'MOTIF'), patL = h('button', { class: 'lcdt', 'aria-label': 'Longueur / chaîne' }, '16 PAS');
+    // [MOTIF ×2] doubler la longueur du motif de la piste en cours (les pas sont recopiés à la suite, jusqu'à 64 pas)
+    const patX2 = h('button', { class: 'lcdt ed-x2', 'aria-label': 'Doubler le motif de la piste (×2)' }, '×2');
+    press(patX2, { tap: () => {
+      const i = ST.sel, T = TB.S.pat.t[i];
+      if ((T.len | 0) >= 64) { toast('T' + (i + 1) + ' · DÉJÀ 64 PAS'); return; }
+      CTRL.fire('len:' + i + ':x2');
+      toast('T' + (i + 1) + ' · MOTIF ×2 · ' + T.len + ' PAS'); patSig = ''; CTRL.emit('pattern', i);
+    } });
     const GMCOL = ['#FFB13D', '#33C8D8', '#9B5CF0', '#46C35A', '#E85CB4', '#FF8A1E', '#3D7DFF'];
     let gmT = 0, gmMaxT = 0, gmAnimStart = 0, gmAnimColor = '#FFB13D', gmStopAt = 0;
     const gmAge = () => {
@@ -106,7 +114,7 @@ const PISTES = (() => {
     const knobs = [...Array(8)].map((_, k) => amberKnob(k));
     const projT = h('span', { class: 'lcdt ed-proj' }, '');
     const edPages = h('div', { class: 'ed-pages' }, tfx, fx, pageL, pageT, pageR, xyB), head = h('div', { class: 'ed-head' }, chip, projT, edPages);
-    const edImg = h('div', { class: 'ed-img' }, scope, env, envT, info), gh = h('div', { class: 'ed-gh' }, patT, patL);
+    const edImg = h('div', { class: 'ed-img' }, scope, env, envT, info), gh = h('div', { class: 'ed-gh' }, patT, h('div', { class: 'ed-gh-tools' }, patX2, patL));
     const left = h('div', { class: 'ed-left' }, head, edImg);
     const mid = h('div', { class: 'ed-grid' }, gh, pat);
     // [MIXEUR] l'en-tête MOTIF suit la largeur de la matrice carrée : bouton à gauche au-dessus d'elle.
@@ -163,7 +171,7 @@ const PISTES = (() => {
     // les modes de la matrice sont mappables au MIDI (LEARN)
     CTRL.ext('matmode', { fire(r, on) { if (on === false) return; const k = +r.arg | 0; if (k < 0 || k >= GM.length) return; ST.edGrid = k; ST.page = 0; if (k === 5 || k === 6) { ST.edLay = 0; patPage = 0; } patT.textContent = GM[k]; patSig = ''; gmFlash(k); CTRL.saveSoon(); CTRL.emit('state', 'page'); }, label: (r) => 'MODE MATRICE ' + (GM[+r.arg | 0] || '') });
     let slotConf = -1;
-    const slots = [...Array(16)].map((_, k) => {
+    const slots = [...Array(64)].map((_, k) => {
       const b = h('button', { class: 'p4s', 'aria-label': 'Séquence ' + (k + 1) + ' du song' }, String(k + 1));
       press(b, {
         tap: () => { if (typeof NET !== 'undefined' && NET.remote) { NET.send('seqslot:' + k, true); toast('SÉQUENCE ' + (k + 1) + ' SUR L’AUTRE iPAD'); return; }
@@ -311,7 +319,7 @@ const PISTES = (() => {
       const gm = ST.edGrid | 0; modeB.forEach((b, k) => b.classList.toggle('on', k === gm));
       const L = TB.bank.list, cur = TB.bank.slot, pd = TB.bank.pending, bl = Math.floor(now / 250) % 2;
       slots.forEach((b, k) => { b.classList.toggle('full', !!L[k]); b.classList.toggle('cur', cur === k); b.classList.toggle('pend', pd === k && !!bl); });
-      const t = (cur >= 0 ? 'SÉQ. ' + (cur + 1) : 'SÉQ. –') + (pd >= 0 ? ' → ' + (pd + 1) : '') + ' · ' + L.filter((x) => x).length + '/16';
+      const t = (cur >= 0 ? 'SÉQ. ' + (cur + 1) : 'SÉQ. –') + (pd >= 0 ? ' → ' + (pd + 1) : '') + ' · ' + L.filter((x) => x).length + '/64';
       if (songT.textContent !== t) songT.textContent = t;
       const b = ST.p4b | 0, bt = QUATRE.quatre() ? '4 PISTES · ' + TB.pistes.actives.map((x, i) => (x ? 'T' + (i + 1) : '')).filter(Boolean).join(' ') : 'PAGE ' + (b ? 'B' : 'A') + ' · T' + (b * 4 + 1) + '–T' + (b * 4 + 4); if (bankC.textContent !== bt) bankC.textContent = bt;
       const v = Math.round(TB.S.bpm) + ' BPM'; if (bpmT.textContent !== v) bpmT.textContent = v;
@@ -354,7 +362,7 @@ const PISTES = (() => {
       const gm = ST.edGrid | 0;
       if (gm === 3) { const g = TB.motif.get(ST.sel); TB.motif.chainOn(ST.sel, g.chainOn ? 0 : 1); TB.save(); patSig = ''; toast(g.chainOn ? 'CHAÎNE COUPÉE' : 'CHAÎNE EN LECTURE'); }
       else if (gm === 5) { patPage = patPage ? 0 : 1; patSig = ''; toast('PATTERN · PAS ' + (patPage * 8 + 1) + '–' + (patPage * 8 + 8)); }
-      else if (gm === 6) toast('SONG · SÉQUENCE ' + ((TB.bank.slot | 0) + 1) + ' · ' + TB.bank.list.filter((x) => x).length + '/16');
+      else if (gm === 6) toast('SONG · SÉQUENCE ' + ((TB.bank.slot | 0) + 1) + ' · ' + TB.bank.list.filter((x) => x).length + '/64');
     } });
     press(pageL, { tap: () => CTRL.fire('page:-1') });
     press(pageR, { tap: () => CTRL.fire('page:+1') });
@@ -375,10 +383,19 @@ const PISTES = (() => {
       pageT.textContent = (ST.page + 1) + '/' + pgs.length + ' ' + pg.n.replace(/^EFFETS PISTE · /, '');
       knobs.forEach((c, k) => {
         const key = pg.k[k];
+        c._tap = null; c.classList.remove('pas-sel');
         if (!key) { c.setMeta(null, ''); return; }
         // « # » = cible directe (shuf, grv, galgo, bpm) ; « @ » = page virtuelle ; sinon réglage de piste ou effet global
         const id = key[0] === '@' || key[0] === '#' ? key.slice(1) : GLOB() ? 'fx:' + key : 'p:' + i + ':' + key, m = CTRL.meta(id);
         c.setMeta(m ? id : null, m ? m.lbl : '');
+        // [NOTES DE LA RANGÉE] un appui simple sur la molette d'un pas le sélectionne (sans changer sa note) :
+        // la page PISTE · PAS règle alors sa PROBABILITÉ, son RATCHET et sa DURÉE (le dernier pas touché).
+        const sn = /^@sn:(\d+)$/.exec(key || '');
+        if (sn) {
+          const step = ((ST.stepRow | 0) * 8) + (+sn[1] | 0);
+          c._tap = () => { ST.stepLast = step; ST.stepRow = step >> 3; patSig = ''; CTRL.emit('pattern', i); toast('PAS ' + (step + 1) + ' SÉLECTIONNÉ · PAGE PISTE · PAS : PROBABILITÉ, RATCHET, DURÉE'); };
+          c.classList.toggle('pas-sel', step === (ST.stepLast | 0));
+        }
       });
       envSig = '';
     }
@@ -736,7 +753,7 @@ const PISTES = (() => {
       if (on && k >= T.len) { T.len = Math.min(64, Math.ceil((k + 1) / 8) * 8); TB.seq.resync(i); toast('LONGUEUR T' + (i + 1) + ' → ' + T.len + ' PAS'); }
       st.on = on ? 1 : 0; if (!on) st.acc = 0;
       if (typeof NET !== 'undefined' && NET.remote) NET.send('pas:' + i + ':' + k, !!on);   // [TÉLÉCOMMANDE] le pas part vers l'autre iPad
-      ST.stepLast = k; if (on && audition && !TB.playing) MODES.auditionStep(i, k);
+      ST.stepLast = k; ST.stepRow = k >> 3; if (on && audition && !TB.playing) MODES.auditionStep(i, k);
       CTRL.emit('pattern', i); CTRL.commitSoon(300);
     }
     function stepAcc(i, k) {
@@ -833,7 +850,6 @@ const PISTES = (() => {
         patSig = ''; CTRL.emit('state', 'all'); return;
       }
       if (gm === 6) {
-        if (k >= 16) return;
         if (!TB.bank.list[k]) { toast('SÉQUENCE ' + (k + 1) + ' VIDE · APPUI LONG POUR Y RANGER LA SÉQUENCE EN COURS'); patSig = ''; return; }
         TB.bank.load(k, false); CTRL.applyMutes(); toast(TB.playing ? 'SÉQUENCE ' + (k + 1) + ' À LA MESURE SUIVANTE' : 'SÉQUENCE ' + (k + 1)); patSig = ''; return;
       }
@@ -863,7 +879,7 @@ const PISTES = (() => {
     }
     function gridLong(i, k, gm) {
       if (gm === 5) { const r = k >> 3, q = k & 7, step = patPage * 8 + q; ST.sel = r; ST.edLay = 0; stepAcc(r, step); patSig = ''; return; }
-      if (gm === 6) { if (k >= 16) return; TB.bank.store(k); TB.save(); toast('SÉQUENCE EN COURS → ' + (k + 1)); patSig = ''; return; }
+      if (gm === 6) { TB.bank.store(k); TB.save(); toast('SÉQUENCE EN COURS → ' + (k + 1)); patSig = ''; return; }
       if (gm === 4) {
         const r = k >> 3, q = k & 7;
         if (ST.shift) { eraseAuto(r, q); return; }
@@ -924,31 +940,31 @@ const PISTES = (() => {
       }
       gmOverlay(); touchGlow();
     }
-    // SONG : les 16 séquences du morceau sur deux rangées ; toucher = jouer, appui long = y ranger la séquence en cours
+    // SONG : les 64 séquences du morceau sur la grille 8×8 ; toucher = jouer, appui long = y ranger la séquence en cours
     function drawSong() {
       const c = pgx, W = pat.width, gap = 6, cs = (W - gap * 7) / 8;
       const L = TB.bank.list, cur = TB.bank.slot | 0, pd = TB.bank.pending | 0, bl = Math.floor(performance.now() / 250) % 2;
-      let s = 'S|' + cur + '|' + pd + '|' + bl + '|'; for (let k = 0; k < 16; k++) s += L[k] ? 1 : 0;
+      let s = 'S|' + cur + '|' + pd + '|' + bl + '|'; for (let k = 0; k < 64; k++) s += L[k] ? 1 : 0;
       if (s === patSig) return; patSig = s;
-      const n = L.filter((x) => x).length, lt = 'SONG · ' + n + '/16'; if (patL.textContent !== lt) patL.textContent = lt;
+      const n = L.filter((x) => x).length, lt = 'SONG · ' + n + '/64'; if (patL.textContent !== lt) patL.textContent = lt;
       c.clearRect(0, 0, W, W); c.textAlign = 'center'; c.textBaseline = 'middle';
       c.font = '700 ' + Math.round(cs * 0.38) + 'px ' + getComputedStyle(document.body).getPropertyValue('--lcd');
       for (let r = 0; r < 8; r++) for (let q = 0; q < 8; q++) {
-        const k = r * 8 + q, x = q * (cs + gap), y = r * (cs + gap), on = r < 2 && !!L[k];
-        c.fillStyle = r < 2 ? (on ? ROWC[q] : CTRL.rgba('.1')) : CTRL.rgba('.03');
+        const k = r * 8 + q, x = q * (cs + gap), y = r * (cs + gap), on = !!L[k];
+        c.fillStyle = on ? ROWC[q] : CTRL.rgba('.1');
         c.fillRect(x, y, cs, cs);
-        if (r < 2) {
-          c.fillStyle = on ? '#140C05' : CTRL.amb(); c.fillText(String(k + 1), x + cs / 2, y + cs / 2 + 1);
-          const hot = cur === k, pend = pd === k && bl;
-          c.lineWidth = hot ? 4 : pend ? 3 : 1.5; c.strokeStyle = hot ? '#FFF2D6' : pend ? '#FFCF7C' : CTRL.rgba('.28');
-          c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, cs - c.lineWidth, cs - c.lineWidth);
-        }
+        c.fillStyle = on ? '#140C05' : CTRL.amb(); c.fillText(String(k + 1), x + cs / 2, y + cs / 2 + 1);
+        const hot = cur === k, pend = pd === k && bl;
+        c.lineWidth = hot ? 4 : pend ? 3 : 1.5; c.strokeStyle = hot ? '#FFF2D6' : pend ? '#FFCF7C' : CTRL.rgba('.28');
+        c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, cs - c.lineWidth, cs - c.lineWidth);
       }
       gmOverlay(); touchGlow();
     }
     // redessinée seulement quand un pas, la longueur ou la tête de lecture change
     function drawPat() {
       const gm = ST.edGrid | 0;
+      // [MOTIF ×2] le bouton ×2 n'a de sens que sur le motif / la séquence de la piste
+      patX2.style.display = gm === 0 || gm === 1 ? '' : 'none';
       // [COUCHES] le bouton LAYERS clignote tant qu'une couche est armée (jusqu'au prochain appui sur la case)
       mid.classList.toggle('lay-arm', gm === 4 && !!ST.auLay);
       if (gm === 2 || gm === 3) { drawGridAlt(gm); return; }
@@ -957,7 +973,7 @@ const PISTES = (() => {
       if (gm === 6) { drawSong(); return; }
       const SX = SS(ST.sel);
       const i = ST.sel, T = TB.S.pat.t[i], len = T.len, pos = TB.playing ? ST.pos[i] : -1;
-      let s = gm + '|' + (gm ? ST.stepLast : '') + '|' + i + '|' + len + '|' + pos + '|' + LY() + '|g' + Math.round(gmAge() * 12) + '|t' + touchK + '|'; for (let k = 0; k < 64; k++) { const st = SX[k]; s += st.on ? (st.acc ? 'A' : 'o') : '.'; }
+      let s = gm + '|' + ST.stepLast + '|' + i + '|' + len + '|' + pos + '|' + LY() + '|g' + Math.round(gmAge() * 12) + '|t' + touchK + '|'; for (let k = 0; k < 64; k++) { const st = SX[k]; s += st.on ? (st.acc ? 'A' : 'o') : '.'; }
       if (s === patSig) return; patSig = s;
       const lt = LY() ? 'COUCHE ' + (LY() + 1) : len + ' PAS'; if (patL.textContent !== lt) patL.textContent = lt;
       const c = pgx, W = pat.width, gap = 6, cs = (W - gap * 7) / 8;
@@ -972,7 +988,7 @@ const PISTES = (() => {
           c.globalAlpha = inL ? 1 : 0.3; c.fillStyle = here ? '#FFFFFF' : col; c.fillRect(x, y, cs, cs); c.globalAlpha = 1;
           if (inL && st.acc && !here) { c.fillStyle = 'rgba(255,255,255,.85)'; c.fillRect(x + cs * 0.28, y + cs * 0.28, cs * 0.44, cs * 0.44); }
         }
-        const selk = gm === 1 && k === ST.stepLast;
+        const selk = (gm === 0 || gm === 1) && k === ST.stepLast;
         c.lineWidth = here || selk ? 4 : 2; c.strokeStyle = selk ? '#7FD8FF' : here ? '#FFF2D6' : inL ? CTRL.rgba('.38') : CTRL.rgba('.12');
         c.strokeRect(x + c.lineWidth / 2, y + c.lineWidth / 2, cs - c.lineWidth, cs - c.lineWidth);
       }
@@ -1050,7 +1066,7 @@ const PISTES = (() => {
       el,
       frame() {
         const kv = TB.S.kit.v[ST.sel];
-        const s = [ST.sel, ST.page, ST.fxMode, kv.type, kv.algo, kv.p && kv.p.mode, kv.p && kv.p.lang, UI.kitRev, ST.edGrid | 0, ST.edLay | 0, ST.seqPots ? 1 : 0, ST.projet].join('|');
+        const s = [ST.sel, ST.page, ST.fxMode, kv.type, kv.algo, kv.p && kv.p.mode, kv.p && kv.p.lang, UI.kitRev, ST.edGrid | 0, ST.edLay | 0, ST.seqPots ? 1 : 0, ST.stepLast | 0, ST.stepRow | 0, ST.projet].join('|');
         fx.classList.toggle('solid', GLOB()); tfx.classList.toggle('solid', ST.fxMode === 2);
         if (s !== sig) { sig = s; relabel(); }
         // en MODE 4 PISTES, molettes et pad XY sont tous deux à l'écran
@@ -1062,7 +1078,7 @@ const PISTES = (() => {
         fr++; if (!document.body.classList.contains('leger') || fr % 2) drawScope(performance.now());
         drawEnv(); drawPat();
         { const kv2 = TB.S.kit.v[ST.sel], G = TB.motif.get(ST.sel), sl = TB.bank.slot, pd = TB.bank.pending;
-          const t = String(kv2.preset || kv2.style || TB.NAMES[ST.sel]).toUpperCase() + (ST.edLay ? ' · COUCHE ' + (ST.edLay + 1) : '') + ' · ' + Math.round(TB.S.bpm * 10) / 10 + ' BPM · PATTERN ' + (sl >= 0 ? sl + 1 : '–') + (pd >= 0 ? ' → ' + (pd + 1) : '') + ' · MÉM. ' + ((G.slot | 0) + 1) + (G.chainOn ? ' · CHAÎNE ' + (G.pos + 1) : '') + ' · SONG ' + TB.bank.list.filter((x) => x).length + '/16';
+          const t = String(kv2.preset || kv2.style || TB.NAMES[ST.sel]).toUpperCase() + (ST.edLay ? ' · COUCHE ' + (ST.edLay + 1) : '') + ' · ' + Math.round(TB.S.bpm * 10) / 10 + ' BPM · PATTERN ' + (sl >= 0 ? sl + 1 : '–') + (pd >= 0 ? ' → ' + (pd + 1) : '') + ' · MÉM. ' + ((G.slot | 0) + 1) + (G.chainOn ? ' · CHAÎNE ' + (G.pos + 1) : '') + ' · SONG ' + TB.bank.list.filter((x) => x).length + '/64';
           const tt = 'PROJET ' + (ST.projet || 'SANS NOM') + ' · ' + t; if (info.textContent !== tt) info.textContent = tt; }
       }
     };
@@ -1119,7 +1135,7 @@ const PISTES = (() => {
     }
     const row = h('div', { class: 'pop-row' });
     // [PISTE] enregistrer d'un coup le son ET le motif de cette piste (rappelés ensemble depuis MÉMOIRE › SONS)
-    colR.append(h('div', { class: 'pop-row' }, pbtn('ENREGISTRER SON + MOTIF', () => { const nm = MEM.freeName ? MEM.freeName(i) : 'T' + (i + 1); MEM.saveSound(i, nm, true); toast('SON + MOTIF ENREGISTRÉS : ' + nm); })));
+    colR.append(h('div', { class: 'pop-row' }, pbtn('ENREGISTRER SON + MOTIF', () => { const s = ST.sel | 0; const nm = MEM.freeName ? MEM.freeName(s) : 'T' + (s + 1); MEM.saveSound(s, nm, true); toast('SON + MOTIF ENREGISTRÉS : ' + nm + ' · T' + (s + 1)); })));
     row.append(pbtn('SON DANS LE STYLE', () => { CTRL.fire('rstyle:' + i); UI.kitRev++; }), pbtn('TOUT ALÉATOIRE', () => { CTRL.fire('rfull:' + i); UI.kitRev++; }),
       pbtn('◀ PRESET', () => { CTRL.fire('preset:' + i + ':-1'); UI.kitRev++; }), pbtn('PRESET ▶', () => { CTRL.fire('preset:' + i + ':+1'); UI.kitRev++; }));
     colR.append(row);
@@ -1133,6 +1149,11 @@ const PISTES = (() => {
     if (sonsBox.classList.contains('on') && sonsI === i) { closeSons(); return; }
     renderSons(i);
   }
+  // [SONS ⇄ TRANCHES] le choix du son reste ouvert pendant qu'on change de piste (toucher une tranche, une touche EDIT,
+  // le SMC…) : il se rouvre aussitôt sur la piste choisie, et « ENREGISTRER SON + MOTIF » enregistre cette piste-là.
+  ST.listeners.push(() => {
+    if (sonsBox && sonsBox.classList.contains('on') && sonsI !== (ST.sel | 0)) renderSons(ST.sel | 0);
+  });
 
   // ---------- tranches ----------
   // touches de tranche à l'écran : exactement les boutons du SMC dans la page en cours (pages.js) ; appui long = MIDI learn de la cible

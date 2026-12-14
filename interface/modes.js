@@ -67,7 +67,7 @@ const MODES = (() => {
   function saveSlot(k) { TB.bank.store(k); toast('SÉQUENCE ' + (k + 1) + ' ENREGISTRÉE'); CTRL.emit('state', 'bank'); }
   function loadSlot(k) { if (!TB.bank.list[k]) { toast('SÉQUENCE ' + (k + 1) + ' VIDE'); return; } TB.bank.load(k, false); CTRL.applyMutes(); toast(TB.playing ? 'SÉQUENCE ' + (k + 1) + ' À LA MESURE SUIVANTE' : 'SÉQUENCE ' + (k + 1)); }
   function saveSound(i) { if (typeof MEM === 'undefined') return; const n = MEM.freeName(i); MEM.saveSound(i, n); toast('SON T' + (i + 1) + ' ENREGISTRÉ : ' + n); ST.savedFlash = [i, performance.now()]; }
-  function slotStep(d) { const L = TB.bank.list, s = TB.bank.slot; for (let j = 1; j <= 16; j++) { const k = ((s < 0 ? (d > 0 ? -1 : 0) : s) + d * j + 32) % 16; if (L[k]) { loadSlot(k); return; } } toast('AUCUNE SÉQUENCE ENREGISTRÉE'); }
+  function slotStep(d) { const L = TB.bank.list, s = TB.bank.slot; for (let j = 1; j <= 64; j++) { const k = ((s < 0 ? (d > 0 ? -1 : 0) : s) + d * j + 64) % 64; if (L[k]) { loadSlot(k); return; } } toast('AUCUNE SÉQUENCE ENREGISTRÉE'); }
 
   // ---------- actions supplémentaires (appelées par CTRL.fire) ----------
   function act(r, on) {

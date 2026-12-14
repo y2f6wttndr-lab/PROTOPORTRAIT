@@ -1,7 +1,7 @@
 /* TAMBOUR·5 — interface : MÉMOIRE (bouton de la barre du haut)
  * SONS : enregistrer le son d'une piste sous un nom, le recharger sur une piste du même type, le supprimer.
  *        La bibliothèque est commune à tous les projets de ce navigateur (et part avec l'export du projet).
- * SÉQUENCES : 16 emplacements (pas, courbes, gamme, transposition, shuffle). JOUER charge la séquence (à la mesure suivante
+ * SÉQUENCES : 64 emplacements (pas, courbes, gamme, transposition, shuffle). JOUER charge la séquence (à la mesure suivante
  *        pendant la lecture) ; la séquence en cours garde ses modifications quand on change. ENREGISTRER copie la séquence
  *        en cours dans un emplacement ; VIDER le libère.
  * Licence : GPL-3.0 (voir CREDITS.md).
@@ -77,7 +77,7 @@ const MEM = (() => {
         tick();
       }
       // ---- bibliothèque (sources/moteur/26-bibliotheque.js) : KITS, PATTERNS, SONGS par nom, dans le grand stockage du navigateur ----
-      const LIBT = { kit: ['KIT', 'LES 8 SONS'], pattern: ['PATTERN', 'TOUT LE PATTERN EN COURS : SÉQUENCE, 8 SONS, COUCHES, PISTES ACTIVES, EFFETS, TEMPO, LANCEMENT'], song: ['SONG', 'LE PROJET ENTIER : 16 PATTERNS AVEC LEURS SONS, TEMPO, MIDI'] };
+      const LIBT = { kit: ['KIT', 'LES 8 SONS'], pattern: ['PATTERN', 'TOUT LE PATTERN EN COURS : SÉQUENCE, 8 SONS, COUCHES, PISTES ACTIVES, EFFETS, TEMPO, LANCEMENT'], song: ['SONG', 'LE PROJET ENTIER : 64 SÉQUENCES AVEC LEURS SONS, TEMPO, MIDI'] };
       let libDel = false;
       function drawLib(kind) {
         const [T, what] = LIBT[kind], now = new Date(), def = T + ' ' + String(now.getDate()).padStart(2, '0') + '-' + String(now.getMonth() + 1).padStart(2, '0') + ' ' + String(now.getHours()).padStart(2, '0') + 'H' + String(now.getMinutes()).padStart(2, '0');
@@ -169,7 +169,7 @@ const MEM = (() => {
         body.append(h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'TOUCHER UN EMPLACEMENT POUR'),
           seg(['JOUER', 'ENREGISTRER ICI', 'VIDER'], mode, (v) => { mode = v; confirmK = -1; })));
         const grid = h('div', { class: 'slots' });
-        for (let k = 0; k < 16; k++) {
+        for (let k = 0; k < 64; k++) {
           const b = h('button', { class: 'slot' }, h('b', {}, String(k + 1)), h('span', {}, ''));
           UI.press(b, { tap: () => tapSlot(k) });
           grid.append(b); cells.push(b);
@@ -178,7 +178,7 @@ const MEM = (() => {
         body.append(h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'LES SONS SUIVENT LE PATTERN'), seg(['NON', 'OUI'], TB.bank.withKit ? 1 : 0, (v) => { TB.bank.setWithKit(v); toast(v ? 'CHAQUE PATTERN RAPPELLE SES 8 SONS' : 'LES 8 SONS RESTENT QUAND ON CHANGE DE PATTERN'); })));
         body.append(h('div', { class: 'pop-row' }, h('span', { class: 'pop-s' }, 'UN EMPLACEMENT VIDE DEVIENT'),
           seg(['UNE COPIE DE LA SÉQUENCE EN COURS', 'UNE SÉQUENCE VIDE'], TB.S.bankNew | 0, (v) => { TB.S.bankNew = v; TB.save(); })));
-        body.append(h('div', { class: 'mem-n' }, 'Pendant la lecture, la séquence change à la mesure suivante. Les 16 touches les plus graves du CLAVIER (et d’un clavier MIDI) jouent aussi ces séquences. La séquence en cours garde ses modifications quand on passe à une autre.'));
+        body.append(h('div', { class: 'mem-n' }, 'Pendant la lecture, la séquence change à la mesure suivante. Les 16 touches les plus graves du CLAVIER (et d’un clavier MIDI) jouent les séquences 1 à 16 ; le SONG et ces 64 emplacements donnent accès aux 64 séquences. La séquence en cours garde ses modifications quand on passe à une autre.'));
       }
       function tapSlot(k) {
         const full = !!TB.bank.list[k];

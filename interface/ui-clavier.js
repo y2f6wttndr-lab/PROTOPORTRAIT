@@ -235,7 +235,7 @@ const KEYS = (() => {
       aBody.append(...rows);
     };
 
-    // clavier : zone SÉQUENCES (les 16 touches les plus graves, de do à ré♯ : séquences 1 à 16), puis le clavier normal
+    // clavier : zone SÉQUENCES (16 touches, de do à ré♯ : 4 pages de 16 pour les 64 séquences), puis le clavier normal
     const kbd = h('div', { class: 'kbd', role: 'group', 'aria-label': 'Clavier' });
     kbd._tip = 'CLAVIER de la piste choisie · haut de la touche = doux, bas = fort · glisser = glissando · plusieurs doigts\nSMC page CLAVIER : 4 rangées = 4 octaves de la gamme · ordinateur : A W S E D F T G Y H U J K O L P';
     let W = 1108, HH = 330, bh = HH * 0.6; const ZW = 9;
@@ -244,16 +244,17 @@ const KEYS = (() => {
       kbd.textContent = ''; keys = []; lastSig = ''; zsig = '';
       const z = !!ST.kbZone, gap = z ? 16 : 0, nw = NW + (z ? ZW : 0), ww = (W - gap) / nw, bw = ww * 0.62;
       const X = (w) => w * ww + (z && w >= ZW ? gap : 0);
+      const base = z ? Math.max(0, Math.min(3, ST.kbZonePage | 0)) * 16 : 0;
       if (z) {
         for (let w = 0; w < ZW; w++) {
           const k = 12 * Math.floor(w / 7) + WPC[w % 7];
-          const e = h('div', { class: 'kw zq', style: `left:${X(w).toFixed(2)}px;width:${(ww - 3).toFixed(2)}px` }, h('i', { class: 'zled' }), h('b', {}, String(k + 1)), h('span', {}, ''));
-          kbd.append(e); keys.push({ e, seq: k, black: false, x0: X(w), x1: X(w) + ww });
+          const e = h('div', { class: 'kw zq', style: `left:${X(w).toFixed(2)}px;width:${(ww - 3).toFixed(2)}px` }, h('i', { class: 'zled' }), h('b', {}, String(base + k + 1)), h('span', {}, ''));
+          kbd.append(e); keys.push({ e, seq: base + k, black: false, x0: X(w), x1: X(w) + ww });
         }
         for (let w = 0; w < ZW; w++) {
           const b = BPC[w % 7]; if (b < 0) continue; const k = 12 * Math.floor(w / 7) + b; if (k > 15) continue;
-          const x = X(w) + ww - bw / 2, e = h('div', { class: 'kb zq', style: `left:${x.toFixed(2)}px;width:${bw.toFixed(2)}px` }, h('i', { class: 'zled' }), h('b', {}, String(k + 1)));
-          kbd.append(e); keys.push({ e, seq: k, black: true, x0: x, x1: x + bw });
+          const x = X(w) + ww - bw / 2, e = h('div', { class: 'kb zq', style: `left:${x.toFixed(2)}px;width:${bw.toFixed(2)}px` }, h('i', { class: 'zled' }), h('b', {}, String(base + k + 1)));
+          kbd.append(e); keys.push({ e, seq: base + k, black: true, x0: x, x1: x + bw });
         }
         kbd.append(h('div', { class: 'kb-split', style: `left:${(X(ZW) - gap).toFixed(2)}px;width:${gap}px` }));
       }
@@ -339,8 +340,9 @@ const KEYS = (() => {
     document.addEventListener('keyup', (e) => { if (KB.act.has('k' + e.code)) stop('k' + e.code); });
     window.addEventListener('blur', () => { for (const pid of [...KB.act.keys()]) stop(pid); curKey.clear(); });
 
-    const zoneK = key(84, 44, 'k_sel', 'k_sel_on', 'SÉQ. 1–16', { aria: 'Zone séquences en bas du clavier' });
-    press(zoneK, { tap: () => { ST.kbZone = ST.kbZone ? 0 : 1; layout(); CTRL.saveSoon(); } });
+    const zoneK = key(84, 44, 'k_sel', 'k_sel_on', 'SÉQ. 1–16', { aria: 'Zone séquences en bas du clavier (appui long : page suivante)' });
+    press(zoneK, { tap: () => { ST.kbZone = ST.kbZone ? 0 : 1; layout(); CTRL.saveSoon(); },
+      long: () => { ST.kbZone = 1; ST.kbZonePage = ((ST.kbZonePage | 0) + 1) % 4; layout(); CTRL.saveSoon(); const b = (ST.kbZonePage | 0) * 16 + 1; toast('SÉQUENCES ' + b + '–' + (b + 15)); } });
     // ÉPINGLER : le clavier reste affiché en bandeau sur les autres écrans (et continue à jouer la piste choisie)
     const pinK = key(84, 44, 'k_sel', 'k_sel_on', 'ÉPINGLER', { aria: 'Garder le clavier affiché sur les autres écrans' });
     // le bandeau lui-même est le composant clavier du kit (ui-base.js), pas cet écran : ÉPINGLER = action CTRL « kbpin » (apprenable)
@@ -367,6 +369,7 @@ const KEYS = (() => {
         tk.forEach((b, n) => b.setOn(n === i));
         tkMod.forEach((m, n) => { const t = TB.NAMES[n]; if (m.textContent !== t) m.textContent = t; });   // le moteur de la piste change → l'étiquette suit
         recK.setOn(!!ST.arm[i]); snapK.setOn(!!KB.snap && tonOn()); zoneK.setOn(!!ST.kbZone); pinK.setOn(!!ST.kbPin);
+        { const b = (Math.max(0, Math.min(3, ST.kbZonePage | 0)) * 16) + 1; zoneK.setLabel('SÉQ. ' + b + '–' + (b + 15)); }
         // zone séquences : en cours (allumée), en attente (clignote), pleine (point), vide
         if (ST.kbZone) {
           const L = TB.bank.list, cur = TB.bank.slot, pd = TB.bank.pending, bl = Math.floor(performance.now() / 250) % 2;

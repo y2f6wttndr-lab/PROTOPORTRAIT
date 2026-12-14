@@ -7,7 +7,7 @@
  *   morph:<p>        position du morphing A → B de la piste · pfxx:<0..15> réglage d'un effet de jeu
  *   actions : play stop playstop rec (● armé, latché) recv (enregistrement à la volée tant qu'on appuie) undo redo  mute:<p> solo:<p> arm:<p> sel:<p|+1|-1> trig:<p>
  *             edit:<p> (piste + son) trkfx:<p|sel> (effets de la piste) tab:<écran> pg:<mix|edit|clav|fx|morph|reg|+1|-1> (page commune écran + SMC, voir pages.js)
- *             transp:<+1|-1|+12|-12|0>  seqslot:<0..15> (jouer une des 16 séquences)
+ *             transp:<+1|-1|+12|-12|0>  seqslot:<0..63> (jouer une des 64 séquences)
  *             rstyle:<p> rfull:<p> rpat:<p> preset:<p>:<+1|-1> page:<+1|-1> fxmode reset:<cible>
  * Licence : GPL-3.0 (voir CREDITS.md).
  */
@@ -16,7 +16,7 @@ const ST = {
   userMute: [0, 0, 0, 0, 0, 0, 0, 0], solo: [0, 0, 0, 0, 0, 0, 0, 0], arm: [0, 0, 0, 0, 0, 0, 0, 0],
   rec: 0, recHold: 0, shift: 0, layer: 'mix', fxView: 'bars', fxEng: 0, barBas: true, stepLast: -1, pfxPage: 0, pfxHold: false, ctrls: {}, ledMode: 'notes', ledHold: 150, stepRow: 0, metro: { mode: 0, vol: 0.6, pref: 1 },
   mpage: 'mix', mixBank: 0, learnMode: false, tips: false, p4mode: 'auto', padMirror: false,   // [ROTATION] AUTO = suit l'iPad (portrait debout, paysage tourné) · [PAD K16-N3] padMirror = gestes du miroir (coupés : le pad est un contrôleur)
-  kbZone: 1, kbPin: 0, auTool: 0, auLay: null, auView: [0, 0, 0, 0, 0, 0, 0, 0], auLane: [null, null, null, null, null, null, null, null],   // auLay = couche d'automation armée {i,k}
+  kbZone: 1, kbZonePage: 0, kbPin: 0, auTool: 0, auLay: null, auView: [0, 0, 0, 0, 0, 0, 0, 0], auLane: [null, null, null, null, null, null, null, null],   // auLay = couche d'automation armée {i,k}
   clavSeq: 0, clavSeqPage: 0,   // [SÉQUENCEUR 32 PAS] page CLAVIER du SMC : 0 = clavier 32 notes, 1 = les 32 pas de la piste (page 0 = pas 1–32, 1 = 33–64)
   styles: [], chars: [], smcNames: {}, light: false, autoSmc: true, smcProfile: true, smcSwap: false, clockIn: 0, clockOut: false, linkRole: 'bi',   // [LINK] 'bi' = bidirectionnel (défaut), 'maitre' = cet iPad décide, 'esclave' = il obéit
   pos: [-1, -1, -1, -1, -1, -1, -1, -1], flash: [0, 0, 0, 0, 0, 0, 0, 0], regSection: 'role',
@@ -246,7 +246,7 @@ const CTRL = (() => {
       case 'rec': ST.rec = ST.rec ? 0 : 1; if (ST.rec && typeof AUTO !== 'undefined' && AUTO.armLay) for (let k = 0; k < 8; k++) AUTO.armLay(k, ST.edLay | 0); if (!ST.rec && typeof AUTO !== 'undefined') AUTO.endRec();
         if (typeof UI !== 'undefined') UI.toast(ST.rec ? (TB.playing ? '● ENREGISTREMENT : NOTES ET GESTES' : '● ARMÉ · ▶ OU UNE NOTE LANCE L’ENREGISTREMENT') : 'ENREGISTREMENT ARRÊTÉ'); break;
       case 'transp': { if (r.arg === '0') TB.transpose.reset(); else TB.transpose.by(+r.arg || 0); TB.save(); const v = TB.transpose.get(); if (typeof UI !== 'undefined') UI.toast('TRANSPOSITION ' + (v > 0 ? '+' : '') + v); break; }
-      case 'seqslot': TB.bank.load(Math.max(0, Math.min(15, +r.arg | 0)), true); syncMutesFromUI(); break;
+      case 'seqslot': TB.bank.load(Math.max(0, Math.min(63, +r.arg | 0)), true); syncMutesFromUI(); break;
       case 'undo': if (TB.undo()) { syncFromPattern(); TB.save(); } break;
       case 'redo': if (TB.redo()) { syncFromPattern(); TB.save(); } break;
       case 'mute': ST.userMute[i] = ST.userMute[i] ? 0 : 1; applyMutes(); commitSoon(); break;

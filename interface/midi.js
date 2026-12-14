@@ -113,9 +113,9 @@ const MIDI = (() => {
       else if (s === 0xFC) { if (follow) TB.ext.stop(); else if (ST.clockIn && TB.playing) CTRL.fire('stop'); }
       return;
     }
-    // position de morceau (F2, en double croches) et choix de séquence (F3, 1–16) : seulement en mode horloge suivie
+    // position de morceau (F2, en double croches) et choix de séquence (F3, 1–64) : seulement en mode horloge suivie
     if (follow && s === 0xF2 && data.length >= 3) { TB.ext.spp(((data[2] & 127) << 7) | (data[1] & 127)); return; }
-    if (follow && s === 0xF3 && data.length >= 2 && (data[1] & 127) < 16) { CTRL.fire('seqslot:' + (data[1] & 127)); return; }
+    if (follow && s === 0xF3 && data.length >= 2 && (data[1] & 127) < 64) { CTRL.fire('seqslot:' + (data[1] & 127)); return; }
     if (s >= 0xF0 || data.length < 2) return;
     // [CONTRÔLEUR CLASSIQUE] un appareil réglé « classique » ne parle pas la table TAMBOUR : ses notes et CC suivent
     // le chemin ordinaire (jeu, LEARN, affectations), exactement comme un clavier ou un SMC. C'est ce qui permet
@@ -181,10 +181,10 @@ const MIDI = (() => {
     const sk = ev.pk + ':' + ev.ch;
     if (ev.type === 'note') {
       const k = sk + ':' + ev.num;
-      // zone séquences : les 16 notes à partir de la note de départ lancent les séquences 1 à 16 (pas sur le canal batterie GM)
+      // zone séquences : les 64 notes à partir de la note de départ lancent les séquences 1 à 64 (pas sur le canal batterie GM)
       const Mi = TB.S.midi;
-      if (M.zoneLearn && ev.on) { M.zoneLearn = false; Mi.zb = Math.max(0, Math.min(112, ev.num)); Mi.zone = 1; TB.save(); CTRL.emit('state', 'zone'); if (typeof UI !== 'undefined') UI.toast('ZONE SÉQUENCES : ' + PARAMS.note(Mi.zb) + ' → ' + PARAMS.note(Mi.zb + 15)); return; }
-      if (Mi.zone && ev.ch !== Mi.drumCh && ev.num >= (Mi.zb | 0) && ev.num < (Mi.zb | 0) + 16) { if (ev.on) CTRL.fire('seqslot:' + (ev.num - (Mi.zb | 0))); return; }
+      if (M.zoneLearn && ev.on) { M.zoneLearn = false; Mi.zb = Math.max(0, Math.min(64, ev.num)); Mi.zone = 1; TB.save(); CTRL.emit('state', 'zone'); if (typeof UI !== 'undefined') UI.toast('ZONE SÉQUENCES : ' + PARAMS.note(Mi.zb) + ' → ' + PARAMS.note(Mi.zb + 63)); return; }
+      if (Mi.zone && ev.ch !== Mi.drumCh && ev.num >= (Mi.zb | 0) && ev.num < (Mi.zb | 0) + 64) { if (ev.on) CTRL.fire('seqslot:' + (ev.num - (Mi.zb | 0))); return; }
       if (ev.on) {
         const prev = owner.get(k); if (prev) { owner.delete(k); TB.noteOff(prev.i, prev.n); }
         if (!TB.ctx) return;

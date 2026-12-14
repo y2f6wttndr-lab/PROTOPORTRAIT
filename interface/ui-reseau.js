@@ -2,7 +2,7 @@
  * (câble, Bluetooth ou MIDI réseau Wi-Fi). Rien à apprendre : les deux côtés parlent la même langue.
  *   Canal 16 · TABLE FIXE « TAMBOUR RÉSEAU » (aussi pour un contrôleur ordinaire) :
  *     contrôles (CC)  : niveaux, filtres, résonances, envois des 8 pistes, crossfader et platines, tempo, shuffle, effets DJ
- *     actions (notes) : lecture, enregistrement, métronome, annuler, sourdines, solos, les 16 patterns, platines, effets DJ, couches
+ *     actions (notes) : lecture, enregistrement, métronome, annuler, sourdines, solos, les séquences (1–16 en notes fixes, 17–64 en table étendue), platines, effets DJ, couches
  *   Canal 15 · TABLE ÉTENDUE : TOUT réglage ou bouton qui a un nom CTRL (potards du grand écran, pad XY, macros, effets, sampler…).
  *     Chaque nom reçoit un numéro, annoncé avant usage (NRPN 99/98 = numéro, CC 102 = un caractère du nom, CC 103 = fin du nom),
  *     puis la valeur passe en NRPN 14 bits (CC 6 puis CC 38). Le nom est réannoncé toutes les 4 s (l'autre iPad a pu redémarrer).
@@ -88,7 +88,7 @@ const NET = (() => {
   function recvX(id, v, x) {
     // côté télécommande : l'état renvoyé par l'iPad piloté
     if (mode) {
-      if (id === 'etat:lecture') distant.lecture = v > 0.5; else if (id === 'etat:seq') distant.seq = Math.round(v * 16) - 1;
+      if (id === 'etat:lecture') distant.lecture = v > 0.5; else if (id === 'etat:seq') distant.seq = Math.round(v * 64) - 1;
       else if (id === 'bpm') { distant.bpm = 40 + v * 200; CTRL.set01('bpm', v, 'net'); }
       distant.t = performance.now(); return;
     }
@@ -116,7 +116,7 @@ const NET = (() => {
     const L = ((typeof MIDI !== 'undefined' && MIDI.outs) || []).filter((o) => o.phys === retour.phys); if (!L.length) return;
     const lec = TB.playing ? 1 : 0, bpm = CTRL.get01('bpm'), seq = TB.bank ? TB.bank.slot : -1, s = lec + '|' + bpm.toFixed(4) + '|' + seq, now = performance.now();
     if (s === rSig && now - rT < 2000) return; rSig = s; rT = now;
-    emit([...messagesX('etat:lecture', lec, RD), ...messagesX('bpm', bpm, RD), ...messagesX('etat:seq', (seq + 1) / 16, RD)], L);
+    emit([...messagesX('etat:lecture', lec, RD), ...messagesX('bpm', bpm, RD), ...messagesX('etat:seq', (seq + 1) / 64, RD)], L);
   }
   setInterval(renvoyer, 100);
 

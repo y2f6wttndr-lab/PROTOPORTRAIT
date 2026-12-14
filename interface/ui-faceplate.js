@@ -90,7 +90,7 @@ const FACEPLATE = (() => {
     views.pads.append(l);
   }
 
-  // ---------- matrice : PATTERN (8 pistes) · SONG (16 séquences) · MOTIF (64 pas de la piste) ----------
+  // ---------- matrice : PATTERN (8 pistes) · SONG (64 séquences) · MOTIF (64 pas de la piste) ----------
   let matMode = 'motif', matCells = [], matModeBtns = [], matGrid = null, matPress = null;
   const MAT_MODES = [['pattern', 'PATTERN'], ['song', 'SONG'], ['motif', 'MOTIF']];
   const matTrack = () => ST.sel | 0;
@@ -126,7 +126,7 @@ const FACEPLATE = (() => {
         b.style.setProperty('--c', ROWC[t]); matGrid.append(b); matCells.push(b);
       }
     } else if (matMode === 'song') {
-      for (let k = 0; k < 16; k++) { const b = h('button', { class: 'fp-mx-c', 'data-k': k, 'aria-label': 'Séquence ' + (k + 1) }, String(k + 1)); matGrid.append(b); matCells.push(b); }
+      for (let k = 0; k < 64; k++) { const b = h('button', { class: 'fp-mx-c', 'data-k': k, 'aria-label': 'Séquence ' + (k + 1) }, String(k + 1)); matGrid.append(b); matCells.push(b); }
     } else {
       for (let k = 0; k < 64; k++) {
         const b = h('button', { class: 'fp-mx-c', 'data-k': k, 'aria-label': 'Pas ' + (k + 1) });
@@ -152,7 +152,7 @@ const FACEPLATE = (() => {
       b.classList.toggle('on', !!st.on && k < len); b.classList.toggle('acc', !!(st.on && st.acc) && k < len);
       b.classList.toggle('out', k >= len); b.classList.toggle('here', k === pos); b.classList.toggle('sel', k === (ST.stepLast | 0));
     });
-    const t = matMode === 'song' ? 'SONG · SÉQUENCE ' + ((TB.bank.slot | 0) + 1) + ' · ' + TB.bank.list.filter((x) => x).length + '/16'
+    const t = matMode === 'song' ? 'SONG · SÉQUENCE ' + ((TB.bank.slot | 0) + 1) + ' · ' + TB.bank.list.filter((x) => x).length + '/64'
       : matMode === 'pattern' ? 'PATTERN · 8 PISTES × 16 PAS · T' + (i + 1) + ' ' + TB.NAMES[i]
         : 'MOTIF · T' + (i + 1) + ' ' + TB.NAMES[i] + ' · ' + Math.max(1, T.len | 0) + ' PAS';
     if (views.mat._t && views.mat._t.textContent !== t) views.mat._t.textContent = t;
@@ -173,11 +173,12 @@ const FACEPLATE = (() => {
     }
     if (matMode === 'pattern') {
       const t = +c.dataset.t, st = TB.S.pat.t[t].s[k]; st.on = st.on ? 0 : 1; if (!st.on) st.acc = 0; ST.stepLast = k;
+      if (t === (ST.sel | 0)) ST.stepRow = k >> 3;
       matPress = { dirty: true }; matSync(); return;
     }
     const st = TB.S.pat.t[ST.sel | 0].s[k];
     matPress = { v: st && st.on ? 0 : 1, k };
-    const s2 = TB.S.pat.t[ST.sel | 0].s[k]; s2.on = matPress.v; if (!matPress.v) s2.acc = 0; ST.stepLast = k;
+    const s2 = TB.S.pat.t[ST.sel | 0].s[k]; s2.on = matPress.v; if (!matPress.v) s2.acc = 0; ST.stepLast = k; ST.stepRow = k >> 3;
     matSync();
   }
   function matMove(e) {
@@ -200,7 +201,7 @@ const FACEPLATE = (() => {
 
   // ---------- clavier en portrait : toutes les fonctions de l'écran CLAVIER, en colonne ----------
   // Pistes + REC · octave, SUR GAMME, MÉMOIRE, TTS, ÉPINGLER · onglets ACCORDS / ENREGISTREMENT / ARPÈGE ·
-  // bande des 16 séquences · clavier du kit. Rien n'est réduit : chaque panneau est lisible.
+  // bande des 64 séquences · clavier du kit. Rien n'est réduit : chaque panneau est lisible.
   let kbKit = null, ton = null, arp = null, recP = null, clavSync = null, seqBtns = [];
   const nomNote = (n) => TB.tonal.NOTES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
   const GT = [0.25, 0.5, 1, 2, 4, 8];
@@ -331,9 +332,9 @@ const FACEPLATE = (() => {
     press(bA, { tap: () => show(0) }); press(bE, { tap: () => show(1) }); press(bR, { tap: () => show(2) }); show(0);
     const panels = h('div', { class: 'fp-clav-panels' }, ton, recP.el, arp.el);
 
-    // --- bande des 16 séquences (toucher = jouer, appui long = y ranger la séquence en cours) ---
+    // --- bande des 64 séquences (toucher = jouer, appui long = y ranger la séquence en cours) ---
     const seqRow = h('div', { class: 'fp-clav-seq' });
-    for (let k = 0; k < 16; k++) {
+    for (let k = 0; k < 64; k++) {
       const b = h('button', { class: 'fp-seq', 'aria-label': 'Séquence ' + (k + 1) }, String(k + 1));
       press(b, {
         tap: () => {

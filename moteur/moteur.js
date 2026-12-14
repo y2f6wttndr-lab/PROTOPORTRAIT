@@ -394,14 +394,14 @@ function stepTrack(i,T,r){
  r.tick++;r.next+=dur;
  // [MOTIFS] fin du motif (aller-retour compris) : case suivante ; au bout de la chaîne, on repart de la première (r.cyc compte les tours, pour les odds)
  if(cn){const span=T.mode==2?Math.max(1,2*len-2):len;if(r.tick-r.cs>=span){r.cs=r.tick;r.cp++;if(r.cp>=cn){r.cp=0;r.cyc++;}}}}
-/* TAMBOUR·5 — moteur · 16 séquences : ranger, rappeler, changer à la mesure.
+/* TAMBOUR·5 — moteur · 64 séquences : ranger, rappeler, changer à la mesure.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
-/* ============================ 16 SÉQUENCES ============================ */
+/* ============================ 64 SÉQUENCES ============================ */
 // S.bank[k] : motif complet (pas, courbes, gamme, transposition, shuffle) ; S.slot : séquence en cours (−1 = aucune)
 // Les modifications de la séquence en cours sont gardées dans son emplacement quand on change de séquence.
 let pend=-1;
-function bankFix(){if(!Array.isArray(S.bank)||S.bank.length!==16)S.bank=Array.from({length:16},(_,k)=>S.bank&&S.bank[k]||null);if(S.slot==null)S.slot=-1;}
+function bankFix(){if(!Array.isArray(S.bank)||S.bank.length!==64)S.bank=Array.from({length:64},(_,k)=>S.bank&&S.bank[k]||null);if(S.slot==null)S.slot=-1;}
 // [PATTERNS] chaque emplacement garde aussi ses 8 sons (kit) : lancer un pattern change la séquence ET les sons (S.bankKit = 0 : les sons restent)
 // _copy : tout ce qui définit le pattern en plus de la séquence et des sons (tempo, couches, pistes actives, effets, lancement).
 // Les anciens emplacements, sans _copy, gardent le comportement d'avant (seuls la séquence et le kit changent).
@@ -1614,7 +1614,7 @@ function djWire(k){const D=DJ.d[k];if(!D.node)return;if(D.wired===DJ.inp)return;
 function djInputNode(nd){if(!DJ_ON)return;if(DJ.inp){try{DJ.inp.disconnect();}catch(e){}}DJ.inp=nd;DJ.ch=2;for(let k=0;k<2;k++){if(!DJ.d[k].node)djNode(k);else djWire(k);}}
 /* TAMBOUR·5 — moteur · Bibliothèque : KITS, PATTERNS et SONGS rangés par nom dans IndexedDB (bien plus grand que localStorage).
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
- * Niveaux : KIT = les 8 sons · PATTERN = la séquence + son kit · SONG = le projet entier (16 patterns avec leurs sons).
+ * Niveaux : KIT = les 8 sons · PATTERN = la séquence + son kit · SONG = le projet entier (64 séquences avec leurs sons).
  * Les boucles audio restent dans le magasin « boucles » (24-boucles.js). Export / import = un fichier JSON « tambour5-lib ».
  */
 /* ============================ BIBLIOTHÈQUE ============================ */
@@ -1627,7 +1627,7 @@ function libAll(){return idbTx('readonly',st=>st.getAll(),'lib').then(a=>a||[]);
 function libList(kind){return libAll().then(a=>a.filter(x=>x.kind!=='doc'&&(!kind||x.kind===kind)).map(x=>({kind:x.kind,name:x.name,date:x.date,bpm:x.bpm})).sort((a,b)=>a.name<b.name?-1:1));}
 // [COPIE COMPLÈTE] un PATTERN de la bibliothèque emporte tout l'état en cours qui le définit : séquence, sons et effets,
 // tempo, quantification, couches, pistes actives, lancement des patterns et affectation des effets DJ / de jeu.
-// Les 16 emplacements de séquences, le numéro d'emplacement, les modes « nouvelle séquence / les sons suivent » et les
+// Les 64 emplacements de séquences, le numéro d'emplacement, les modes « nouvelle séquence / les sons suivent » et les
 // réglages MIDI sont des réglages du projet, pas du pattern : ils restent en place. Les anciens PATTERNS (pat, kit, bpm)
 // restent lisibles : seuls les champs présents dans leur fichier sont rappelés.
 function patMetaCopy(){return{

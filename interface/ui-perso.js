@@ -202,7 +202,7 @@ const PERSO = (() => {
       ecran(B, el) {
         const a = h('div', { class: 'ps-lcd' }), b = h('div', { class: 'ps-lcd s' }); el.append(a, b);
         live.push(() => { const kv = TB.S.kit.v[ST.sel], sl = TB.bank.slot, pd = TB.bank.pending, t1 = 'T' + (ST.sel + 1) + ' ' + String(kv.preset || kv.style || TB.NAMES[ST.sel]).toUpperCase(),
-            t2 = Math.round(TB.S.bpm * 10) / 10 + ' BPM · PATTERN ' + (sl >= 0 ? sl + 1 : '–') + (pd >= 0 ? ' → ' + (pd + 1) : '') + ' · SONG ' + TB.bank.list.filter((x) => x).length + '/16' + (TB.playing ? ' · ▶' : '');
+            t2 = Math.round(TB.S.bpm * 10) / 10 + ' BPM · PATTERN ' + (sl >= 0 ? sl + 1 : '–') + (pd >= 0 ? ' → ' + (pd + 1) : '') + ' · SONG ' + TB.bank.list.filter((x) => x).length + '/64' + (TB.playing ? ' · ▶' : '');
           if (a.textContent !== t1) a.textContent = t1; if (b.textContent !== t2) b.textContent = t2; });
       }
     };
@@ -265,7 +265,7 @@ const PERSO = (() => {
           if (st.cat === 'act') {
             ACTS.forEach((a) => out.push(['ACTIONS', CTRL.label(a), a]));
             for (let i2 = 0; i2 < 8; i2++) out.push(['PISTES', 'T' + (i2 + 1) + ' · SOURDINE', 'mute:' + i2], ['PISTES', 'T' + (i2 + 1) + ' · SOLO', 'solo:' + i2], ['PISTES', 'T' + (i2 + 1) + ' · ARMER', 'arm:' + i2], ['PISTES', 'T' + (i2 + 1) + ' · JOUER', 'trig:' + i2]);
-            for (let k = 0; k < 16; k++) out.push(['SÉQUENCES', 'SÉQUENCE ' + (k + 1), 'seqslot:' + k]);
+            for (let k = 0; k < 64; k++) out.push(['SÉQUENCES', 'SÉQUENCE ' + (k + 1), 'seqslot:' + k]);
           }
           return out;
         }
