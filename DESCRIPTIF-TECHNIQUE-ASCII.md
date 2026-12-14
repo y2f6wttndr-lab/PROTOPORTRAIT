@@ -112,7 +112,7 @@ index.html                 66 scripts charges en cascade (14 moteur, 51 interfac
 | 64 MOTIFS / PISTE | plus une chaine de 16 cases, par piste                             |
 | TONALITE          | note racine + gamme, transpose -24..+24                            |
 | ARPEGE            | par piste ; peut piloter un reglage au lieu des notes              |
-| 16 EFFETS DE JEU  | STRAWBERRY (8) / VANILLA (8), bus dedie, dosage sec/mouille        |
+| 16 EFFETS DE JEU  | 16 cases assignables (17 effets, ROLL compris), bus dedie          |
 | MORPHING          | son A -> son B par piste, au fader                                 |
 | MASTERING         | 6 prereglages + 4 macros (EQ, colle, saturation, sonie)            |
 | COUCHES           | jusqu'a 8 couches par piste (variantes de motif)                   |
@@ -520,7 +520,7 @@ masqués sauf un :
 +----------+-------------------------+---------------------------------------------------------------------+
 | pistes   | toujours                | ecran EDIT (CRT, onde, env, matrice 8x8, molettes, XY) + 8 tranches |
 | clavier  | toujours                | clavier 2 octaves, tonalite, accords, arpege, REC, MEMOIRE          |
-| effets   | toujours                | 8 barres STRAWBERRY/VANILLA, envois, page MOTEUR                    |
+| effets   | toujours                | 8 barres (effet choisi par appui long sur le nom), envois, page MOTEUR |
 | reglages | toujours                | 11 sections (ROLE .. AIDE)                                          |
 | dj       | si TB.dj.on             | 2 platines, pads, crossfader                                        |
 | duo      | si DUO existe           | platine A + matrice 8x8                                             |

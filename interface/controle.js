@@ -86,7 +86,7 @@ const CTRL = (() => {
     if (r.kind === 'fx') return PARAMS.fxMeta(r.path);
     if (r.kind === 'g') return G[r.key];
     if (r.kind === 'm') return { type: 'lin', min: 0, max: 1, lbl: 'MORPH A → B', fmt: (x) => (x < 0.02 ? 'A' : x > 0.98 ? 'B' : Math.round(x * 100) + ' %') };
-    if (r.kind === 'pf') return { type: 'lin', min: 0, max: 1, lbl: 'FX ' + TB.pfx.names[r.k], fmt: (x) => PARAMS.pfxText(r.k, x) };
+    if (r.kind === 'pf') return { type: 'lin', min: 0, max: 1, lbl: 'FX ' + TB.pfx.name(r.k), fmt: (x) => PARAMS.pfxText(TB.pfx.effect(r.k), x) };
     if (r.kind === 'ly') { const L = TB.couches.get(ST.sel, ST.edLay | 0); return r.n > 2 ? null : { type: 'lin', min: 0, max: 1, lbl: ['QUAND', '1 TOUR SUR N', 'HASARD'][r.n], fmt: () => [TB.couches.W[L.w], 'N = ' + L.n, L.p + ' %'][r.n] }; }
     if (r.kind === 'sq') { const E = MODES.encSet(r.set)[r.n]; return E ? { type: 'lin', min: 0, max: 1, lbl: E.l(), fmt: () => E.v() } : null; }
     if (r.kind === 'dj') { const D = 'AB'[r.k];
@@ -210,7 +210,7 @@ const CTRL = (() => {
       if (r.name === 'djsync') return 'SYNC · SUIVRE LE MAÎTRE' + D;
       return { djplay: 'LECTURE', djcue: 'CUE · RETOUR AU POINT', djsrc: 'SOURCE VINYLE / INTERNE', djfollow: 'TAMBOUR SUIT LA PLATINE' }[r.name] + D; }
     if (r.name === 'pfxs') return +r.arg === 8 ? 'ENVOI DES RETOURS AUX EFFETS DE JEU' : 'ENVOI AUX EFFETS DE JEU' + t;
-    if (r.name === 'pfx') return 'EFFET DE JEU ' + (TB.pfx.names[+r.arg | 0] || '') + ' (TENIR)';
+    if (r.name === 'pfx') return 'EFFET DE JEU ' + TB.pfx.name(+r.arg | 0) + ' (TENIR)';
     if (r.name === 'layer') return { pas: 'PAGE ÉDITION', save: 'PAGE RÉGLAGES', morph: 'PAGE MORPHING' }[r.arg] || 'PAGE';
     if (r.name === 'pg') return r.arg === '+1' ? 'PAGE SUIVANTE' : r.arg === '-1' ? 'PAGE PRÉCÉDENTE' : 'PAGE ' + (typeof PAGES !== 'undefined' ? PAGES.name(r.arg) : r.arg);
     if (r.name === 'transp') return 'TRANSPOSER ' + (r.arg === '0' ? '(ANNULER)' : r.arg);

@@ -756,14 +756,38 @@ function click(t,acc){if(!ctx||!ctx.destination)return;if(!CLK)clickBufs();const
  */
 /* ============================ [interface] EFFETS DE JEU ============================ */
 const PFXN=['CRUSH','PITCH','REVERB','STUTTER','FILTER','REVERSE','DIRTY','COMPRESSOR','COMB','RING','CUTTER','TALKBOX','VIBROFLANGE','DUB','TEMPO DELAY','GATE','ROLL'];
-const PFX={on:Array(16).fill(0),x:Array(16).fill(.5)};
-// [GATE] le GATE (VANILLA, 16e effet) coupe la LONGUEUR DES NOTES : tenu, il raccourcit chaque note de toutes les pistes,
+const PFX={on:Array(16).fill(0),x:Array(16).fill(.5),slot:Array.from({length:16},(_,k)=>k)};
+// [CHOIX] les 16 barres STRAWBERRY / VANILLA sont 16 cases : chacune reçoit un des 17 effets (PFXN), chacun au plus une fois.
+// La table PFX.slot (case → effet) est gardée avec le projet (toJSON / load), comme celle des cases DJ ; elle ne passe pas
+// par l'historique annuler / rétablir. Par défaut case k = effet k : les huit premières STRAWBERRY, les huit VANILLA, ROLL
+// (effet 16) est libre et s'installe par l'appui long sur le nom d'une barre (interface/ui-effets.js).
+// Reçoit une table de 16 entrées (ou rien) et rend une table valable : effets 0..16, sans doublon, toutes les cases remplies.
+function pfxSlotFix(L){
+ const n=PFXN.length,out=Array(16).fill(-1),used=new Set();
+ if(Array.isArray(L))for(let k=0;k<16;k++){const e=L[k];if(typeof e!=='number'||e%1||e<0||e>=n||used.has(e))continue;out[k]=e;used.add(e);}
+ for(let k=0;k<16;k++)if(out[k]<0){let e=k%n;while(used.has(e))e=(e+1)%n;out[k]=e;used.add(e);}
+ return out;
+}
+const pfxEffect=(k)=>{k=k|0;const e=PFX.slot[k];return e==null?k:e;};
+const pfxName=(k)=>{const e=pfxEffect(k);return PFXN[e]||'—';};
+// [GATE] le GATE coupe la LONGUEUR DES NOTES : tenu, il raccourcit chaque note de toutes les pistes,
 // qu'elles passent par les effets ou soient en direct (l'envoi aux effets démarre à zéro, voir defKit). Barre en bas :
 // longueur écrite ; barre en haut : note de 8 %. Le seuil, lui, reste dans le worklet (le bus des effets est coupé net
 // sous le seuil : queues de réverb, souffle). Appliqué à la programmation : les notes déjà parties ne bougent pas.
-const gateMul=()=>PFX.on[15]?clamp(1-.92*clamp(PFX.x[15]),.08,1):1;
-function pfxSet(k,on,x){k=k|0;if(k<0||k>15)return;const m={y:'fx',k};if(x!=null){PFX.x[k]=clamp(x);m.x=PFX.x[k];}if(on!=null){PFX.on[k]=on?1:0;m.on=PFX.on[k];}
+// Depuis que l'effet d'une barre se choisit, GATE peut être sur n'importe quelle case : on retrouve sa case.
+const gateMul=()=>{const k=PFX.slot.indexOf(15);return k>=0&&PFX.on[k]?clamp(1-.92*clamp(PFX.x[k]),.08,1):1;};
+function pfxSet(k,on,x){k=k|0;if(k<0||k>15)return;const e=pfxEffect(k),m={y:'fx',k:e};if(x!=null){PFX.x[k]=clamp(x);m.x=PFX.x[k];}if(on!=null){PFX.on[k]=on?1:0;m.on=PFX.on[k];}
  if(G&&G.pfx&&!O)G.pfx.port.postMessage(m);emit({type:'pfx',k});}
+// place l'effet e (0–16) dans la case k ; s'il est déjà dans une autre case j, les deux cases s'échangent.
+// Les cases touchées s'arrêtent (on = 0) : changer l'effet d'une barre ne la relance pas toute seule ; la hauteur du
+// doigt (x) de chaque case est gardée. Rendu : la case j échangée, ou -1.
+function pfxPlace(k,e){k=k|0;e=e|0;if(k<0||k>15||e<0||e>=PFXN.length)return-1;
+ const old=PFX.slot[k];if(old===e)return-1;const j=PFX.slot.indexOf(e),wasK=PFX.on[k],wasJ=j>=0?PFX.on[j]:0;
+ if(j>=0){PFX.slot[j]=old;PFX.slot[k]=e;PFX.on[j]=0;PFX.on[k]=0;}else{PFX.slot[k]=e;PFX.on[k]=0;}
+ const off=(eff)=>{if(eff>=0&&G&&G.pfx&&!O)G.pfx.port.postMessage({y:'fx',k:eff,on:0});};
+ // un effet qui sonnait dans une de ces deux cases est coupé ; un effet venu du DJ (sans état ici) n'est pas touché
+ if(wasK)off(old);if(j>=0&&j!==k&&wasJ)off(e);
+ emit({type:'pfx',k});return j;}
 function pfxKill(){PFX.on.fill(0);if(G&&G.pfx&&!O)G.pfx.port.postMessage({y:'kill'});emit({type:'pfx',k:-1});}
 /* TAMBOUR·5 — moteur · Aperçu d’un son (portrait de l’écran d’édition).
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
@@ -1060,8 +1084,11 @@ function ambientMotif(id){
  */
 /* ============================ SAUVEGARDE ============================ */
 const KEY='tambour5.v1';
-function toJSON(){bankFix();return JSON.stringify({format:'tambour5',version:1,bpm:S.bpm,quant:S.quant,kit:S.kit,pat:S.pat,midi:S.midi,bank:S.bank,slot:S.slot,bankNew:S.bankNew|0,bankKit:S.bankKit===0?0:1,launch:S.launch==null?2:S.launch,djfx:S.djfx||null,lay:S.lay||null,act:S.act||null});}
-function load(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||!j.kit||!j.pat)throw new Error('Fichier invalide');S.bpm=j.bpm||120;S.quant=j.quant||0;S.kit=fixKit(j.kit);S.pat=j.pat;S.bank=j.bank||null;S.slot=j.slot==null?-1:j.slot;S.bankNew=j.bankNew|0;S.bankKit=j.bankKit===0?0:1;S.launch=j.launch==null?2:j.launch|0;S.lay=Array.isArray(j.lay)?j.lay:null;S.act=Array.isArray(j.act)?j.act:null;if(LIVE)actApply();if(Array.isArray(j.djfx)&&j.djfx.length===16){S.djfx=j.djfx;DJFX.slot=j.djfx.slice();}bankFix();pend=-1;if(j.midi)S.midi=Object.assign(S.midi,j.midi);pushAllParams();applyParams();commit();}
+function toJSON(){bankFix();return JSON.stringify({format:'tambour5',version:1,bpm:S.bpm,quant:S.quant,kit:S.kit,pat:S.pat,midi:S.midi,bank:S.bank,slot:S.slot,bankNew:S.bankNew|0,bankKit:S.bankKit===0?0:1,launch:S.launch==null?2:S.launch,djfx:S.djfx||null,pfxl:PFX.slot.slice(),lay:S.lay||null,act:S.act||null});}
+function load(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||!j.kit||!j.pat)throw new Error('Fichier invalide');S.bpm=j.bpm||120;S.quant=j.quant||0;S.kit=fixKit(j.kit);S.pat=j.pat;S.bank=j.bank||null;S.slot=j.slot==null?-1:j.slot;S.bankNew=j.bankNew|0;S.bankKit=j.bankKit===0?0:1;S.launch=j.launch==null?2:j.launch|0;S.lay=Array.isArray(j.lay)?j.lay:null;S.act=Array.isArray(j.act)?j.act:null;if(LIVE)actApply();if(Array.isArray(j.djfx)&&j.djfx.length===16){S.djfx=j.djfx;DJFX.slot=j.djfx.slice();}
+ // [CHOIX] l'affectation des 16 barres d'effets de jeu (ROLL compris) suit le projet ; un ancien projet repart à l'ordre par défaut
+ PFX.slot=pfxSlotFix(Array.isArray(j.pfxl)?j.pfxl:null);
+ bankFix();pend=-1;if(j.midi)S.midi=Object.assign(S.midi,j.midi);pushAllParams();applyParams();commit();}
 function save(){try{localStorage.setItem(KEY,toJSON());return true;}catch(e){return false;}}
 function restoreLocal(){try{const s=localStorage.getItem(KEY);if(s){load(s);return true;}}catch(e){}return false;}
 /* TAMBOUR·5 — moteur · Boucles audio : enregistrer 1 à 4 mesures du live, banque de boucles (IndexedDB), chargement dans une platine DJ.
@@ -1770,7 +1797,7 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
  types:typesOf,setType:(i,t)=>act(()=>setType(i,t)),modules:MODS,
  setAutoHook:f=>{auHook=f;},setMuteHook:f=>{muHook=f;},
  metro:{set:o=>{if(o.mode!=null)METRO.mode=o.mode|0;if(o.vol!=null)METRO.vol=clamp(o.vol);},get:()=>({mode:METRO.mode,vol:METRO.vol}),rec:b=>{recFlag=b?1:0;},test:()=>click(ctx?ctx.currentTime+.02:0,true)},RK,FXDEF,
- pfx:{names:PFXN,set:pfxSet,kill:pfxKill,get on(){return PFX.on},get x(){return PFX.x},get sends(){return S.kit.pfxs},send:(i,on)=>{S.kit.pfxs[i]=on?1:0;applyParams();emit({type:'pfxs',k:i});}},preview,morphSet,hasNotes,base16:()=>base16(),
+ pfx:{names:PFXN,set:pfxSet,kill:pfxKill,place:pfxPlace,effect:pfxEffect,name:pfxName,get slot(){return PFX.slot},get on(){return PFX.on},get x(){return PFX.x},get sends(){return S.kit.pfxs},send:(i,on)=>{S.kit.pfxs[i]=on?1:0;applyParams();emit({type:'pfxs',k:i});}},preview,morphSet,hasNotes,base16:()=>base16(),
  dmq:{F:DMQ_F,get:()=>clone(dmqCfg()),set:o=>act(()=>dmqSet(o)),get coll(){return DMQ.coll.slice()},get gains(){return DMQ.g.map(a=>Array.from(a))},get niveaux(){return DMQ.e.map(a=>Array.from(a))},get actif(){return DMQ.on},get inseres(){return LIVE&&LIVE.V?LIVE.V.filter(v=>!!(v&&v.dmq)).length:0}},
  mastering:{presets:MPRE.map(p=>({n:p.n,m:p.m})),get state(){return MSTR.st},params:mstrParams,reset:()=>{if(G&&G.mst)G.mst.port.postMessage({y:'reset'});}},
  undo,redo,commit,save,load,toJSON,restoreLocal,midi,render,wav,stats,meter,scope,level,ctl,defaults:{kit:defKit,pat:demoPat},DSP};

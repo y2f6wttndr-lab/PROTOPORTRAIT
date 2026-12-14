@@ -253,7 +253,7 @@ const PERSO = (() => {
           if (st.cat === 'son' || st.cat === 'insert') for (const pg of (st.cat === 'son' ? PARAMS.pages(i) : PARAMS.trackFxPages(i))) for (const k of pg.k) if (k) { const m = PARAMS.meta(i, k); if (m) out.push([pg.n, m.lbl, 'p:' + i + ':' + k]); }
           if (st.cat === 'fx') for (const k in PARAMS.FX) out.push(['EFFETS', PARAMS.FX[k].lbl, 'fx:' + k]);
           if (st.cat === 'jeu') {
-            TB.pfx.names.slice(0, 16).forEach((n, k) => { out.push(['JEU · LANCER', n, 'pfx:' + k], ['JEU · RÉGLER', n, 'pfxx:' + k], ['JEU · ENVOI', n, 'pfxs:' + k]); });
+            for (let k = 0; k < 16; k++) { const n = TB.pfx.name(k); out.push(['JEU · LANCER', n, 'pfx:' + k], ['JEU · RÉGLER', n, 'pfxx:' + k], ['JEU · ENVOI', n, 'pfxs:' + k]); }
             out.push(['JEU', 'HOLD', 'pfxhold'], ['JEU', 'TOUT COUPER', 'pfxkill'], ['JEU', 'PAGE 1', 'pfxpage:0'], ['JEU', 'PAGE 2', 'pfxpage:1']);
           }
           if (st.cat === 'dj') {

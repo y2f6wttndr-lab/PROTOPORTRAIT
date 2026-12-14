@@ -927,3 +927,66 @@ Limite : la touche **M** (sourdie) reste un mute de séquenceur ; elle n’empê
 une note tenue ou jouée en direct d’alimenter l’envoi. Une vraie sourdine de voie
 (gain de mute avant l’envoi + notes tenues/directes) reste à faire si demandé.
 
+---
+
+## 16. Demande du 14/12/2026 — appui long sur le nom d'une barre d'effets ; ROLL dans la liste
+
+Dans l'écran **EFFETS** de TAMBOUR, les 16 barres STRAWBERRY / VANILLA sont
+désormais **16 cases d'effet**. Un **appui long sur le nom de l'effet, en bas de la
+barre**, ouvre la liste des **17 effets du moteur**, **ROLL compris**. ROLL n'est plus
+réservé aux listes FX DJ du mode DÉVELOPPEUR : il s'installe dans n'importe quelle barre.
+
+| Fichier | Changement |
+|---|---|
+| `moteur/moteur.js` | `PFX.slot` (case → effet, 16 entrées), `pfxSlotFix()` (table valable : 0–16, sans doublon, toutes les cases remplies), `pfxEffect()`, `pfxName()`, `pfxPlace()` ; `pfxSet()` envoie l'**indice de l'effet choisi** au processeur (et non plus l'indice de la case) ; `gateMul()` retrouve la case qui porte GATE (effet 15) ; `toJSON()` sauvegarde `pfxl`, `load()` le relit (un ancien projet sans `pfxl` repart sur l'ordre par défaut 0–15) ; API `TB.pfx.place/effect/name/slot` |
+| `interface/ui-effets.js` | appui long sur `.fxb-name` → menu de 17 effets (titre `BARRE n · STRAWBERRY/VANILLA`) ; la barre affiche le nom, le type et les graduations de l'effet choisi ; échange si l'effet est déjà ailleurs, sinon remplacement ; les barres concernées s'arrêtent ; info « effets en cours » et infobulles suivent l'affectation |
+| `interface/modes.js` | `PFXC.forget(k)` : oublie le doigt / le maintien d'une case dont l'effet vient de changer |
+| `interface/controle.js`, `automation.js`, `pages.js`, `ui-dj.js`, `ui-reglages.js`, `ui-learnlock.js`, `ui-perso.js` | libellés des commandes, du SMC, des actions MIDI et de l'automation : ils montrent le nom de l'effet **actuellement dans la case** ; les étiquettes FX et les listes de choix DJ / développeur gardent bien les 17 effets |
+| `interface/style.css` | `.fxb-name` : curseur, `touch-action` et `user-select` ; retour visuel pendant l'appui long |
+| `MODE-EMPLOI-DEV.md`, `MODE-EMPLOI-DEV.html` (§8), `DESCRIPTIF-TECHNIQUE-ASCII.md` | l'écran EFFETS, l'appui long, ROLL et GATE mobile |
+| `tambour-batterie.html` | reconstruit (`outils/fichier-unique.py`) ; `outils/verifier.js` ✓ |
+
+### 16.1 Comportement retenu
+
+- Si l'effet choisi est **déjà sur une autre barre**, les deux barres **s'échangent**
+  (comme les cases FX DJ).
+- S'il n'est sur aucune barre (ROLL au départ), il **remplace** celui de la barre ; le
+  remplacé redevient libre. 16 barres pour 17 effets : un effet reste donc toujours hors
+  des barres (par défaut, ROLL).
+- Les deux barres concernées **s'arrêtent** (`on = 0`) ; la position de hauteur de
+  chaque barre est gardée. On ne change pas d'effet en laissant un son tourner par
+  surprise.
+- La table **n'entre pas dans l'historique annuler / rétablir** (elle est gardée avec
+  le projet comme la table DJ) ; l'ordre par défaut est `[0,1,…,15]`.
+- Le processeur audio (`tb-pfx`) connaissait déjà les 17 effets (case 16 = ROLL) : les
+  trois copies du worklet ne changent pas.
+
+### 16.2 Vérifications faites ici (Windows, 14/12/2026, Edge headless + CDP)
+
+Sur `index.html` **et** sur `tambour-batterie.html` reconstruit :
+
+| Contrôle | Résultat |
+|---|---|
+| appui long (520 ms) sur le nom de la 1re barre (CRUSH) | menu `BARRE 1 · STRAWBERRY`, **17 entrées**, ROLL présent |
+| choix ROLL | case 0 = effet 16, barre renommée ROLL, menu fermé |
+| FILTER sur la 2e barre (FILTER était en case 4) | cases 1 et 4 échangées : `[16,4,2,3,1,…]`, barres FILTER et PITCH mises à jour, 16 effets distincts |
+| sauvegarde | `localStorage["tambour5.v1"].pfxl = [16,4,2,3,1,5,…]` ; `TB.load(TB.toJSON())` relit la table |
+| projet sans `pfxl` | retour à `[0,1,…,15]` |
+| moteur audio (48 kHz) | barre 0 = ROLL tenue → message processeur `{k:16, on:1, x:0.42}` ; relâchée → `{k:16, on:0}` ; cases 1 et 4 → `k:4` et `k:1` ; GATE en case 2 → `k:15` |
+| erreurs JS | aucune |
+
+Hors navigateur : `node outils/verifier.js` ✓ (70 scripts JS valides) ; le test DSP
+`tb-pfx` existant confirme que ROLL (case 16) sort un signal fini. À valider à l'oreille
+sur l'iPad : ROLL dans une barre du bus de jeu, puis échange de deux barres.
+
+### 16.3 Limites
+
+- Le bus des effets de jeu et les cases FX DJ **partagent le même processeur** (même
+  nœud `fx.jeu`) : un effet à la fois porte un seul état marche/arrêt. Changer un effet
+  de barre coupe les états de jeu des deux cases concernées ; l'état d'un effet DJ
+  n'est pas inventé ici (limite déjà présente avant ce changement).
+- L'appui long n'est pas exposé au MIDI : les cibles MIDI restent les **cases**
+  (`pfx:k`, `pfxx:k`), dont le libellé suit maintenant l'effet de la case.
+- La table n'est pas annulable par « ANNULER » (elle n'est pas dans l'instantané
+  historique) ; elle est relue avec le projet et les 16 séquences ne la modifient pas.
+

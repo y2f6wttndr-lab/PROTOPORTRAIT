@@ -151,6 +151,8 @@ const PFXC = (() => {
     release(k) { held.delete(k); if (ST.pfxHold || latched.has(k)) { latched.add(k); return; } TB.pfx.set(k, 0); if (typeof AUTO !== 'undefined') AUTO.touchPfx(k); },
     latch(k) { if (latched.has(k) || (TB.pfx.on[k] && !held.has(k))) { latched.delete(k); TB.pfx.set(k, 0); } else { latched.add(k); TB.pfx.set(k, 1); } if (typeof AUTO !== 'undefined') AUTO.touchPfx(k); },
     releaseAll() { for (const k of latched) if (!held.has(k)) TB.pfx.set(k, 0); latched.clear(); },
+    // [CHOIX] l'effet d'une barre vient de changer (ou d'être échangé) : oublie le doigt / le maintien de cette case
+    forget(k) { held.delete(k); latched.delete(k); },
     killAll() { held.clear(); latched.clear(); TB.pfx.kill(); },
     isLatched: (k) => latched.has(k), isHeld: (k) => held.has(k)
   };

@@ -233,7 +233,7 @@ const DJUI = (() => {
       el,
       sync() {
         const d = D(), I = TB.dj.info(k), isM = TB.dj.followed === k;
-        const s = [d.n, d.name, d.src, d.pm, d.sync, d.arm, d.cue, isM, TB.bank.slot, TB.bank.pending, TB.bank.list.map((x) => (x ? 1 : 0)).join(''), TB.pfx ? TB.pfx.on.join('') : '', TB.dj.kbTrack, Math.floor(performance.now() / 250) % 2, d.cues.map((c) => (c == null ? 0 : 1)).join(''), d.loop ? d.loop.i + ':' + (d.loop.roll ? 1 : 0) : -1, TB.dj.followed].join('|');
+        const s = [d.n, d.name, d.src, d.pm, d.sync, d.arm, d.cue, isM, TB.bank.slot, TB.bank.pending, TB.bank.list.map((x) => (x ? 1 : 0)).join(''), TB.pfx ? TB.pfx.on.join('') + '|' + TB.pfx.slot.join('') : '', TB.dj.kbTrack, Math.floor(performance.now() / 250) % 2, d.cues.map((c) => (c == null ? 0 : 1)).join(''), d.loop ? d.loop.i + ':' + (d.loop.roll ? 1 : 0) : -1, TB.dj.followed].join('|');
         if (s !== sig) {
           sig = s;
           nm.textContent = d.n ? d.name.toUpperCase() : 'PLATINE ' + AB[k] + ' · VIDE';
@@ -241,7 +241,7 @@ const DJUI = (() => {
           modeBox.textContent = ''; modeBox.append(seg(PMODES, d.pm, (v) => CTRL.fire('djmode:' + k + ':' + v)));
           if (d.pm === 4) modeBox.append(seg([...Array(8)].map((_, j) => ({ n: 'T' + (j + 1), v: j })), TB.dj.kbTrack, (v) => { TB.dj.setKbTrack(v); sig = ''; }));
           padBox.classList.toggle('p16', d.pm >= 3); padBox.style.display = d.pm === 6 ? 'none' : ''; layBox.style.display = d.pm === 6 ? '' : 'none';
-          const L = TB.bank.list, cur = TB.bank.slot, pnd = TB.bank.pending, bl = Math.floor(performance.now() / 250) % 2, PN = TB.pfx ? TB.pfx.names : [];
+          const L = TB.bank.list, cur = TB.bank.slot, pnd = TB.bank.pending, bl = Math.floor(performance.now() / 250) % 2, PN = TB.pfx ? [...Array(16)].map((_, i) => TB.pfx.name(i)) : [];
           pads.forEach((b, i) => {
             let t = '', on = false, col = '';
             b.style.display = i < 8 || d.pm >= 3 ? '' : 'none';

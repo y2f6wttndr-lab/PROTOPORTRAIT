@@ -33,7 +33,7 @@ const AUTO = (() => {
     if (/^mute:/.test(id)) { p = { id, act: null, n: 0, stepped: true, m: null }; parsed.set(id, p); return p; }
     const a = ACT.exec(id);
     if (a) {
-      p = { id, act: a[1], n: +a[2], stepped: true, m: { type: 'act', lbl: a[1] === 'solo' ? 'SOLO' : 'FX ' + TB.pfx.names[+a[2]] } };
+      p = { id, act: a[1], n: +a[2], stepped: true, m: { type: 'act', lbl: a[1] === 'solo' ? 'SOLO' : 'FX ' + TB.pfx.name(+a[2]) } };
       parsed.set(id, p); return p;
     }
     const r = CTRL.resolve(id); p = { id, r, m: CTRL.meta(id) };
@@ -314,7 +314,7 @@ const AUTO = (() => {
   }
   // points écrits d'une courbe (pour la liste)
   function filled(i, id) { const a = lanes(i) && lanes(i)[id]; if (!a) return 0; const L = Math.max(1, TB.S.pat.t[i].len) * RES; let n = 0; for (let k = 0; k < L; k++) if (a[k] >= 0) n++; return n / L; }
-  function valText(id, v) { const P = parse(id); if (P.act === 'solo') return v >= 0.5 ? 'OUI' : 'NON'; if (P.act) return v >= 0.01 ? PARAMS.pfxText(P.n, (v - 0.02) / 0.98) : 'ARRÊT'; return P.m ? PARAMS.fmt(P.m, PARAMS.from01(P.m, v)) : ''; }
+  function valText(id, v) { const P = parse(id); if (P.act === 'solo') return v >= 0.5 ? 'OUI' : 'NON'; if (P.act) return v >= 0.01 ? PARAMS.pfxText(TB.pfx.effect(P.n), (v - 0.02) / 0.98) : 'ARRÊT'; return P.m ? PARAMS.fmt(P.m, PARAMS.from01(P.m, v)) : ''; }
 
   // [SOURDINE] retire les anciennes courbes mute:i de la base et des couches (elles ne sont plus jouées)
   function stripMute() {

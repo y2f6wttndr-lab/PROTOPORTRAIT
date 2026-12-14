@@ -83,11 +83,12 @@ const LEARNLOCK = (() => {
         const direct = k[0] === '#', id = direct ? k.slice(1) : 'fx:' + k;
         add('fx', pg.n, (direct ? (CTRL.label(id) || id) : k).toUpperCase(), id);
       }));
-      TB.pfx.names.slice(0, 16).forEach((n, k) => {
+      for (let k = 0; k < 16; k++) {
+        const n = TB.pfx.name(k);
         add('jeu', 'JEU · LANCER', n, 'pfx:' + k);
         add('jeu', 'JEU · RÉGLER', n, 'pfxx:' + k);
         add('jeu', 'JEU · ENVOI', n, 'pfxs:' + k);
-      });
+      }
       add('jeu', 'JEU', 'HOLD', 'pfxhold'); add('jeu', 'JEU', 'TOUT COUPER', 'pfxkill');
       add('jeu', 'JEU', 'PAGE 1', 'pfxpage:0'); add('jeu', 'JEU', 'PAGE 2', 'pfxpage:1');
     } catch (e) {}

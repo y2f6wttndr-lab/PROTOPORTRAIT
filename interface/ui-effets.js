@@ -2,9 +2,11 @@
  * ENVOI : chaque piste (T1–T8) et les retours delay/réverb (RET) passent par les effets de jeu ou vont en direct (toucher = basculer).
  * Pages STRAWBERRY (CRUSH, PITCH, REVERB, STUTTER, FILTER, REVERSE, DIRTY, COMPRESSOR)
  *    et VANILLA (COMB, RING, CUTTER, TALKBOX, VIBROFLANGE, DUB, TEMPO DELAY, GATE) : 8 barres.
+ *   APPUI LONG sur le nom d'une barre = choisir son effet parmi les 17 du moteur, ROLL compris (TB.pfx.place, voir
+ *   moteur/moteur.js : table case → effet gardée avec le projet) ; l'effet déjà sur une autre barre s'échange avec elle.
  *   Poser le doigt sur une barre lance l'effet, la hauteur du doigt le règle, lever le doigt l'arrête (sauf HOLD).
  *   Plusieurs doigts = plusieurs effets à la fois. STUTTER, CUTTER, DUB, TEMPO DELAY se calent sur le tempo ;
- *   PITCH, FILTER et VIBROFLANGE ont deux effets autour du milieu ; GATE = seuil. Tout ce qu'on joue ici s'enregistre en courbe (∿● ou ●).
+ *   PITCH, FILTER et VIBROFLANGE ont deux effets autour du milieu ; GATE = longueur des notes. Tout ce qu'on joue ici s'enregistre en courbe (∿● ou ●).
  * MIX · DOUCEUR · HUMAIN · GROOVE (en-tête) : dosage sec/mouillé de tous les effets, entrée et sortie progressives,
  *   jeu moins mécanique (glissé, dérive, bords adoucis, répétitions qui s'estompent), grille qui suit le shuffle du séquenceur.
  * Page MOTEUR : les effets du moteur à portée de main — MASTERING (préréglage + 4 macros), DELAY BBD, RÉVERB · MASTER,
@@ -16,19 +18,42 @@
  */
 const EFFETS = (() => {
   'use strict';
-  const { h, key, press, drag, toast, clamp } = UI;
+  const { h, key, press, drag, toast, clamp, pop, pbtn } = UI;
   const PAD = 14, D = Math.PI / 180;
   const bars = [];
+
+  // [CHOIX] l'effet d'une barre se choisit par APPUI LONG sur son nom, en bas de la barre : liste des 17 effets du moteur,
+  // ROLL compris (jusqu'ici ROLL n'était choisissable que dans les cases FX DJ du mode DÉVELOPPEUR). Si l'effet choisi est
+  // déjà sur une autre barre, les deux barres s'échangent ; sinon il remplace celui de la barre. La table case → effet est
+  // tenue par le moteur (TB.pfx.slot) et voyage avec le projet. Les barres concernées s'arrêtent : pas de son par surprise.
+  function choisir(k, e) {
+    const j = TB.pfx.place(k, e);
+    if (typeof PFXC !== 'undefined' && PFXC.forget) { PFXC.forget(k); if (j >= 0 && j !== k) PFXC.forget(j); }
+    TB.save(); UI.closePop();
+    toast('BARRE ' + ((k % 8) + 1) + ' · ' + TB.pfx.names[e]);
+  }
+  function menuEffet(k, anchor) {
+    pop(anchor, (p) => {
+      p.classList.add('wide');
+      const cur = TB.pfx.effect(k);
+      p.append(h('div', { class: 'pop-t' }, 'BARRE ' + ((k % 8) + 1) + ' · ' + (k < 8 ? 'STRAWBERRY' : 'VANILLA')));
+      p.append(h('div', { class: 'pop-s' }, 'CHOISIR L’EFFET DE CETTE BARRE. S’IL EST DÉJÀ SUR UNE AUTRE BARRE, LES DEUX BARRES S’ÉCHANGENT ; SINON IL REMPLACE CELUI DE CETTE BARRE. LES BARRES CONCERNÉES S’ARRÊTENT.'));
+      const r = h('div', { class: 'pop-row' });
+      TB.pfx.names.forEach((n, e) => r.append(pbtn(n, () => choisir(k, e), cur === e ? 'on' : '')));
+      p.append(r);
+    });
+  }
 
   // ---------- barres des effets de jeu ----------
   function bar(n) {
     const fill = h('div', { class: 'fxb-fill' }), mark = h('div', { class: 'fxb-mark' }), secs = h('div', { class: 'fxb-secs' });
-    const name = h('div', { class: 'fxb-name' }), val = h('div', { class: 'fxb-val' }), led = h('i', { class: 'fxb-led' }), hi = h('span', { class: 'fxb-hi' }), lo = h('span', { class: 'fxb-lo' });
+    const name = h('div', { class: 'fxb-name', role: 'button', 'aria-label': 'Effet de la barre ' + (n + 1) + ' · appui long pour choisir' }), val = h('div', { class: 'fxb-val' }), led = h('i', { class: 'fxb-led' }), hi = h('span', { class: 'fxb-hi' }), lo = h('span', { class: 'fxb-lo' });
     const glass = h('div', { class: 'fxb-glass lcd' }, secs, fill, mark, hi, lo, h('div', { class: 'glare' }));
     const el = h('div', { class: 'fxb', role: 'slider' }, h('div', { class: 'fxb-top' }, led, val), glass, name);
-    const B = { n, el, k: -1, sig: '' };
-    el._tip = () => { const k = (ST.pfxPage | 0) * 8 + n, d = PARAMS.PFX[k]; return d.n + ' · ' + (d.t === 'bi' ? 'haut : ' + d.hi + ', bas : ' + d.lo : d.t === 'st' ? 'sections calées sur le tempo' : 'plus haut = plus fort') + '\nDoigt posé = effet, hauteur = réglage, doigt levé = arrêt (sauf HOLD) · SMC page EFFETS : carré ' + (n + 1) + ' = jouer, R = maintenir, molette ' + (n + 1) + ' = réglage'; };
+    const B = { n, el, k: -1, e: -1, sig: '' };
     const kOf = () => (ST.pfxPage | 0) * 8 + n;
+    press(name, { long: () => menuEffet(kOf(), name) });
+    el._tip = () => { const k = kOf(), e = TB.pfx.effect(k), d = PARAMS.PFX[e]; return d.n + ' · ' + (d.t === 'bi' ? 'haut : ' + d.hi + ', bas : ' + d.lo : d.t === 'st' ? 'sections calées sur le tempo' : 'plus haut = plus fort') + '\nDoigt posé = effet, hauteur = réglage, doigt levé = arrêt (sauf HOLD) · appui long sur son nom = changer l’effet de la barre · SMC page EFFETS : carré ' + (n + 1) + ' = jouer, R = maintenir, molette ' + (n + 1) + ' = réglage'; };
     const yToX = (e) => { const r = glass.getBoundingClientRect(); return clamp(1 - (e.clientY - r.top - PAD * UI.scale) / (r.height - 2 * PAD * UI.scale)); };
     let pid = null;
     // relâche l'effet tenu par cette barre (doigt levé, annulé ou perdu)
@@ -50,10 +75,10 @@ const EFFETS = (() => {
     glass.addEventListener('pointerup', end); glass.addEventListener('pointercancel', end); glass.addEventListener('lostpointercapture', end);
     glass.addEventListener('contextmenu', (e) => e.preventDefault());
     B.frame = () => {
-      const k = kOf(), d = PARAMS.PFX[k], on = !!TB.pfx.on[k], x = TB.pfx.x[k], lat = PFXC.isLatched(k);
-      const sig = k + '|' + on + '|' + x.toFixed(3) + '|' + lat;
-      if (sig === B.sig) return; const pageChanged = B.k0 !== k; B.sig = sig; B.k0 = k;
-      if (pageChanged) {
+      const k = kOf(), e = TB.pfx.effect(k), d = PARAMS.PFX[e], on = !!TB.pfx.on[k], x = TB.pfx.x[k], lat = PFXC.isLatched(k);
+      const sig = k + '|' + e + '|' + on + '|' + x.toFixed(3) + '|' + lat;
+      if (sig === B.sig) return; const changed = B.k0 !== k || B.e0 !== e; B.sig = sig; B.k0 = k; B.e0 = e;
+      if (changed) {
         name.textContent = d.n; secs.textContent = ''; hi.textContent = d.t === 'bi' ? '▲ ' + d.hi : ''; lo.textContent = d.t === 'bi' ? '▼ ' + d.lo : '';
         el.classList.toggle('bi', d.t === 'bi'); el.classList.toggle('st', d.t === 'st');
         if (d.t === 'st') d.L.forEach((l, j) => secs.append(h('div', { class: 'fxb-sec', style: `bottom:${(j / d.L.length * 100).toFixed(2)}%;height:${(100 / d.L.length).toFixed(2)}%` }, h('span', {}, l))));
@@ -63,7 +88,7 @@ const EFFETS = (() => {
       if (d.t === 'bi') { const a = Math.min(x, 0.5), b = Math.max(x, 0.5); fill.style.bottom = (a * 100).toFixed(2) + '%'; fill.style.height = ((b - a) * 100).toFixed(2) + '%'; }
       else { fill.style.bottom = '0'; fill.style.height = y + '%'; }
       mark.style.bottom = y + '%';
-      val.textContent = PARAMS.pfxText(k, x);
+      val.textContent = PARAMS.pfxText(e, x);
       if (d.t === 'st') [...secs.children].forEach((s, j) => s.classList.toggle('cur', j === Math.min(d.L.length - 1, Math.floor(x * d.L.length))));
     };
     return B;
@@ -153,7 +178,7 @@ const EFFETS = (() => {
         const moteur = ST.fxView === 'moteur';
         pg[0].setOn(!moteur && !(ST.pfxPage | 0)); pg[1].setOn(!moteur && (ST.pfxPage | 0) === 1); eng.setOn(moteur); hold.setOn(!!ST.pfxHold);
         el.classList.toggle('vanilla', (ST.pfxPage | 0) === 1); el.classList.toggle('moteur', moteur);
-        const act = TB.pfx.on.map((o, k) => (o ? TB.pfx.names[k] : null)).filter(Boolean).join(' + ') || 'AUCUN EFFET';
+        const act = TB.pfx.on.map((o, k) => (o ? TB.pfx.name(k) : null)).filter(Boolean).join(' + ') || 'AUCUN EFFET';
         if (act !== last) { last = act; info.firstChild.textContent = act; }
         const ss = TB.S.kit.pfxs.join('') + TB.NAMES.join('');
         for (const c of play) c.sync();

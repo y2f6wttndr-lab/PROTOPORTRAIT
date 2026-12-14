@@ -480,7 +480,8 @@ body.leger .kw.in .dot, body.leger .kb.in .dot, body.leger .kw.root .dot { box-s
 .fxb.bi .fxb-glass::before { content: ''; position: absolute; left: 4px; right: 4px; top: 50%; border-top: 1px dashed rgba(var(--amb-rgb),.45); }
 .fxb-hi, .fxb-lo { position: absolute; left: 0; right: 0; text-align: center; font: 400 11px var(--lcd); color: rgba(var(--amb-rgb),.6); pointer-events: none; }
 .fxb-hi { top: 8px; } .fxb-lo { bottom: 8px; }
-.fxb-name { height: 30px; flex: none; display: flex; align-items: center; justify-content: center; font: 800 12px var(--lbl); letter-spacing: .08em; color: #1E1E1E; background: #EDE5D3; border-radius: 4px; box-shadow: 0 0 0 1px rgba(60,45,30,.25), 0 2px 3px rgba(0,0,0,.18); white-space: nowrap; overflow: hidden; }
+.fxb-name { height: 30px; flex: none; display: flex; align-items: center; justify-content: center; font: 800 12px var(--lbl); letter-spacing: .08em; color: #1E1E1E; background: #EDE5D3; border-radius: 4px; box-shadow: 0 0 0 1px rgba(60,45,30,.25), 0 2px 3px rgba(0,0,0,.18); white-space: nowrap; overflow: hidden; cursor: pointer; touch-action: none; user-select: none; -webkit-user-select: none; }
+.fxb-name.down { background: #FFE0A6; }   /* [CHOIX] appui long : choisir l'effet de la barre */
 .fxb.on .fxb-name { background: #FFC96B; }
 
 /* ===== réglages : contrôleurs ===== */

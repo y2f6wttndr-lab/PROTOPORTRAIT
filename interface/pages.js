@@ -183,9 +183,9 @@ const PAGES = (() => {
       M: row('ENVOI AUX EFFETS', () => 'ENVOI', (n) => !!TB.S.kit.pfxs[n], (n) => fire('pfxs:' + n), null, (n) => 'pfxs:' + n),
       S: row('SOURDINE', () => 'MUTE', (n) => !!ST.userMute[n], (n) => fire('mute:' + n), null, (n) => 'mute:' + n),
       R: row('MAINTENIR L’EFFET', () => 'HOLD', (n) => PFXC.isLatched(pk(n)), (n) => PFXC.latch(pk(n))),
-      SEL: row('JOUER L’EFFET (TENIR)', (n) => TB.pfx.names[pk(n)], (n) => !!TB.pfx.on[pk(n)], (n) => PFXC.press(pk(n)), (n) => PFXC.release(pk(n)))
+      SEL: row('JOUER L’EFFET (TENIR)', (n) => TB.pfx.name(pk(n)), (n) => !!TB.pfx.on[pk(n)], (n) => PFXC.press(pk(n)), (n) => PFXC.release(pk(n)))
     },
-    vpot: { t: 'RÉGLAGE DE CHAQUE EFFET', l: (n) => TB.pfx.names[pk(n)], id: (n) => 'pfxx:' + pk(n), push: (n) => CTRL.set01('pfxx:' + pk(n), 0.5, 'midi') },
+    vpot: { t: 'RÉGLAGE DE CHAQUE EFFET', l: (n) => TB.pfx.name(pk(n)), id: (n) => 'pfxx:' + pk(n), push: (n) => CTRL.set01('pfxx:' + pk(n), 0.5, 'midi') },
     fader: { t: 'NIVEAU', id: faderLvl },
     nav: {
       le: { l: 'STRAWBERRY', on: () => !(ST.pfxPage | 0), a: () => fire('pfxpage:0') }, ri: { l: 'VANILLA', on: () => (ST.pfxPage | 0) === 1, a: () => fire('pfxpage:1') },
