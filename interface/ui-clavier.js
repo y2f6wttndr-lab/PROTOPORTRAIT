@@ -238,8 +238,8 @@ const KEYS = (() => {
     // clavier : zone SÉQUENCES (les 16 touches les plus graves, de do à ré♯ : séquences 1 à 16), puis le clavier normal
     const kbd = h('div', { class: 'kbd', role: 'group', 'aria-label': 'Clavier' });
     kbd._tip = 'CLAVIER de la piste choisie · haut de la touche = doux, bas = fort · glisser = glissando · plusieurs doigts\nSMC page CLAVIER : 4 rangées = 4 octaves de la gamme · ordinateur : A W S E D F T G Y H U J K O L P';
-    const W = 1108, HH = 330, bh = HH * 0.6, ZW = 9;
-    let keys = [], zsig = '';
+    let W = 1108, HH = 330, bh = HH * 0.6; const ZW = 9;
+    let keys = [], zsig = '', kbdBox = null;
     function layout() {
       kbd.textContent = ''; keys = []; lastSig = ''; zsig = '';
       const z = !!ST.kbZone, gap = z ? 16 : 0, nw = NW + (z ? ZW : 0), ww = (W - gap) / nw, bw = ww * 0.62;
@@ -270,8 +270,19 @@ const KEYS = (() => {
       kbd.append(h('div', { class: 'kb-felt' }));
       kbd.classList.toggle('zone', z);
     }
+    // [CLAVIER] le clavier prend toute la place que lui laisse la dalle : sa taille suit la zone disponible
+    function fit() {
+      if (!kbdBox) return;
+      const cs = getComputedStyle(kbdBox), pt = parseFloat(cs.paddingTop) || 0, pb = parseFloat(cs.paddingBottom) || 0;
+      const w = Math.round(kbdBox.clientWidth), h = Math.round(kbdBox.clientHeight - pt - pb);
+      if (w < 120 || h < 80) return;
+      if (w === W && Math.abs(h - HH) < 0.6) return;
+      W = w; HH = h; bh = HH * 0.6;
+      kbd.style.width = W + 'px'; kbd.style.height = HH + 'px';
+      layout();
+    }
     const at = (ev) => {
-      const r = kbd.getBoundingClientRect(), x = (ev.clientX - r.left) / UI.scale, y = (ev.clientY - r.top) / UI.scale;
+      const r = kbd.getBoundingClientRect(), x = (ev.clientX - r.left) * W / Math.max(1, r.width), y = (ev.clientY - r.top) * HH / Math.max(1, r.height);
       if (x < 0 || x >= W || y < 0 || y > HH) return null;
       if (y < bh) for (const k of keys) if (k.black && x >= k.x0 && x < k.x1) return { k, vel: 0.3 + 0.7 * clamp(y / bh) };
       for (const k of keys) if (!k.black && x >= k.x0 && x < k.x1) return { k, vel: 0.3 + 0.7 * clamp(y / HH) };
@@ -318,7 +329,8 @@ const KEYS = (() => {
     // clavier d'ordinateur (positions physiques)
     const CODES = ['KeyA', 'KeyW', 'KeyS', 'KeyE', 'KeyD', 'KeyF', 'KeyT', 'KeyG', 'KeyY', 'KeyH', 'KeyU', 'KeyJ', 'KeyK', 'KeyO', 'KeyL', 'KeyP', 'Semicolon'];
     document.addEventListener('keydown', (e) => {
-      if (ST.tab !== 'clavier' || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      const clavPage = ST.tab === 'clavier' || (ST.tab === 'pistes' && typeof PAGES !== 'undefined' && PAGES.cur && PAGES.cur() === 'clav' && !document.documentElement.classList.contains('p4'));
+      if (!clavPage || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;
       if (e.code === 'KeyZ') { oct(-1); return; } if (e.code === 'KeyX') { oct(1); return; }
       const k = CODES.indexOf(e.code); if (k < 0) return;
@@ -335,13 +347,22 @@ const KEYS = (() => {
     press(pinK, { tap: () => CTRL.fire('kbpin'), id: 'kbpin' });
     head.append(zoneK, pinK);
     const mid = h('div', { class: 'kb-mid' }, tBox, rBox);
+    const kbdCase = h('div', { class: 'kbd-case' }, kbd);
     const tools = h('div', { class: 'kb-tools' }, memK, ttsK);
-    const el = h('section', { class: 'scr clav' }, head, tools, mid, h('div', { class: 'kbd-case' }, kbd));
+    kbdBox = kbdCase;
+    const el = h('section', { class: 'scr clav' }, head, tools, mid, kbdCase);
     let lastSig = '';
     layout();
+    if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(() => fit()); ro.observe(kbdCase); }
     return {
       el,
+      stopAll() {
+        for (const pid of [...KB.act.keys()]) stop(pid);
+        for (const [pid, z] of [...zp]) { clearTimeout(z.timer); z.e.classList.remove('on'); zp.delete(pid); }
+        curKey.clear();
+      },
       frame() {
+        fit();
         const i = ST.sel, kv = TB.S.kit.v[i], base = baseOf(i), T = TB.S.pat.t[i], L = Math.max(1, T.len);
         tk.forEach((b, n) => b.setOn(n === i));
         tkMod.forEach((m, n) => { const t = TB.NAMES[n]; if (m.textContent !== t) m.textContent = t; });   // le moteur de la piste change → l'étiquette suit

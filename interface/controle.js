@@ -148,6 +148,7 @@ const CTRL = (() => {
     set01(id, x, src) {
       const r = resolve(id), m = meta(r); if (!m) return;
       const v = PARAMS.from01(m, x); if (v === getV(r)) return;
+      if (src !== 'auto' && typeof AUTO !== 'undefined' && AUTO.before) AUTO.before(id, r);
       setV(r, v);
       if (src !== 'auto' && typeof AUTO !== 'undefined' && r.kind !== 'm' && r.kind !== 'pf' && r.kind !== 'x') AUTO.touch(id, r, PARAMS.to01(m, v), src);
       if (src !== 'auto') ST.lastTouch = { id, t: performance.now() };
@@ -233,7 +234,7 @@ const CTRL = (() => {
     }
     if (typeof MODES !== 'undefined' && MODES.act(r, on)) { emit('state', id); saveSoon(); return; }
     switch (r.name) {
-      case 'recv': ST.recHold = 1; if (!TB.playing) { TB.play(); } break;
+      case 'recv': ST.recHold = 1; if (typeof AUTO !== 'undefined' && AUTO.armLay) for (let k = 0; k < 8; k++) AUTO.armLay(k, ST.edLay | 0); if (!TB.playing) { TB.play(); } break;
       case 'metro': { const M = ST.metro; M.mode = M.mode ? 0 : (M.pref || 1); TB.metro.set(M); if (typeof UI !== 'undefined') UI.toast(M.mode ? 'MÉTRONOME ' + (M.mode === 2 ? 'PENDANT L’ENREGISTREMENT' : 'ALLUMÉ') : 'MÉTRONOME ÉTEINT'); break; }
       case 'shift': ST.shift = on === 'toggle' ? (ST.shift ? 0 : 1) : 1; break;
       case 'tab': if (typeof UI !== 'undefined') UI.show(r.arg); break;
@@ -242,15 +243,15 @@ const CTRL = (() => {
       case 'play': TB.play(); break;
       case 'stop': TB.stop(); ST.pos.fill(-1); if (typeof AUTO !== 'undefined') AUTO.clearHist(); break;
       case 'playstop': if (TB.playing) { TB.stop(); ST.pos.fill(-1); if (typeof AUTO !== 'undefined') AUTO.clearHist(); } else TB.play(); break;
-      case 'rec': ST.rec = ST.rec ? 0 : 1; if (!ST.rec && typeof AUTO !== 'undefined') AUTO.endRec();
+      case 'rec': ST.rec = ST.rec ? 0 : 1; if (ST.rec && typeof AUTO !== 'undefined' && AUTO.armLay) for (let k = 0; k < 8; k++) AUTO.armLay(k, ST.edLay | 0); if (!ST.rec && typeof AUTO !== 'undefined') AUTO.endRec();
         if (typeof UI !== 'undefined') UI.toast(ST.rec ? (TB.playing ? '● ENREGISTREMENT : NOTES ET GESTES' : '● ARMÉ · ▶ OU UNE NOTE LANCE L’ENREGISTREMENT') : 'ENREGISTREMENT ARRÊTÉ'); break;
       case 'transp': { if (r.arg === '0') TB.transpose.reset(); else TB.transpose.by(+r.arg || 0); TB.save(); const v = TB.transpose.get(); if (typeof UI !== 'undefined') UI.toast('TRANSPOSITION ' + (v > 0 ? '+' : '') + v); break; }
       case 'seqslot': TB.bank.load(Math.max(0, Math.min(15, +r.arg | 0)), true); syncMutesFromUI(); break;
       case 'undo': if (TB.undo()) { syncFromPattern(); TB.save(); } break;
       case 'redo': if (TB.redo()) { syncFromPattern(); TB.save(); } break;
-      case 'mute': ST.userMute[i] = ST.userMute[i] ? 0 : 1; applyMutes(); commitSoon(); if (typeof AUTO !== 'undefined') AUTO.touchAct('mute:' + i, i, ST.userMute[i]); break;
+      case 'mute': ST.userMute[i] = ST.userMute[i] ? 0 : 1; applyMutes(); commitSoon(); break;
       case 'solo': ST.solo[i] = ST.solo[i] ? 0 : 1; applyMutes(); if (typeof AUTO !== 'undefined') AUTO.touchAct('solo:' + i, i, ST.solo[i]); break;
-      case 'arm': ST.arm[i] = ST.arm[i] ? 0 : 1; break;
+      case 'arm': ST.arm[i] = ST.arm[i] ? 0 : 1; if (ST.arm[i] && typeof AUTO !== 'undefined' && AUTO.armLay) AUTO.armLay(i, ST.edLay | 0); break;
       // CLAVIER (bouton physique) : le clavier en bandeau sur tous les écrans, sans page à part
       case 'kbpin': ST.kbPin = ST.kbPin ? 0 : 1; if (typeof UI !== 'undefined') UI.toast(ST.kbPin ? 'CLAVIER ÉPINGLÉ' : 'CLAVIER RANGÉ'); break;
       // ▲ ▼ : piste suivante / précédente ; en 4 PISTES, seulement parmi les pistes qui tournent
@@ -462,6 +463,7 @@ const CTRL = (() => {
     const j = JSON.parse(str);
     if (j.format === 'tambour5-projet') { if (j.nom) ST.projet = j.nom; TB.load(j.moteur); if (j.interface) { if (j.interface.styles) ST.styles = j.interface.styles; if (j.interface.sons && typeof MEM !== 'undefined') MEM.merge(j.interface.sons); if (j.interface.chars) ST.chars = j.interface.chars; if (j.interface.maps && typeof MIDI !== 'undefined') MIDI.importMaps(j.interface.maps); } }
     else TB.load(j);
+    if (typeof AUTO !== 'undefined' && AUTO.resetManual) AUTO.resetManual();
     syncFromPattern(); saveUI();
   };
   return api;

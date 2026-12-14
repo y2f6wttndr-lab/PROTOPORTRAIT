@@ -19,15 +19,21 @@ const AUTO = (() => {
   const sched = new Map();         // cible → dernière valeur programmée (synthés)
   const hist = Array.from({ length: 8 }, () => []);
   const parsed = new Map();
+  // [AUTOMATION] état manuel hors automation : mémorisé par cible, rétabli quand plus aucune automation ne la pilote
+  const manual = new Map();
+  // [ENREGISTREMENT] photo de l'état de la piste prise à l'appui long (avant tout geste d'enregistrement)
+  const preRec = new Map();
   let ver = 0;
   const q3 = (x) => Math.round(Math.max(0, Math.min(1, x)) * 1000) / 1000;
-  const ACT = /^(mute|solo|pfx):(\d+)$/;
+  const ACT = /^(solo|pfx):(\d+)$/;
 
   function parse(id) {
     let p = parsed.get(id); if (p) return p;
+    // [SOURDINE] la sourdine n'est plus automatisable (ni dans les couches ni dans la base) : anciennes courbes ignorées
+    if (/^mute:/.test(id)) { p = { id, act: null, n: 0, stepped: true, m: null }; parsed.set(id, p); return p; }
     const a = ACT.exec(id);
     if (a) {
-      p = { id, act: a[1], n: +a[2], stepped: true, m: { type: 'act', lbl: a[1] === 'mute' ? 'SOURDINE' : a[1] === 'solo' ? 'SOLO' : 'FX ' + TB.pfx.names[+a[2]] } };
+      p = { id, act: a[1], n: +a[2], stepped: true, m: { type: 'act', lbl: a[1] === 'solo' ? 'SOLO' : 'FX ' + TB.pfx.names[+a[2]] } };
       parsed.set(id, p); return p;
     }
     const r = CTRL.resolve(id); p = { id, r, m: CTRL.meta(id) };
@@ -51,7 +57,7 @@ const AUTO = (() => {
     return null;
   }
   function automatable(id) {
-    if (!id) return false; if (ACT.test(id)) return true;
+    if (!id) return false; if (/^mute:/.test(id)) return false; if (ACT.test(id)) return true;
     const m = CTRL.meta(id); return !!m && ['lin', 'log', 'enum', 'int'].includes(m.type) && id !== 'bpm' && !/^p:\d+:(text|mods)$/.test(id);
   }
   function ownerOf(r) {
@@ -82,7 +88,11 @@ const AUTO = (() => {
   const holder = (i) => { const k = (ST.auLay && ST.auLay.i === i) ? (ST.auLay.k | 0) : (ST.edLay | 0); return k > 0 && TB.couches ? TB.couches.get(i, k) : TB.S.pat.t[i]; };
   function lanes(i) { return holder(i).au || null; }
   function playLanes(i) {
-    const base = TB.S.pat.t[i].au; if (!TB.couches || !TB.S.lay) return base || null;
+    const T = TB.S.pat.t[i];
+    // [COUCHES] la case BASE active/coupe l'automation du motif (T.auOn) ; la piste BASE n'est plus mutée par cette case.
+    const baseOn = !T || T.auOn !== 0;
+    const base = baseOn && T ? T.au : null;
+    if (!TB.couches || !TB.S.lay) return base || null;
     let out = base || null; const L = TB.S.lay[i];
     if (L) for (let k = 1; k < 8; k++) { const C = L[k]; if (C && C.au && (C.at ? C.on : C.want) && (C.w !== 7 || TB.couches.filling)) { if (out === base) out = Object.assign({}, base || {}); Object.assign(out, C.au); } }
     return out;
@@ -113,7 +123,8 @@ const AUTO = (() => {
 
   // ---------- enregistrement ----------
   function touch(id0, r, x, src) {
-    const id = canon(r); if (!id || !automatable(id)) return;
+    const id = canon(r); if (!id || /^mute:/.test(id) || !automatable(id)) return;
+    if (manual.has(id) && !recording(ownerOf(r))) manual.set(id, x);
     const now = performance.now();
     let h = held.get(id);
     if (!h) { h = { i: ownerOf(r), last: -1, lv: x, rec: false }; held.set(id, h); }
@@ -123,9 +134,11 @@ const AUTO = (() => {
     if (!h.rec) { h.rec = true; if (!lanes(h.i) || !lanes(h.i)[id]) ST.auLane[h.i] = id; }
     write(h.i, id, x, p, h, parse(id).stepped);
   }
-  // sourdine, solo, effets de jeu : la valeur reste écrite jusqu'à la fin de l'enregistrement
-  const actVal = (id) => { const P = parse(id); if (P.act === 'mute') return ST.userMute[P.n] ? 1 : 0; if (P.act === 'solo') return ST.solo[P.n] ? 1 : 0; return TB.pfx.on[P.n] ? 0.02 + 0.98 * TB.pfx.x[P.n] : 0; };
+  // solo, effets de jeu : la valeur reste écrite jusqu'à la fin de l'enregistrement
+  const actVal = (id) => { const P = parse(id); if (P.act === 'solo') return ST.solo[P.n] ? 1 : 0; return TB.pfx.on[P.n] ? 0.02 + 0.98 * TB.pfx.x[P.n] : 0; };
   function latchTouch(id, i) {
+    if (/^mute:/.test(id)) return;
+    if (manual.has(id) && !recording(i)) manual.set(id, actVal(id));
     let h = held.get(id);
     if (!h) { h = { i, last: -1, lv: actVal(id), rec: false, latch: true }; held.set(id, h); }
     h.t = performance.now(); h.src = 'latch';
@@ -152,6 +165,7 @@ const AUTO = (() => {
     for (const id in a) {
       if (held.has(id)) continue;
       const P = parse(id); if (P.act || P.i !== i || !P.m) continue;
+      snap(id, i);
       const arr = a[id], v = arr[pos * RES];
       if (P.lock) { if (v >= 0) (lock || (lock = {}))[P.key] = PARAMS.from01(P.m, v); continue; }
       if (!P.timed) continue;
@@ -163,18 +177,88 @@ const AUTO = (() => {
     }
     return lock;
   }
-  // sourdine enregistrée : appliquée au pas près par le moteur
-  function muteHook(i, pos) {
-    const a = playLanes(i); if (!a) return null; const id = 'mute:' + i, arr = a[id];
-    if (!arr || held.has(id)) return null; const v = arr[pos * RES]; if (!(v >= 0)) return null;
-    return v >= 0.5 || (CTRL.anySolo() && !ST.solo[i]) ? 1 : 0;
-  }
   function applyAct(P, v) {
-    if (P.act === 'mute' || P.act === 'solo') { const on = v >= 0.5 ? 1 : 0, A = P.act === 'mute' ? ST.userMute : ST.solo; if (A[P.n] !== on) { A[P.n] = on; CTRL.applyMutes(); CTRL.emit('state', P.act); } return; }
+    if (P.act === 'solo') { const on = v >= 0.5 ? 1 : 0, A = ST.solo; if (A[P.n] !== on) { A[P.n] = on; CTRL.applyMutes(); CTRL.emit('state', P.act); } return; }
     const on = v >= 0.01; if (on) TB.pfx.set(P.n, 1, (v - 0.02) / 0.98); else if (TB.pfx.on[P.n]) TB.pfx.set(P.n, 0);
   }
+  // ---------- état manuel hors automation ----------
+  function manualVal(id) { const P = parse(id); if (P.act) return actVal(id); return CTRL.get01(id); }
+  // [ENREGISTREMENT] photo complète de la piste au moment de l'appui long : cibles automatisables de la piste,
+  // effets globaux, macros et actions. C'est l'état à retrouver après la coupure de l'automation.
+  function armLay(i, k) {
+    i = i | 0;
+    const pre = new Map();
+    const add = (id) => {
+      if (!id || /^mute:/.test(id)) return;
+      const r = CTRL.resolve(id); if (!r) return;
+      const c = canon(r); if (!c || !automatable(c)) return;
+      const v = CTRL.get01(c); if (isFinite(v)) pre.set(c, v);
+    };
+    const addKey = (k, fx) => { if (!k) return; if (fx) add('fx:' + k); else add('p:' + i + ':' + k); };
+    try { for (const pg of PARAMS.pages(i)) for (const k of pg.k) addKey(k, false); } catch (e) { /* rien */ }
+    try { for (const pg of PARAMS.trackFxPages(i)) for (const k of pg.k) addKey(k, false); } catch (e) { /* rien */ }
+    try { for (const pg of PARAMS.FXPAGES) for (const k of pg.k) addKey(k, true); } catch (e) { /* rien */ }
+    for (let k = 0; k < 4; k++) add('mac:' + i + ':' + k);
+    // actions (solo / effets de jeu) : lues par actVal, pas par CTRL.get01
+    try { const s = actVal('solo:' + i); if (isFinite(s)) pre.set('solo:' + i, s); } catch (e) { /* rien */ }
+    for (let k = 0; k < 16; k++) { try { const v = actVal('pfx:' + k); if (isFinite(v)) pre.set('pfx:' + k, v); } catch (e) { /* rien */ } }
+    preRec.set(i, { k: k | 0, pre });
+    // les cibles de l'ancienne automation qui jouent déjà à l'appui long : la photo devient leur état normal
+    try {
+      const active = new Set();
+      for (let j = 0; j < 8; j++) { const a = playLanes(j); if (a) for (const id in a) active.add(id); }
+      for (const id of active) if (pre.has(id)) manual.set(id, pre.get(id));
+    } catch (e) { /* rien */ }
+  }
+  // mémorise la valeur manuelle AVANT la première écriture de l'automation (la photo d'enregistrement prime pendant celle-ci)
+  function snap(id, i) {
+    if (/^mute:/.test(id)) return;
+    const rec = preRec.get(i), pre = rec && rec.pre;
+    if (pre && pre.has(id)) { manual.set(id, pre.get(id)); return; }
+    if (manual.has(id)) return;
+    const P = parse(id); if (!P.act && !automatable(id)) return;
+    const v = manualVal(id); if (isFinite(v)) manual.set(id, v);
+  }
+  // avant un geste manuel : si la cible est en cours d'enregistrement, sa photo d'appui long sert d'état normal
+  function before(id, r) {
+    if (!id || /^mute:/.test(id)) return;
+    const i = (r && (r.kind === 'p' || r.kind === 'mc')) ? r.i : ownerOf(r);
+    if (!recording(i)) return;
+    const rec = preRec.get(i), pre = rec && rec.pre;
+    if (pre && pre.has(id)) { manual.set(id, pre.get(id)); return; }
+    if (manual.has(id)) return;
+    const P = parse(id); if (!P.act && !automatable(id)) return;
+    const v = CTRL.get01(id); if (isFinite(v)) manual.set(id, v);
+  }
+  function restore(id) {
+    const v = manual.get(id); if (v == null) return;
+    const P = parse(id);
+    manual.delete(id); sched.delete(id); applied.delete(id);
+    if (P.act) { applyAct(P, v); return; }
+    CTRL.set01(id, v, 'auto');
+  }
+  // rétablit l'état manuel des cibles qu'aucune automation active ne pilote plus
+  function restoreManual() {
+    if (!manual.size) return;
+    const active = new Set();
+    for (let i = 0; i < 8; i++) { const a = playLanes(i); if (a) for (const id in a) active.add(id); }
+    let n = 0;
+    for (const id of [...manual.keys()]) if (!active.has(id)) { restore(id); n++; }
+    if (n) CTRL.commitSoon(250);   // l'état manuel rétabli est persisté (la sauvegarde du clic a lieu avant le retour)
+  }
+  function resetManual() { manual.clear(); preRec.clear(); sched.clear(); applied.clear(); }
   function tick() {
     const pnow = performance.now();
+    // [ENREGISTREMENT] la photo ne sert que pendant l'enregistrement ; à la fin, elle devient l'état normal des
+    // cibles que l'automation enregistrée pilote (les autres n'ont pas été automatisées).
+    for (const [i, rec] of [...preRec.entries()]) {
+      if (recording(i)) continue;
+      const k = rec.k | 0;
+      const a = k > 0 && TB.couches ? ((TB.couches.get(i, k) || {}).au) : ((TB.S.pat.t[i] || {}).au);
+      if (a) for (const id in a) if (rec.pre.has(id)) manual.set(id, rec.pre.get(id));
+      preRec.delete(i);
+    }
+    restoreManual();
     if (!TB.playing) { if (sched.size) sched.clear(); if (applied.size) applied.clear(); }
     for (const [id, h] of held) {
       if (h.src === 'midi' && pnow - h.t > 350) finish(id, h);
@@ -198,6 +282,7 @@ const AUTO = (() => {
         const P = parse(id); if (!P.m || P.timed) continue;
         if (p == null) { p = posNow(i, now); if (p == null) break; }
         const v = sample(a[id], p, TB.S.pat.t[i].len, P.stepped); if (v < 0) continue;
+        snap(id, i);
         const o = applied.get(id); if (o != null && Math.abs(o - v) < 0.002) continue;
         applied.set(id, v);
         if (P.act) { applyAct(P, v); continue; }
@@ -229,10 +314,19 @@ const AUTO = (() => {
   }
   // points écrits d'une courbe (pour la liste)
   function filled(i, id) { const a = lanes(i) && lanes(i)[id]; if (!a) return 0; const L = Math.max(1, TB.S.pat.t[i].len) * RES; let n = 0; for (let k = 0; k < L; k++) if (a[k] >= 0) n++; return n / L; }
-  function valText(id, v) { const P = parse(id); if (P.act === 'mute' || P.act === 'solo') return v >= 0.5 ? 'OUI' : 'NON'; if (P.act) return v >= 0.01 ? PARAMS.pfxText(P.n, (v - 0.02) / 0.98) : 'ARRÊT'; return P.m ? PARAMS.fmt(P.m, PARAMS.from01(P.m, v)) : ''; }
+  function valText(id, v) { const P = parse(id); if (P.act === 'solo') return v >= 0.5 ? 'OUI' : 'NON'; if (P.act) return v >= 0.01 ? PARAMS.pfxText(P.n, (v - 0.02) / 0.98) : 'ARRÊT'; return P.m ? PARAMS.fmt(P.m, PARAMS.from01(P.m, v)) : ''; }
+
+  // [SOURDINE] retire les anciennes courbes mute:i de la base et des couches (elles ne sont plus jouées)
+  function stripMute() {
+    let n = 0;
+    const scan = (X) => { if (!X || !X.au) return; for (const id in X.au) if (/^mute:/.test(id)) { delete X.au[id]; n++; } };
+    if (TB.S && TB.S.pat && Array.isArray(TB.S.pat.t)) for (const T of TB.S.pat.t) scan(T);
+    if (TB.S && Array.isArray(TB.S.lay)) for (const L of TB.S.lay) if (Array.isArray(L)) for (const X of L) scan(X);
+    return n;
+  }
 
   setInterval(tick, 15);
-  TB.setAutoHook(hook); TB.setMuteHook(muteHook);
-  return { RES, N, touch, touchAct, touchPfx, release, endRec, onPos, posNow, clearHist, lanes, list, count, sample, setRange, clearLane, remove, smooth, add, label, canon, automatable, parse, filled, valText,
+  TB.setAutoHook(hook); TB.setMuteHook(null);
+  return { RES, N, touch, touchAct, touchPfx, release, endRec, onPos, posNow, clearHist, lanes, list, count, sample, setRange, clearLane, remove, smooth, add, label, canon, automatable, parse, filled, valText, stripMute, resetManual, armLay, before,
     recording, get ver() { return ver; }, held: (id) => held.has(id), isRecording: () => [...held.values()].some((h) => h.rec) };
 })();

@@ -10,6 +10,9 @@ const UI = (() => {
   'use strict';
   const IMG = 'interface/img/';
   const COL = ['#C9614F', '#D98A3A', '#D2AE45', '#7FA86A', '#9A82BE', '#5F95BF', '#5FA899', '#C47A9E'];
+  // [ICÔNES] les huit symboles du SMC-Mixer (⏪ ⏩ « » ▲ ▼ ◀ ▶) remplacent les numéros sur les touches
+  // du MIXEUR (T1–T8) et du DJ (pads 1–8).
+  const NAV8 = ['⏪', '⏩', '«', '»', '▲', '▼', '◀', '▶'];
   const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
   // version en un seul fichier : les images sont dans window.TB_IMAGES (nom → data:)
   // skin généré (outils/skin.py) : ses images remplacent celles du dossier img/ (window.TB_PACK, posé par SKIN)
@@ -199,11 +202,8 @@ const UI = (() => {
     opts.forEach((o, k) => { const v = o.v != null ? o.v : k; const b = h('button', { class: 'sbtn' + (v === cur ? ' on' : '') }, o.n != null ? o.n : o); press(b, { tap: () => { fn(v); [...r.children].forEach((c) => c.classList.remove('on')); b.classList.add('on'); } }); r.append(b); });
     return r;
   }
-  let toastT = 0;
-  function toast(t) {
-    const el = document.getElementById('toast'); if (!el) return;
-    el.textContent = t; el.classList.add('vis'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('vis'), 1600);
-  }
+  // [BULLES] plus aucune bulle d'aide ou de statut à l'écran : le mode AIDE de RÉGLAGES reste une page d'explication.
+  function toast(t) { /* supprimé */ }
 
   // ---------- bandeau MIDI learn ----------
   let lbSig = '';
@@ -226,8 +226,8 @@ const UI = (() => {
     const top = h('header', { class: 'top' });
     const tabs = PAGES.LIST.map((id, k) => {
       const b = key(74, 40, 'tab_8p_off', 'tab_8p_on', PAGES.name(id), { cls: 'pgk', aria: 'Page ' + PAGES.name(id) + ' (■' + (k + 1) + ' sur le SMC)' });
-      b.append(h('i', { class: 'navg' }, '■' + (k + 1))); b.dataset.pg = id;
-      press(b, { tap: () => PAGES.go(id), tip: () => { const I = PAGES.info(id); return '■' + I.k + ' ' + I.n + ' — sur le SMC : ⏪ puis le carré ■' + I.k + '\n' + I.rows.map((r) => r[0] + ' ' + r[1]).join(' · ') + '\nMOLETTES ' + I.v + ' · FADERS ' + I.f + '\n◀ ▶ ' + I.le + ' / ' + I.ri + ' · ⏩ ' + I.ff; } });
+      b.append(h('i', { class: 'navg' }, NAV8[k])); b.dataset.pg = id;
+      press(b, { tap: () => { if (!ST.shift) PAGES.go(id); }, tip: () => { const I = PAGES.info(id); return '■' + I.k + ' ' + I.n + ' — sur le SMC : ⏪ puis le carré ■' + I.k + '\n' + I.rows.map((r) => r[0] + ' ' + r[1]).join(' · ') + '\nMOLETTES ' + I.v + ' · FADERS ' + I.f + '\n◀ ▶ ' + I.le + ' / ' + I.ri + ' · ⏩ ' + I.ff; } });
       return b;
     });
     // MIDI LEARN : en portrait, prend la place de l'onglet MORPHING pour apprendre les affectations MIDI
@@ -237,24 +237,25 @@ const UI = (() => {
       tip: 'MIDI LEARN : toucher un réglage (bouton, fader, potard) puis bouger le contrôle MIDI à lui affecter. Rappuyer pour quitter.'
     });
     // SHIFT : le modificateur de la rangée du bas du SMC-Mixer. Sur le boîtier, ce bouton n'envoie AUCUN message
-    // MIDI (voir midi.js) : cette touche le remplace à l'écran. Maintenue, elle allume son voyant, affiche ses
-    // combinaisons et change deux touches : ▶ devient MÉTRONOME, ↶ devient RÉTABLIR.
-    const shk = key(52, 40, 'k_small', 'k_small_on', 'SHIFT', { cls: 'shiftk', aria: 'SHIFT : maintenir — ▶ métronome, ↶ rétablir' });
+    // MIDI (voir midi.js) : cette touche le remplace à l'écran. Appuyée, elle RESTE ALLUMÉE (bascule) : elle affiche
+    // les combinaisons, remplace les noms des six pages par les fonctions de la page, et change deux touches
+    // (▶ devient MÉTRONOME, ↶ devient RÉTABLIR) jusqu'à un nouvel appui.
+    const shk = key(52, 40, 'k_small', 'k_small_on', 'SHIFT', { cls: 'shiftk', aria: 'SHIFT : appuyer — reste allumé, appuyer encore pour sortir' });
     press(shk, {
-      down: () => CTRL.fire('shift', true),
-      up: () => CTRL.fire('shift', false),
+      tap: () => CTRL.fire('shift', 'toggle'),
       id: 'shift',
-      tip: 'SHIFT · MAINTENIR : ▶ = métronome, ↶ = rétablir.\nLe SHIFT du SMC-Mixer n’envoie rien en MIDI : c’est cette touche qui le remplace à l’écran.'
+      tip: 'SHIFT · APPUYER : reste allumé (▶ = métronome, ↶ = rétablir) ; appuyer encore pour sortir.\nLe SHIFT du SMC-Mixer n’envoie rien en MIDI : c’est cette touche qui le remplace à l’écran.'
     });
-    // la liste des combinaisons, affichée tant que SHIFT est tenu (même panneau que l'ancien menu SHIFT)
+    // la liste des combinaisons, affichée tant que SHIFT est actif (même panneau que l'ancien menu SHIFT)
     const shHint = h('div', { class: 'shift-pop lcd', role: 'status', 'aria-hidden': 'true' },
-      h('div', { class: 'sh-t' }, 'SHIFT · MAINTENIR'),
+      h('div', { class: 'sh-t' }, 'SHIFT · ACTIF · APPUYER POUR SORTIR'),
       h('div', { class: 'sh-g' },
         h('b', {}, '▶'), h('span', {}, 'MÉTRONOME : ALLUMER OU ÉTEINDRE'),
         h('b', {}, '↶'), h('span', {}, 'RÉTABLIR CE QUI VIENT D’ÊTRE ANNULÉ'),
         h('b', {}, '⏪ ⏩ « » ▲ ▼ ◀ ▶'), h('span', {}, 'LES 8 FONCTIONS DE LA RANGÉE S DE LA PAGE (ÉDITION : SON · FX PISTE · FX GLOB. · STYLE · ALÉA · MOTIF · PRESET ◀ ▶)')),
       h('div', { class: 'sh-n' }, h('span', {}, 'LE SHIFT DU SMC-MIXER N’ENVOIE RIEN EN MIDI : CETTE TOUCHE LE REMPLACE À L’ÉCRAN · LES TOUCHES S DU BOÎTIER GARDENT LEUR RÔLE')));
-    U.app.append(shHint);
+    // [BULLES] le panneau d'aide SHIFT n'est plus affiché : les fonctions sont sur les onglets quand SHIFT est actif.
+    // U.app.append(shHint);
     // le panneau se pose juste au-dessus (barre en bas) ou au-dessous (barre en haut) de la touche SHIFT
     let shVis = false;
     const placeShift = () => {
@@ -270,7 +271,7 @@ const UI = (() => {
       shHint.style.left = x + 'px'; shHint.style.top = y + 'px';
     };
     // touche de transport : image normale / image allumée, l'état allumé est aussi éclairci par le CSS (contraste)
-    const tr = (n, icon, aria, cls) => key(40, 40, n, null, icon, { cls: 'tr ' + (cls || ''), icon: true, aria });
+    const tr = (n, icon, aria, cls) => key(34, 34, n, null, icon, { cls: 'tr ' + (cls || ''), icon: true, aria });
     const play = tr('tr_play', '▶', 'Lecture / arrêt'),
       vol = tr('tr_loop', '∿●', 'Enregistrement à la volée : tenir pour enregistrer les gestes, relâcher pour les réentendre', 'rec vol'),
       rec = tr('tr_rec', '●', 'Enregistrement (armé : ▶ ou une note le lance)', 'rec'),
@@ -278,6 +279,7 @@ const UI = (() => {
     press(play, { tap: () => CTRL.fire(ST.shift ? 'metro' : 'playstop'), id: 'playstop' });
     // métronome : toucher = allumer / éteindre ; appui long = mode et volume
     const met = key(44, 40, 'k_small', 'k_small_on', 'MÉTRO', { cls: 'metk', aria: 'Métronome' });
+    met.append(h('i', { class: 'navg' }, NAV8[6]));
     press(met, { tap: () => CTRL.fire('metro'), long: () => metroPop(met), id: 'metro' });
     press(vol, { down: () => CTRL.fire('recv', true), up: () => CTRL.fire('recv', false), id: 'recv' });
     press(rec, { tap: () => CTRL.fire('rec'), id: 'rec' });
@@ -295,6 +297,7 @@ const UI = (() => {
     press(mem, { tap: () => MEM.open(mem), tip: 'MÉMOIRE : SONS, KITS, PATTERNS (16 du song), SONGS, BOUCLES, AMBIANCES (aussi page RÉGLAGES ■8 du SMC)' });
     // [DJ] écran DJ (platines, pads, crossfader) : toucher = y aller ou revenir à la page en cours
     const djk = key(40, 40, 'k_small', 'k_small_on', 'DJ', { cls: 'djk', aria: 'Écran DJ : platines, pads, crossfader' });
+    djk.append(h('i', { class: 'navg' }, NAV8[7]));
     if (!TB.dj.on) djk.style.display = 'none';   // [MODULE DJ] coupé : pas de touche DJ
     press(djk, { tap: () => { if (ST.tab === 'dj') { const D = PAGES.D[PAGES.cur()]; show(D ? D.sc : 'pistes'); } else show('dj'); }, tip: 'DJ : deux platines (morceaux, vinyle timecode), pads HOT CUE / BOUCLE / ROLL, crossfader, SYNC avec TAMBOUR' });
     // [DUO] module à deux moitiés : platine A + matrice 8×8 (activés dans RÉGLAGES › DÉVELOPPEUR)
@@ -321,9 +324,13 @@ const UI = (() => {
     const cLe = chip('', () => PAGES.navFire('le'), 'Bouton ◀ du SMC'), cRi = chip('', () => PAGES.navFire('ri'), 'Bouton ▶ du SMC'), lrT = h('span', { class: 'lg-lr' });
     const cFf = chip('', () => PAGES.navFire('ff'), 'Bouton ⏩ du SMC');
     const cLearn = chip('LEARN', () => { ST.learnMode = !ST.learnMode; if (!ST.learnMode && MIDI.learning) MIDI.learnCancel(); }, 'Mode apprentissage MIDI : touchez un réglage ou un bouton, puis bougez le contrôle MIDI ; vos affectations faites sur le SMC ne valent que pour la page');
+    // [AIDE] la barre d'aide est retirée : ses textes passent sous SHIFT, ses boutons dans les emplacements libres.
+    // [TRANSPORT] les quatre touches ▶ ∿● ● ↶ passent tout à gauche, avant SHIFT et les onglets.
+    const libres = h('div', { class: 'libres transport', 'aria-label': 'Transport' }, play, vol, rec, und);
     const legend = h('div', { class: 'legend lcd' }, pgTag, rowsT, h('div', { class: 'lg-nav' }, cUp, trk, cDn, cLe, lrT, cRi, cFf, cLearn), h('div', { class: 'glare' }));
-    top.append(h('div', { class: 'r1' }, h('div', { class: 'pgtabs', role: 'tablist', 'aria-label': 'Pages (les mêmes sur le SMC : ⏪ puis un carré)' }, shk, ...tabs, learnK),
-      h('div', { class: 'transport' }, smcLed, met, mem, djk, duk, pdk, psk, play, vol, rec, und, fn1, fn2, bpm)), legend);
+    top.append(h('div', { class: 'r1' }, libres,
+      h('div', { class: 'pgtabs', role: 'tablist', 'aria-label': 'Pages (les mêmes sur le SMC : ⏪ puis un carré)' }, ...tabs, learnK),
+      h('div', { class: 'transport' }, smcLed, met, mem, djk, duk, pdk, psk, fn1, fn2, bpm, shk)));
     let lastB = '', lastK = '', lgSig = '';
     const strip = (t) => t.replace(/ ?[◀▶]$/, '');
     U.top = {
@@ -345,6 +352,12 @@ const UI = (() => {
         beat.classList.toggle('on', TB.playing && now - U.beat < 90);
         // ligne d'aide
         const I = PAGES.info(), same = strip(I.le) === strip(I.ri);
+        // [SHIFT] couche fonctions : les six onglets affichent les fonctions de la page au lieu de leur nom.
+        // Elles ne changent pas de page tant que SHIFT est actif (on revient aux noms en réappuyant sur SHIFT).
+        const fns = [];
+        for (const r of I.rows) if (r[1]) fns.push(r[0] + ' ' + r[1]);
+        fns.push('MOLETTES ' + I.v, 'FADERS ' + I.f);
+        tabs.forEach((b, k) => { b.classList.toggle('fn', shOn); b.setLabel(shOn ? (fns[k] || '') : PAGES.name(PAGES.LIST[k])); });
         const sig = [cur, I.rows.join(), I.v, I.f, I.le, I.ri, I.ff, ST.sel, TB.NAMES[ST.sel]].join('|');
         if (sig !== lgSig) {
           lgSig = sig; pgTag.textContent = '■' + I.k + ' ' + I.n;
@@ -391,6 +404,7 @@ const UI = (() => {
     if (!U.screens[tab]) return;
     const prev = ST.tab; if (prev !== tab && U.screens[prev] && U.screens[prev].exit) U.screens[prev].exit();
     ST.tab = tab; for (const k in U.screens) U.screens[k].el.classList.toggle('hidden', k !== tab);
+    if (prev !== tab && tab !== 'pistes' && U.screens.clavier && U.screens.clavier.stopAll) U.screens.clavier.stopAll();   // [CLAVIER] pas de note tenue quand on quitte la dalle
     closePop(); if (U.screens[tab] && U.screens[tab].enter) U.screens[tab].enter();
     // [ROTATION] garderPage : la page en cours est montrée par l'écran 4 PISTES, on ne la remplace pas par la première
     if (typeof PAGES !== 'undefined' && !(opt && opt.garderPage)) PAGES.fromScreen(tab);   // la page (et le SMC) suit l'écran
@@ -436,7 +450,7 @@ const UI = (() => {
     const s = U.screens[ST.tab]; if (s) s.frame(now);
     // CLAVIER ÉPINGLÉ : bandeau du kit sous l'écran en cours (pas sur l'écran CLAVIER, ni sur une vue du sampler qui a déjà son clavier)
     // [PORTRAIT] le bandeau clavier épinglé est une bande du paysage : en mode 4 PISTES il passait par-dessus les tranches
-    const pin = !!ST.kbPin && !document.documentElement.classList.contains('p4') && ST.tab !== 'clavier' && !(ST.tab === 'sampler' && U.screens.sampler && U.screens.sampler.aClavier());
+    const pin = !!ST.kbPin && !document.documentElement.classList.contains('p4') && ST.tab !== 'clavier' && !(ST.tab === 'pistes' && typeof PAGES !== 'undefined' && PAGES.cur && PAGES.cur() === 'clav') && !(ST.tab === 'sampler' && U.screens.sampler && U.screens.sampler.aClavier());
     if (pin !== U.pinOn) { U.pinOn = pin; U.main.classList.toggle('avec-bande', pin); if (!pin) U.bande.stopAll(); }
     if (pin) U.bande.sync();
     learnBanner();
@@ -605,7 +619,11 @@ const UI = (() => {
   }
   function boot() {
     U.app = document.getElementById('app');
-    CTRL.loadUI(); ST.tips = 0; CTRL.applyEcran();   // [BULLES] jamais de bulles d'aide, même si l'ancienne sauvegarde les avait allumées
+    CTRL.loadUI(); ST.tips = 0;
+    // [DÉMARRAGE] les tranches repartent par défaut en FADERS ET BOUTONS : la vue n'est plus imposée par l'ancienne
+    // sauvegarde ni par la détection automatique du SMC (le choix reste modifiable à la main dans RÉGLAGES › SMC).
+    ST.smc = 'ecran'; ST.autoSmc = false;
+    CTRL.applyEcran();   // [BULLES] jamais de bulles d'aide, même si l'ancienne sauvegarde les avait allumées
     // [PORTRAIT] ancien marqueur du skin FACEPLATE PORTRAIT (sans effet aujourd'hui : la migration du réglage
     // MODE 4 PISTES est faite une fois par controle.js, et la façade garde sa propre classe sk-faceplate)
     if (typeof SKIN !== 'undefined' && SKIN.reparerPortrait) SKIN.reparerPortrait();
@@ -614,8 +632,12 @@ const UI = (() => {
       if (/(^|[#&])portrait\b/i.test(location.hash) || /[?&]p4=oui\b/i.test(location.search)) { ST.p4mode = 'oui'; CTRL.saveSoon(); }
     } catch (e) { /* rien */ }
     try { TB.restoreLocal(); } catch (e) { console.warn(e); }
-    // [DÉMARRAGE] effets globaux à zéro sur les huit pistes : chaque lancement repart en DIRECT (aucun envoi vers le
-    // bus des effets de jeu, donc pas de delay BBD, de réverb master ni d'effet STRAWBERRY / VANILLA sur le mix d'origine).
+    // [SOURDINE] la sourdine n'est plus automatisable : on retire des anciennes sauvegardes les courbes mute:i
+    try { if (typeof AUTO !== 'undefined' && AUTO.stripMute && AUTO.stripMute()) TB.save(); } catch (e) { console.warn(e); }
+    try { if (typeof AUTO !== 'undefined' && AUTO.resetManual) AUTO.resetManual(); } catch (e) { console.warn(e); }
+    // [DÉMARRAGE] routage des effets de jeu à zéro sur les huit pistes : chaque lancement repart en DIRECT (aucun
+    // passage par le bus des effets de jeu, donc pas d'effet STRAWBERRY / VANILLA sur le mix d'origine). Le delay BBD
+    // et la réverb master, eux, restent réglés par l'ENVOI FX de chaque piste.
     // Les envois se remontent à la main : EFFETS › ENVOI AUX EFFETS (T1…T8), ou la page MOTEUR › ENVOIS AUX EFFETS DE JEU.
     try { for (let k = 0; k < 8; k++) TB.pfx.send(k, 0); } catch (e) { console.warn('envois à zéro', e); }
     // [DÉMARRAGE] motif vide à chaque lancement : les pas, accents et notes repartent de zéro,
@@ -636,6 +658,13 @@ const UI = (() => {
     U.screens.pads = PADS.build(); U.screens.perso = PERSO.build();
     U.screens.sampler = SAMPLER.build();   // [NOUVELLE INTERFACE] sampler bâti avec les composants du kit
     for (const k in U.screens) main.append(U.screens[k].el);
+    // [CLAVIER] la page CLAVIER vit maintenant DANS la dalle du MIXEUR (même écran que SONS, tranches dessous)
+    { const cb = U.screens.pistes && U.screens.pistes.el && U.screens.pistes.el.querySelector('.ed-clav');
+      if (cb && U.screens.clavier && U.screens.clavier.el) cb.append(U.screens.clavier.el); }
+    // [CLAVIER] les touches prennent la place des faders (en bas), les réglages restent dans la dalle (en haut)
+    { const bas = U.screens.pistes && U.screens.pistes.el && U.screens.pistes.el.querySelector('.kb-bas');
+      const kc = U.screens.clavier && U.screens.clavier.el && U.screens.clavier.el.querySelector('.kbd-case');
+      if (bas && kc) bas.append(kc); }
     // [NOUVELLE INTERFACE] bandeau CLAVIER ÉPINGLÉ (composant clavier du kit) : joue la piste choisie, sous tous les écrans
     // fermer : la croix du bandeau le range sans repasser par l'écran CLAVIER (action CTRL « kbpin », apprenable)
     U.main = main; U.bande = KIT.clavier({ piste: () => (ST.tab === 'sampler' ? SAMPLER.piste() : ST.sel), fermer: () => { if (ST.kbPin) CTRL.fire('kbpin'); } }); U.pinOn = false; main.append(KIT.dalle('kit-bande', U.bande.el));
@@ -701,6 +730,6 @@ const UI = (() => {
     ov.addEventListener('pointerup', start, { once: true });
     requestAnimationFrame(frame);
   }
-  return Object.assign(U, { h, img, key, press, drag, pop, closePop, pbtn, seg, toast, local, show, boot, hideTip, fit, tampon });
+  return Object.assign(U, { h, img, key, press, drag, pop, closePop, pbtn, seg, toast, local, show, boot, hideTip, fit, tampon, NAV8 });
 })();
 

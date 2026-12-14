@@ -285,22 +285,22 @@ const REG = (() => {
         line('SÉCURITÉ', btn('PANIQUE · TOUT COUPER', () => { MIDI.panic(); toast('TOUTES LES NOTES SONT COUPÉES'); }, 'warn'), btn('ÉCOUTER LA PISTE CHOISIE', () => CTRL.audition(ST.sel))),
         // [SOURDINES] deux états différents peuvent couper le séquenceur sans que JOUER ne s'arrête :
         //  1. la sourdine/solo « manuel » (ST.userMute / ST.solo, touches M et S) ;
-        //  2. la sourdine/solo ENREGISTRÉ EN AUTOMATION (courbes mute:i / solo:i, invisibles sur les touches M/S).
-        // Ces deux boutons remettent l'un ou l'autre à zéro, sans toucher au motif.
+        //  2. le solo ENREGISTRÉ EN AUTOMATION (courbes solo:i, invisible sur la touche S).
+        // La sourdine n'est plus automatisable (retirée des couches et de la base). Ces deux boutons remettent l'un ou l'autre à zéro, sans toucher au motif.
         line('SOURDINES', btn('TOUT DÉMUTER · EFFACER LES SOLOS', () => {
           ST.userMute.fill(0); ST.solo.fill(0); CTRL.applyMutes(); CTRL.commitSoon(); CTRL.emit('pattern');
           toast('SOURDINES ET SOLOS EFFACÉS');
-        }, 'warn'), btn('EFFACER LES MUTES/SOLOS AUTOMATISÉS', () => {
+        }, 'warn'), btn('EFFACER LES SOLOS AUTOMATISÉS', () => {
           let n = 0;
           if (typeof AUTO !== 'undefined' && AUTO.lanes) {
             for (let i = 0; i < 8; i++) {
               const a = AUTO.lanes(i); if (!a) continue;
-              Object.keys(a).forEach((id) => { if (/^(mute|solo):/.test(id)) { AUTO.remove(i, id); n++; } });
+              Object.keys(a).forEach((id) => { if (/^solo:/.test(id)) { AUTO.remove(i, id); n++; } });
             }
           }
           CTRL.emit('pattern'); CTRL.saveSoon();
-          toast(n ? n + ' COURBE(S) MUTE/SOLO EFFACÉE(S)' : 'AUCUNE COURBE MUTE/SOLO ENREGISTRÉE');
-        }, 'warn'), h('span', { class: 'rnote' }, 'UNE SOURDINE OU UN SOLO ENREGISTRÉ EN AUTOMATION N’EST PAS SUR LES TOUCHES M/S : LE SÉQUENCEUR LA REJOUE, ALORS QUE JOUER LA CONTOURNE')),
+          toast(n ? n + ' COURBE(S) SOLO EFFACÉE(S)' : 'AUCUNE COURBE SOLO ENREGISTRÉE');
+        }, 'warn'), h('span', { class: 'rnote' }, 'UN SOLO ENREGISTRÉ EN AUTOMATION N’EST PAS SUR LA TOUCHE S : LE SÉQUENCEUR LE REJOUE, ALORS QUE JOUER LE CONTOURNE')),
         // [RÉPARER LE SÉQUENCEUR] une longueur ou une résolution absente/corrompue (motif importé, envoi réseau partiel)
         // donne un calcul de pas NaN : la piste ne planifie plus rien, alors que JOUER continue. Ce bouton remet les huit
         // pistes dans un état sain sans toucher aux pas ni aux sons.
@@ -314,14 +314,14 @@ const REG = (() => {
             T.mute = 0; ST.userMute[i] = 0; ST.solo[i] = 0;
             if (typeof AUTO !== 'undefined' && AUTO.lanes) {
               const a = AUTO.lanes(i);
-              if (a) Object.keys(a).forEach((id) => { if (/^(mute|solo):/.test(id)) AUTO.remove(i, id); });
+              if (a) Object.keys(a).forEach((id) => { if (/^solo:/.test(id)) AUTO.remove(i, id); });
             }
             if (TB.seq && TB.seq.resync) TB.seq.resync(i);
           }
           CTRL.applyMutes(); CTRL.commitSoon();
           if (typeof TB.save === 'function') TB.save();
-          toast('SÉQUENCEUR RÉPARÉ · ' + n + ' RÉGLAGE(S) CORRIGÉ(S) · MUTES ET AUTOMATIONS EFFACÉS');
-        }, 'warn'), h('span', { class: 'rnote' }, 'LONGUEUR 16 ET RÉSOLUTION 1/16 SI ELLES SONT INVALIDES, MUTES/SOLOS ET LEURS AUTOMATIONS EFFACÉS, PUIS RESYNCHRONISATION DES HUIT PISTES')),
+          toast('SÉQUENCEUR RÉPARÉ · ' + n + ' RÉGLAGE(S) CORRIGÉ(S) · MUTES ET AUTOMATION SOLO EFFACÉES');
+        }, 'warn'), h('span', { class: 'rnote' }, 'LONGUEUR 16 ET RÉSOLUTION 1/16 SI ELLES SONT INVALIDES, MUTES/SOLOS ET AUTOMATION SOLO EFFACÉS, PUIS RESYNCHRONISATION DES HUIT PISTES')),
         h('p', { class: 'rpara' }, 'Sur iPad : si rien ne sort, vérifiez le volume et le bouton silencieux, puis touchez l’écran une fois. Pour un plein écran, ajoutez la page à l’écran d’accueil (Partager → Sur l’écran d’accueil).')
       ];
     },
@@ -550,7 +550,7 @@ const REG = (() => {
       live.push(bk.frame);
       return [
         line('CETTE TABLETTE', btn('SAUVER MAINTENANT', () => { TB.save(); CTRL.saveUI(); toast('PROJET SAUVÉ DANS LE NAVIGATEUR'); }),
-          btn('RECHARGER LA SAUVEGARDE', () => { if (TB.restoreLocal()) { CTRL.syncFromPattern(); toast('SAUVEGARDE RECHARGÉE'); } else toast('AUCUNE SAUVEGARDE'); })),
+          btn('RECHARGER LA SAUVEGARDE', () => { if (TB.restoreLocal()) { if (typeof AUTO !== 'undefined' && AUTO.stripMute && AUTO.stripMute()) TB.save(); if (typeof AUTO !== 'undefined' && AUTO.resetManual) AUTO.resetManual(); CTRL.syncFromPattern(); toast('SAUVEGARDE RECHARGÉE'); } else toast('AUCUNE SAUVEGARDE'); })),
         h('p', { class: 'rpara' }, 'Chaque modification est sauvée automatiquement dans le navigateur. Exportez un fichier pour garder une copie ou passer d’un appareil à l’autre.' +
           (window.top !== window.self ? ' Dans l’aperçu Claude, les téléchargements sont bloqués : exportez depuis la version installée (dossier ou tambour5.html).' : '')),
         line('NOM DU PROJET', (() => { const nb = btn(ST.projet || 'SANS NOM', () => pop(nb, (p) => {
@@ -571,7 +571,7 @@ const REG = (() => {
         line('NOUVEAU', btn('MOTIF DE DÉMO', () => { TB.seq.demo(); TB.save(); toast('MOTIF DE DÉMO'); }),
           btn('NOUVEAU PROJET…', (e) => pop(e.currentTarget || null, (p) => {
             p.append(h('div', { class: 'pop-t' }, 'REPARTIR DES SONS ET DU MOTIF D’ORIGINE ?'), h('div', { class: 'pop-v' }, 'Annuler (↶) permet de revenir en arrière.'),
-              h('div', { class: 'pop-row' }, pbtn('OUI', () => { TB.commit(); TB.load({ bpm: 120, kit: TB.defaults.kit(), pat: TB.defaults.pat() }); CTRL.syncFromPattern(); TB.save(); UI.closePop(); toast('NOUVEAU PROJET'); }, 'warn'), pbtn('NON', UI.closePop)));
+              h('div', { class: 'pop-row' }, pbtn('OUI', () => { TB.commit(); TB.load({ bpm: 120, kit: TB.defaults.kit(), pat: TB.defaults.pat() }); if (typeof AUTO !== 'undefined' && AUTO.resetManual) AUTO.resetManual(); CTRL.syncFromPattern(); TB.save(); UI.closePop(); toast('NOUVEAU PROJET'); }, 'warn'), pbtn('NON', UI.closePop)));
           }), 'warn')),
         bk.el
       ];

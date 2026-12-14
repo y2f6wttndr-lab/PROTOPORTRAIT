@@ -109,6 +109,12 @@ const PISTES = (() => {
     const edImg = h('div', { class: 'ed-img' }, scope, env, envT, info), gh = h('div', { class: 'ed-gh' }, patT, patL);
     const left = h('div', { class: 'ed-left' }, head, edImg);
     const mid = h('div', { class: 'ed-grid' }, gh, pat);
+    // [MIXEUR] l'en-tête MOTIF suit la largeur de la matrice carrée : bouton à gauche au-dessus d'elle.
+    if (typeof ResizeObserver !== 'undefined') {
+      let gw = -1;
+      const ro = new ResizeObserver(() => { const w = pat.offsetWidth; if (w && w !== gw) { gw = w; gh.style.width = w + 'px'; } });
+      ro.observe(pat);
+    }
     // [XY] à la place des 8 molettes : un pad façon Kaoss. X et Y = deux des 8 réglages de la page (toucher l'étiquette pour changer) ;
     // lâcher = retour aux valeurs d'avant, sauf HOLD. Bouton XY (en haut) : molettes ⇄ pad.
     const xyCv = h('canvas', { class: 'kx-cv', width: 680, height: 400 }), xyc = xyCv.getContext('2d');
@@ -145,6 +151,9 @@ const PISTES = (() => {
     // la forme d'onde, la matrice et les molettes le temps du choix (elles reviennent à la fermeture).
     sonsBox = h('div', { class: 'ed-sons', role: 'dialog', 'aria-label': 'Choix des sons' });
     inner.prepend(sonsBox);
+    // [CLAVIER] la page CLAVIER se montre aussi dans la dalle : son élément vient ici (voir ui-base.js)
+    const clavBox = h('div', { class: 'ed-clav' });
+    inner.append(clavBox);
     // vitre et lunette du tube : un rendu 3D posé par-dessus la dalle (il ne bloque aucun geste)
     const el = h('div', { class: 'edit' }, inner, img('3d/ecran-crt.webp', '', 'ed-glass'), img('bezel.webp', '', 'ed-bezel'));
     el._proj = projT;
@@ -324,7 +333,6 @@ const PISTES = (() => {
     // chip du TYPE DE SON (au-dessus du graph) : appui court = les réglages des 8 molettes, appui long = le choix du son
     chip._tip = 'APPUI COURT : LES RÉGLAGES DU SON (LES 8 MOLETTES) · APPUI LONG : LE CHOIX DU SON (MOTEUR, BANQUE, PRESETS, STYLE)';
     press(chip, { tap: () => reglagesSon(), long: () => sounds(chip, ST.sel) });
-    patT._tip = 'MATRICE 8×8 : MOTIF (64 pas ; les 8 potentiomètres = réglages du séquenceur) · SEQ (toucher = choisir le pas, molettes = ses réglages) · MÉMOIRE (64 mémoires motif + son) · CHAÎNE (enchaînement des mémoires) · COUCHES · PATTERN (8 pistes × 8 pas, page 1–8 / 9–16) · SONG (16 séquences)\nPremier appui (ou appui après une pause) : le motif et les réglages du séquenceur ; appuis suivants : page de la matrice suivante';
     // [MOTIF] premier appui (ou appui après une pause de 3 s) : la matrice MOTIF et les 8 potentiomètres du séquenceur
     // (longueur, résolution, sens, décalage de la piste, puis probabilité, ratchet, durée, accent du dernier pas touché).
     // Les appuis rapprochés font ensuite défiler les pages de la matrice : MOTIF → SEQ → MÉMOIRE → CHAÎNE → …
@@ -335,13 +343,12 @@ const PISTES = (() => {
         closeSons();
         ST.edGrid = 0; ST.page = 0; ST.fxMode = 0; ST.edLay = 0; ST.seqPots = 1;
         patT.textContent = GM[0]; patSig = ''; gmFlash(0); CTRL.saveSoon();
-        if (typeof PAGES !== 'undefined') PAGES.go('edit');
-        toast('MOTIF · LES 8 POTENTIOMÈTRES = RÉGLAGES DU SÉQUENCEUR');
+        if (typeof PAGES !== 'undefined') PAGES.go('edit', { quiet: true });
         return;
       }
       ST.edGrid = ((ST.edGrid | 0) + 1) % GM.length; ST.page = 0; if ((ST.edGrid | 0) === 5 || (ST.edGrid | 0) === 6) { ST.edLay = 0; patPage = 0; }
       ST.seqPots = (ST.edGrid === 0 || ST.edGrid === 1 || ST.edGrid === 3) ? 1 : 0;
-      patT.textContent = GM[ST.edGrid]; patSig = ''; gmFlash(ST.edGrid); CTRL.saveSoon(); toast('MATRICE : ' + GM[ST.edGrid]);
+      patT.textContent = GM[ST.edGrid]; patSig = ''; gmFlash(ST.edGrid); CTRL.saveSoon();
     }, up: () => gmStop() });
     press(patL, { tap: () => {
       const gm = ST.edGrid | 0;
@@ -790,13 +797,17 @@ const PISTES = (() => {
       const AUL = ST.auLay ? ST.auLay.i * 8 + ST.auLay.k : -1;
       let s = 'L' + bl + ST.sel + LY() + TB.couches.filling + '|a' + AUL + '|g' + Math.round(gmAge() * 12) + '|t' + touchK; const A = TB.couches.all();
       for (let r = 0; r < 8; r++) for (let q = 0; q < 8; q++) { const L = A[r][q]; s += (L.want ? 1 : 0) + '' + (L.at ? 1 : 0) + (q && TB.couches.has(r, q) ? 1 : 0) + L.w; }
+      for (let r = 0; r < 8; r++) s += (TB.S.pat.t[r] && TB.S.pat.t[r].auOn !== 0 ? 1 : 0);
       if (s === patSig) return; patSig = s;
       const lt = ST.auLay ? '● AUTOMATION' : 'COUCHES'; if (patL.textContent !== lt) patL.textContent = lt;
       c.clearRect(0, 0, W, W); c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = '700 ' + Math.round(cs * 0.2) + 'px ' + getComputedStyle(document.body).getPropertyValue('--lcd');
       for (let r = 0; r < 8; r++) for (let q = 0; q < 8; q++) {
-        const L = A[r][q], x = q * (cs + gap), y = r * (cs + gap), has = q === 0 || TB.couches.has(r, q);
+        const L = A[r][q], x = q * (cs + gap), y = r * (cs + gap);
         const armed = ST.auLay && ST.auLay.i === r && ST.auLay.k === q;
-        const on = armed ? !!bl : L.at ? !!bl : !!L.want;
+        // [COUCHES] une couche encore vide doit clignoter dès qu'elle est armée : armed compte comme « existe »
+        const has = q === 0 || TB.couches.has(r, q) || armed;
+        // [COUCHES] la BASE n'est plus une sourdine : la case montre l'état de l'automation du motif (auOn).
+        const on = armed ? !!bl : q === 0 ? (TB.S.pat.t[r] && TB.S.pat.t[r].auOn !== 0) : L.at ? !!bl : !!L.want;
         c.fillStyle = has ? (on ? ROWC[r] : CTRL.rgba('.22')) : CTRL.rgba('.06'); c.fillRect(x, y, cs, cs);
         c.fillStyle = on && has ? '#140c05' : CTRL.amb(); c.fillText(q ? (has ? TB.couches.W[L.w] : '') : 'BASE', x + cs / 2, y + cs / 2);
         const sel = r === ST.sel && q === LY(); c.lineWidth = armed ? 4 : sel ? 4 : 2;
@@ -805,6 +816,14 @@ const PISTES = (() => {
         if (armed) { c.strokeStyle = '#FF7A2F'; c.lineWidth = 2; c.strokeRect(x + 5, y + 5, cs - 10, cs - 10); }
       }
       gmOverlay(); touchGlow();
+    }
+    // [COUCHES] SHIFT + appui sur une case : efface l'automation de cette case (les pas de la couche restent).
+    function eraseAuto(r, q) {
+      if (ST.auLay && ST.auLay.i === r && ST.auLay.k === q) { ST.auLay = null; if (typeof AUTO !== 'undefined') AUTO.endRec(); }
+      if (q === 0) { const T = TB.S.pat.t[r]; if (T) { delete T.au; T.auOn = 0; } }
+      else { const L = TB.couches.get(r, q); if (L) delete L.au; }
+      ST.sel = r; ST.edLay = q; patSig = ''; TB.save();
+      CTRL.emit('pattern', r); CTRL.emit('state', 'all'); CTRL.commitSoon(250);
     }
     function gridTap(i, k, gm) {
       if (gm === 5) {
@@ -820,6 +839,7 @@ const PISTES = (() => {
       }
       if (gm === 4) {
         const r = k >> 3, q = k & 7;
+        if (ST.shift) { eraseAuto(r, q); return; }
         // [COUCHES] clic sur la couche en cours d'enregistrement : on arrête et on garde l'automation
         if (ST.auLay && ST.auLay.i === r && ST.auLay.k === q) {
           ST.auLay = null; if (typeof AUTO !== 'undefined') AUTO.endRec();
@@ -846,16 +866,15 @@ const PISTES = (() => {
       if (gm === 6) { if (k >= 16) return; TB.bank.store(k); TB.save(); toast('SÉQUENCE EN COURS → ' + (k + 1)); patSig = ''; return; }
       if (gm === 4) {
         const r = k >> 3, q = k & 7;
+        if (ST.shift) { eraseAuto(r, q); return; }
         ST.sel = r;
-        if (!q) {
-          ST.edLay = 0; ST.auLay = null; patSig = ''; CTRL.emit('state', 'all');
-          toast('BASE DE T' + (r + 1) + ' · POUR ENREGISTRER UNE AUTOMATION, APPUI LONG SUR UNE COUCHE 1–7');
-          return;
-        }
-        // [COUCHES] appui long = armer CETTE couche : la case clignote et les gestes s'écrivent dedans pendant la lecture
+        // [COUCHES] la BASE (colonne 0) s'arme comme les couches 1–7 : son automation s'écrit dans le motif de base.
+        // Tant que la case clignote, l'automation de la piste est enregistrée : si la lecture est arrêtée, on la lance.
+        // La photo de l'état de la piste est prise ici, à l'appui long, avant tout geste d'enregistrement.
+        if (typeof AUTO !== 'undefined' && AUTO.armLay) AUTO.armLay(r, q);
         ST.edLay = q; ST.auLay = { i: r, k: q };
+        if (!TB.playing) TB.play();
         patSig = ''; gmFlash(4); CTRL.emit('state', 'all'); CTRL.saveSoon();
-        toast('AUTOMATION · T' + (r + 1) + ' COUCHE ' + (q + 1) + ' · ARMÉE' + (TB.playing ? ' · ENREGISTREMENT EN COURS' : ' · LANCEZ ▶ PUIS BOUGEZ LES RÉGLAGES'));
         return;
       }
       if (gm === 1) { setStep(i, k, !TB.S.pat.t[i].s[k].on); patSig = ''; return; }
@@ -930,6 +949,8 @@ const PISTES = (() => {
     // redessinée seulement quand un pas, la longueur ou la tête de lecture change
     function drawPat() {
       const gm = ST.edGrid | 0;
+      // [COUCHES] le bouton LAYERS clignote tant qu'une couche est armée (jusqu'au prochain appui sur la case)
+      mid.classList.toggle('lay-arm', gm === 4 && !!ST.auLay);
       if (gm === 2 || gm === 3) { drawGridAlt(gm); return; }
       if (gm === 4) { drawLay(); return; }
       if (gm === 5) { drawPatternAll(); return; }
@@ -1066,21 +1087,25 @@ const PISTES = (() => {
     const x = h('button', { class: 'pop-x', 'aria-label': 'Fermer', title: 'Fermer' }, '✕');
     press(x, { tap: closeSons });
     sonsBox.append(x, h('div', { class: 'pop-t' }, 'SONS · T' + (i + 1) + ' ' + TB.NAMES[i]), h('div', { class: 'pop-v' }, CTRL.presetName(i)));
+    // [SONS] deux colonnes : moteur + banque + styles à gauche, caractère + presets + actions à droite
+    const cols = h('div', { class: 'sons-cols' }), colL = h('div', { class: 'sons-col' }), colR = h('div', { class: 'sons-col' });
+    cols.append(colL, colR);
+    sonsBox.append(cols);
     // moteur de la piste (modules compris) et banques d'échantillons (ui-sons.js)
     // rouvrir sans perdre l'endroit où l'on était (listes de presets longues)
     const reopen = () => { const y = sonsBox.scrollTop; setTimeout(() => { if (sonsI !== i) return; renderSons(i); sonsBox.scrollTop = y; }, 30); };
-    SONS.engineRow(sonsBox, i, reopen); SONS.bankUI(sonsBox, i, reopen);
-    if (st.styles.length) sonsBox.append(h('div', { class: 'pop-s' }, 'STYLE'), seg([{ n: 'TOUS', v: '' }].concat(st.styles.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.styles[i] || '', (v) => { ST.styles[i] = v; CTRL.saveSoon(); }));
+    SONS.engineRow(colL, i, reopen); SONS.bankUI(colL, i, reopen);
+    if (st.styles.length) colL.append(h('div', { class: 'pop-s' }, 'STYLE'), seg([{ n: 'TOUS', v: '' }].concat(st.styles.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.styles[i] || '', (v) => { ST.styles[i] = v; CTRL.saveSoon(); }));
     if (st.caracteres) {
-      sonsBox.append(h('div', { class: 'pop-s' }, 'CARACTÈRE'));
-      sonsBox.append(seg([{ n: 'LIBRE', v: '' }].concat(st.caracteres.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.chars[i] || '', (v) => { ST.chars[i] = v; CTRL.saveSoon(); }));
+      colR.append(h('div', { class: 'pop-s' }, 'CARACTÈRE'));
+      colR.append(seg([{ n: 'LIBRE', v: '' }].concat(st.caracteres.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.chars[i] || '', (v) => { ST.chars[i] = v; CTRL.saveSoon(); }));
     }
     const list = TB.preset.list(kv.type);
     if (list.length) {
       // le style du preset s'affiche à côté de PRESETS : c'est lui que reprend « SON DANS LE STYLE »
       const sl = st.styles.find((x) => x.id === kv.style), pTitle = 'PRESETS' + (sl ? ' · ' + sl.n.toUpperCase() : '');
-      sonsBox.append(h('div', { class: 'pop-s' }, pTitle));
-      sonsBox.append(seg(list.map((n) => ({ n, v: n })), kv.preset || '', (n) => {
+      colR.append(h('div', { class: 'pop-s' }, pTitle));
+      colR.append(seg(list.map((n) => ({ n, v: n })), kv.preset || '', (n) => {
         if (kv.type === 'voix') TB.preset.voix(i, n); else if (kv.type === 'animal') TB.preset.animal(i, n); else TB.preset.module(i, n);
         ST.styles[i] = kv.style || '';   // STYLE suit le preset choisi (sinon TOUS)
         TB.commit(); TB.save(); CTRL.saveSoon();
@@ -1090,14 +1115,14 @@ const PISTES = (() => {
     if (kv.type === 'voix' || kv.type === 'tts') {
       const inp = h('input', { class: 'txt', type: 'text', value: kv.p.text || '', placeholder: kv.type === 'tts' ? 'texte dit par la voix (PHRASE = TEXTE LIBRE)' : 'texte chanté (langue FR / EN US / ES / JA, paroles = TEXTE)', maxlength: 120 });
       inp.addEventListener('change', () => { TB.setParam(i, 'text', inp.value); TB.commit(); TB.save(); });
-      sonsBox.append(h('div', { class: 'pop-s' }, 'TEXTE'), inp);
+      colR.append(h('div', { class: 'pop-s' }, 'TEXTE'), inp);
     }
     const row = h('div', { class: 'pop-row' });
     // [PISTE] enregistrer d'un coup le son ET le motif de cette piste (rappelés ensemble depuis MÉMOIRE › SONS)
-    sonsBox.append(h('div', { class: 'pop-row' }, pbtn('ENREGISTRER SON + MOTIF', () => { const nm = MEM.freeName ? MEM.freeName(i) : 'T' + (i + 1); MEM.saveSound(i, nm, true); toast('SON + MOTIF ENREGISTRÉS : ' + nm); })));
+    colR.append(h('div', { class: 'pop-row' }, pbtn('ENREGISTRER SON + MOTIF', () => { const nm = MEM.freeName ? MEM.freeName(i) : 'T' + (i + 1); MEM.saveSound(i, nm, true); toast('SON + MOTIF ENREGISTRÉS : ' + nm); })));
     row.append(pbtn('SON DANS LE STYLE', () => { CTRL.fire('rstyle:' + i); UI.kitRev++; }), pbtn('TOUT ALÉATOIRE', () => { CTRL.fire('rfull:' + i); UI.kitRev++; }),
       pbtn('◀ PRESET', () => { CTRL.fire('preset:' + i + ':-1'); UI.kitRev++; }), pbtn('PRESET ▶', () => { CTRL.fire('preset:' + i + ':+1'); UI.kitRev++; }));
-    sonsBox.append(row);
+    colR.append(row);
     sonsBox.classList.add('on');
     if (sonsBox.parentNode) sonsBox.parentNode.classList.add('sons');
     const ed = sonsBox.closest && sonsBox.closest('.edit'); if (ed) ed.classList.add('sons');
@@ -1126,8 +1151,9 @@ const PISTES = (() => {
     });
   }
   function keyView(k, row, i, pg) {
-    const R = PAGES.rowDef(pg, row); k.setOn(!!(R && R.on && R.on(i))); const t = R ? String(R.l(i)) : '';
-    k.setLabel(t); k.classList.toggle('sm', t.length > 5); k.classList.toggle('xs', t.length > 8);
+    const R = PAGES.rowDef(pg, row); k.setOn(!!(R && R.on && R.on(i)));
+    // [SMC] les touches de tranche gardent les lettres du boîtier (M, S, R, ■), pas le libellé de la page
+    k.setLabel(row === 'SEL' ? '■' : row); k.classList.remove('sm', 'xs');
   }
   // nom de la piste, en tête de l'écran de la tranche (le point s'allume à chaque coup) ; toucher = choisir la piste
   function oname(i) {
@@ -1144,8 +1170,8 @@ const PISTES = (() => {
     const fimg = img('3d/fader-platine.webp', '', 'fplate'), cap = img('3d/fader-chapeau.webp', '', 'fcap'), gh = h('div', { class: 'fghost' });
     const fz = h('div', { class: 'fzone', role: 'slider', 'aria-label': 'Niveau T' + (i + 1), style: '--led:' + COL[i] }, led, fimg, spill, gh, cap);
     const fid = () => PAGES.faderId(PAGES.cur(), i), knid = () => PAGES.stripKnob(null, i);
-    drag(fz, fid, { range: 142, axis: 'y' });
-    const kE = key(58, 44, 'k_edit', 'k_edit_on', 'EDIT'), kM = key(58, 44, 'k_mute', 'k_mute_on', 'MUTE'), kS = key(58, 44, 'k_solo', 'k_solo_on', 'SOLO'), kR = key(58, 44, 'k_rec', 'k_rec_on', 'FX');
+    drag(fz, fid, { range: 106, axis: 'y' });
+    const kE = key(30, 38, 'k_small', 'k_small_on', '■', { cls: 'smck' }), kM = key(30, 38, 'k_small', 'k_small_on', 'M', { cls: 'smck' }), kS = key(30, 38, 'k_small', 'k_small_on', 'S', { cls: 'smck' }), kR = key(30, 38, 'k_small', 'k_small_on', 'R', { cls: 'smck' });
     chanKey(kE, 'SEL', i); chanKey(kM, 'M', i); chanKey(kS, 'S', i); chanKey(kR, 'R', i);
     const spark = h('canvas', { width: 116, height: 28, class: 'spark' }), lv = h('span', { class: 'otx' });
     const oled = h('div', { class: 'oled small2', role: 'button', 'aria-label': 'Choisir T' + (i + 1) }, on, h('div', { class: 'orow' }, spark, lv), h('div', { class: 'pix' }));
@@ -1153,7 +1179,7 @@ const PISTES = (() => {
     const rot = h('div', { class: 'rotor' }, h('i')), kn = h('div', { class: 'k62', role: 'slider', 'aria-label': 'Filtre T' + (i + 1) }, img('knob.png', '', ''), rot);
     drag(kn, knid, { range: 170 });
     const kv = h('span', { class: 'kv' }), kl = h('span', { class: 'kl' }, 'FILTRE');
-    const el = h('div', { class: 'strip ecran' }, oled, fz, h('div', { class: 'k4' }, kE, kM, kS, kR), h('div', { class: 'kfil' }, kn, h('div', {}, kl, kv)));
+    const el = h('div', { class: 'strip ecran' }, oled, h('div', { class: 'sfader' }, fz, h('div', { class: 'ksmc' }, kM, kS, kR, kE)), h('div', { class: 'kfil' }, kn, h('div', {}, kl, kv)));
     let last = '', sel = null, sp = new Float32Array(29), sk = 0, fr = i;
     const sx = spark.getContext('2d');
     return {
@@ -1166,9 +1192,9 @@ const PISTES = (() => {
         el.classList.toggle('soloed-out', CTRL.anySolo() && !ST.solo[i]); el.classList.toggle('dort', !TB.pistes.ok(i));
         const f = fid(), kid = knid(), mo = f.startsWith('morph'), x = CTRL.get01(f), c = CTRL.get01(kid), g = MIDI.ghost(f), kt = CTRL.text(kid), s = f + x.toFixed(4) + kid + c.toFixed(4) + g + kt;
         if (s !== last) {
-          // course du chapeau : centre de y 22 (haut) à y 164 (bas) ; l'image du chapeau fait 80 × 60, chapeau au centre
-          last = s; cap.style.top = (22 + (1 - x) * 142 - 30).toFixed(1) + 'px';
-          gh.style.display = g == null ? 'none' : 'block'; if (g != null) gh.style.top = (22 + (1 - g) * 142).toFixed(1) + 'px';
+          // course du chapeau : centre de y 30 (haut) à y 136 (bas), chapeau 40 px : 10 px de marge en haut et en bas dans la plaque
+          last = s; cap.style.top = (10 + (1 - x) * 106).toFixed(1) + 'px';
+          gh.style.display = g == null ? 'none' : 'block'; if (g != null) gh.style.top = (30 + (1 - g) * 106).toFixed(1) + 'px';
           lv.textContent = mo ? 'MORPH ' + CTRL.text('morph:' + i) : Math.round(x * 100) + ' %';
           rot.style.transform = 'rotate(' + (-135 + 270 * c).toFixed(1) + 'deg)'; kv.textContent = kt; kl.textContent = PAGES.stripKnobLabel(pg);
         }
@@ -1258,7 +1284,8 @@ const PISTES = (() => {
     const edit = buildEdit();
     const title = h('span', { class: 'sec-t' });
     const cols = h('div', { class: 'cols' });
-    const el = h('section', { class: 'scr pistes' }, edit, edit._sel8 || null, h('div', { class: 'bottom' }, cols));
+    const kbBas = h('div', { class: 'kb-bas' });
+    const el = h('section', { class: 'scr pistes' }, edit, edit._sel8 || null, h('div', { class: 'bottom' }, cols, kbBas));
     let mode = null;
     function rebuild() {
       mode = ST.smc; cols.textContent = ''; S.length = 0; hideSig = '';
@@ -1274,7 +1301,7 @@ const PISTES = (() => {
         const pj = edit._proj, pw = 'PROJET · ' + (ST.projet || 'SANS NOM'); if (pj && pj.textContent !== pw) pj.textContent = pw;
         edit.classList.toggle('grille-grande', ST.grille === 'grande'); edit.classList.toggle('sans-onde', ST.onde === 'non');
         const pg = PAGES.cur(); el.classList.toggle('pg-edit', pg === 'edit');
-        if (edit._pg !== pg) { edit._pg = pg; if (edit._kb && edit._kb.stopAll) edit._kb.stopAll(); } el.classList.toggle('pg-morph', pg === 'morph'); el.classList.toggle('pg-mix', pg === 'mix');
+        if (edit._pg !== pg) { edit._pg = pg; if (edit._kb && edit._kb.stopAll) edit._kb.stopAll(); if (typeof UI !== 'undefined' && UI.screens && UI.screens.clavier && UI.screens.clavier.stopAll) UI.screens.clavier.stopAll(); } el.classList.toggle('pg-morph', pg === 'morph'); el.classList.toggle('pg-mix', pg === 'mix');
         el.classList.toggle('pg-clav', pg === 'clav');
         el.classList.toggle('pg-shift', !!ST.p4shift);
         // [PORTRAIT] page RÉGLAGES : l'écran réglages est monté DANS l'écran de la matrice
@@ -1302,7 +1329,7 @@ const PISTES = (() => {
             }
           }
         }
-        if (pg === 'clav') { if (edit._ton) edit._ton.sync(); if (edit._arp) edit._arp.sync(); if (edit._kb) edit._kb.sync(); if (edit._syncClav) edit._syncClav(); if (edit._fitClav) edit._fitClav(); }
+        if (pg === 'clav') { if (sonsBox && sonsBox.classList.contains('on')) closeSons(); if (edit._ton) edit._ton.sync(); if (edit._arp) edit._arp.sync(); if (edit._kb) edit._kb.sync(); if (typeof UI !== 'undefined' && UI.screens && UI.screens.clavier && UI.screens.clavier.frame && !document.documentElement.classList.contains('p4')) UI.screens.clavier.frame(now); if (edit._syncClav) edit._syncClav(); if (edit._fitClav) edit._fitClav(); }
         if (pg === 'reg' && edit._syncReg) edit._syncReg();
         if (pg === 'fx' && edit._syncFx) edit._syncFx();
         // [PORTRAIT] page EFFETS : l'écran effets (paysage) est monté dans l'écran de la matrice, réduit pour tenir

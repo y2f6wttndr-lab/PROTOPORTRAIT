@@ -1744,10 +1744,10 @@
  * filtre de piste (batterie), le drive, l'insert tb-ins (EQ 3 bandes, filtre+LFO,
  * grain, drive, compresseur), puis répartit :
  *
- *   entrée → [filtre] → drive → tb-ins ─┬→ envoi  (BBD, pré-fader)
- *                                        └→ niveau → pan ─┬→ out  (sec → bus)
- *                                                          ├→ fx   (mouillé → effets de jeu)
- *                                                          └→ vu   (analyseur, après le pan)
+ *   entrée → [filtre] → drive → tb-ins → niveau ─┬→ envoi  (BBD, post-fader, pré-pan)
+ *                                                └→ pan ─┬→ out  (sec → bus)
+ *                                                        ├→ fx   (mouillé → effets de jeu)
+ *                                                        └→ vu   (analyseur, après le pan)
  *
  * « out » et « fx » sont dosés en opposition (jamais 1 tous les deux) : c'est le
  * réglage PFX de la tranche. Le plan décide où vont « out » et « fx » (bus batterie,
@@ -1811,8 +1811,11 @@
 
       if (flt) { inp.connect(flt); flt.connect(drive.entree); } else inp.connect(drive.entree);
       drive.sorties.out.connect(ins);
-      ins.connect(send);
-      ins.connect(lvl); lvl.connect(pan);
+      // [ENVOI] le départ BBD/réverb est POST-FADER : baisser le fader (ou le mettre à zéro) coupe aussi
+      // l'envoi. Avant, il était pré-fader : une piste à 0 % continuait d'alimenter le delay et la réverb.
+      ins.connect(lvl);
+      lvl.connect(send);
+      lvl.connect(pan);
       pan.connect(dry); pan.connect(wet); pan.connect(vu);
 
       const appliquer = () => {

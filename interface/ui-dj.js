@@ -122,7 +122,17 @@ const DJUI = (() => {
     const lays = [], layGrid = h('div', { class: 'dj-lay' }), fillK = key(70, 30, 'k_sel', 'k_sel_on', 'FILL', { aria: 'Tenir pour jouer les couches FILL' });
     press(fillK, { down: () => { TB.couches.fill(true); fillK.setOn(true); }, up: () => { TB.couches.fill(false); fillK.setOn(false); } });
     for (let r = 0; r < 8; r++) for (let q = 0; q < 8; q++) { const b = h('button', { class: 'dj-lc', 'aria-label': 'Piste ' + (r + 1) + ' couche ' + (q + 1) }, q ? '' : 'T' + (r + 1)); b.style.setProperty('--c', COLS[r]);
-      press(b, { tap: () => { TB.couches.toggle(r, q); TB.save(); } }); lays.push(b); layGrid.append(b); }
+      press(b, { tap: () => {
+        if (ST.shift) {
+          // [COUCHES] SHIFT + case : efface l'automation de cette case (les pas de la couche restent)
+          if (ST.auLay && ST.auLay.i === r && ST.auLay.k === q) { ST.auLay = null; if (typeof AUTO !== 'undefined') AUTO.endRec(); }
+          if (q === 0) { const T = TB.S.pat.t[r]; if (T) { delete T.au; T.auOn = 0; } }
+          else { const L = TB.couches.get(r, q); if (L) delete L.au; }
+          TB.save(); CTRL.emit('pattern', r); CTRL.emit('state', 'all'); CTRL.commitSoon(250);
+          return;
+        }
+        TB.couches.toggle(r, q); TB.save();
+      } }); lays.push(b); layGrid.append(b); }
     const layBox = h('div', { class: 'dj-layb' }, layGrid, fillK); layBox.style.display = 'none';
     // forme d'onde du morceau entier (dessinée une fois au chargement) : toucher = aller à cet endroit
     const ov = h('canvas', { class: 'dj-ov', width: 520, height: 26 }), ovx = ov.getContext('2d'); let ovImg = null, ovSig = '', ovGrid = null;
@@ -254,7 +264,7 @@ const DJUI = (() => {
         cue.setOn(!!d.cueP);   // allumé seulement quand le point a été POSÉ (pas au chargement)
         { const mt = isM ? 'M' : I ? (I.mult === 2 ? '×2' : I.mult === 0.5 ? '½' : '×1') : ''; if (synM.textContent !== mt) synM.textContent = mt; }
         if (d.pm === 6) { const A = TB.couches.all(), bl = Math.floor(performance.now() / 250) % 2;
-          lays.forEach((b, j) => { const L = A[j >> 3][j & 7], q = j & 7, has = q === 0 || TB.couches.has(j >> 3, q), on = has && (L.at ? !!bl : !!L.want);
+          lays.forEach((b, j) => { const r = j >> 3, L = A[r][j & 7], q = j & 7, has = q === 0 || TB.couches.has(r, q), on = q === 0 ? !!(TB.S.pat.t[r] && TB.S.pat.t[r].auOn !== 0) : has && (L.at ? !!bl : !!L.want);
             if (b._s !== on + '' + has) { b._s = on + '' + has; b.classList.toggle('on', on); b.classList.toggle('has', has); } }); }
         // [GRILLE] BPM réellement entendu + confiance de l'analyse ; « BPM ? » et nombre grisé quand le tempo est inconnu.
         // [TAMBOUR] une platine en direct affiche le tempo du séquenceur, sans confiance à montrer : c'est lui qui joue.

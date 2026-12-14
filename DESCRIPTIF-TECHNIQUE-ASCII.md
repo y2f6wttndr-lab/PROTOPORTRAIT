@@ -143,7 +143,7 @@ FIGURE 2 - ROUTAGE AUDIO, ETAGE PAR ETAGE
       modules (worklets tb-synth) -----> t1..t8
 
   (2) TRANCHES t1..t8                      (detail : figure 3)
-      sorties : out (sec) | fx (mouille) | envoi (pre-fader) | vu (analyse)
+      sorties : out (sec) | fx (mouille) | envoi (post-fader) | vu (analyse)
 
   (3) VOIE SECHE : ce qui entre dans SOMME
       t1..t4.out --> bus.batterie --> comp.batterie
@@ -158,7 +158,7 @@ FIGURE 2 - ROUTAGE AUDIO, ETAGE PAR ETAGE
       retours.fx
       --> bus.fx --> fx.jeu (16 effets en serie, tb-pfx) --> MASTER.MK
 
-  (5) ENVOIS (pre-fader)
+  (5) ENVOIS (post-fader)
       t1..t8.envoi --> bus.envoi
       bus.envoi --> BBD
       bus.envoi --> REVERB
@@ -191,22 +191,21 @@ FIGURE 3 - UNE TRANCHE (t1..t8)
   [tb-ins]   insert de piste : EQ 3 bandes -> filtre + LFO -> grain (bits, sr)
      |       -> drive -> compresseur -> sortie
      |
-     +--> send (gain = send^2) -------------------------> PORT "envoi"
-     |                                                   (pre-fader, pre-pan)
-     |
-     +--> lvl (gain = level^2 x 1,2) --> pan (StereoPanner)
-                                         |
-                                         +--> PORT "out" (1 - pfx) -> bus sec
-                                         +--> PORT "fx"  (pfx)     -> bus FX
-                                         +--> PORT "vu"  (analyseur fft 2048)
+     +--> lvl (gain = level^2 x 1,2) ──┬──> send (gain = send^2) --> PORT "envoi"
+     |                                  |                          (post-fader, pre-pan)
+     |                                  └──> pan (StereoPanner)
+     |                                          |
+     |                                          +--> PORT "out" (1 - pfx) -> bus sec
+     |                                          +--> PORT "fx"  (pfx)     -> bus FX
+     |                                          +--> PORT "vu"  (analyseur fft 2048)
 ```
 
 Points importants :
 
 * `out` et `fx` sont **dosés en opposition** : `dry = 1 - pfx`, `wet = pfx`
   (`:1824-1825`). La tranche ignore sa destination ; c'est le plan qui décide.
-* L'envoi est **pré-fader** (`ins → send`, `:1814`) ; le VU est **post-fader, post-pan**
-  (`pan → vu`, `:1816`).
+* L'envoi est **post-fader** (`lvl → send`, `:1816-1818`) : baisser le fader coupe aussi le
+  départ vers le BBD et la réverb. Le VU est **post-fader, post-pan** (`pan → vu`, `:1819`).
 * Par défaut `S.kit.pfxs = [1,1,1,1,1,1,1,1,1]` (`moteur.js:92`) et `pfx` est posé sur
   chaque tranche (`moteur.js:181`) : **dry = 0**, tout le mix passe par le bus des effets.
   C'est le comportement voulu, noté dans le plan (« comme le kit : tout passe par le bus

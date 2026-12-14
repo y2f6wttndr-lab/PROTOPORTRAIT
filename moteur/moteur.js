@@ -378,7 +378,7 @@ function stepTrack(i,T,r){
  // [interface] courbes d'automation : le crochet programme les réglages des synthés dans le pas et rend les verrous des batteries
  const al=auHook?auHook(i,pos,t,dur):null,mh=muHook?muHook(i,pos):null,muted=(mh==null?T.mute:mh)||!actOK(i);
  if(S.lay)layHits(i,pos,t,dur,pass,muted);
- if(st.on&&!muted&&layBase(i,t)){const[N,Dd]=ODDS[st.odds]||ODDS[0];const pr=PROBS[st.pr]==null?100:PROBS[st.pr];
+ if(st.on&&!muted){const[N,Dd]=ODDS[st.odds]||ODDS[0];const pr=PROBS[st.pr]==null?100:PROBS[st.pr];
   if(pass%Dd<N&&R()*100<pr){let vel=st.acc?1:.72;
    if(T.grv&&S.pat.grv>0){const g=S.pat.galgo==3?R():GROOVE[S.pat.galgo][pos%16];vel*=1-S.pat.grv*(1-g)*.8;}
    const rat=Math.max(1,st.rat|0||1);
@@ -1601,7 +1601,10 @@ function layFix(){if(!Array.isArray(S.lay)||S.lay.length!==NV)S.lay=Array.from({
 const layHas=(i,k)=>{const L=S.lay&&S.lay[i]&&S.lay[i][k];return!!(L&&(L.s.some(x=>x&&x.on)||(L.au&&Object.keys(L.au).length)));};
 // état ON / OFF à l'instant t (le changement demandé part au moment fixé par LANCEMENT)
 function layOn(L,t){if(L.at&&t>=L.at){L.on=L.want;L.at=0;}return L.at?L.on:L.want;}
-function layToggle(i,k,on){layFix();const L=S.lay[i][k];L.want=on==null?(L.want?0:1):(on?1:0);L.at=playing?launchAt():0;if(!playing)L.on=L.want;emit({type:'lay',i,k});return L.want;}
+function layToggle(i,k,on){layFix();
+  // [COUCHES] la case BASE n'est plus une sourdine de la piste : elle active/coupe l'automation du motif de base.
+  if(k===0){const T=S.pat.t[i];T.auOn=on==null?(T.auOn===0?1:0):(on?1:0);emit({type:'pattern',i});return T.auOn;}
+  const L=S.lay[i][k];L.want=on==null?(L.want?0:1):(on?1:0);L.at=playing?launchAt():0;if(!playing)L.on=L.want;emit({type:'lay',i,k});return L.want;}
 function laySet(i,k,o){layFix();const L=S.lay[i][k];if(o.w!=null)L.w=clamp(o.w|0,0,7);if(o.n!=null)L.n=clamp(o.n|0,2,16);if(o.p!=null)L.p=clamp(o.p|0,0,100);emit({type:'lay',i,k});}
 function layStep(i,k,p,on,acc){layFix();if(k<1||p<0||p>63)return;const x=S.lay[i][k].s[p];x.on=on==null?(x.on?0:1):(on?1:0);if(acc!=null)x.acc=acc?1:0;emit({type:'lay',i,k,p});}
 function layClear(i,k){layFix();if(k<1)return;S.lay[i][k].s.forEach(x=>{x.on=0;x.acc=0;x.nt=0;});emit({type:'lay',i,k});}
@@ -1611,7 +1614,7 @@ function layWhen(L,t,pass){const g0=master.next-master.tick*base16(),bar=Math.fl
   case 5:return pass%Math.max(2,L.n)===Math.max(2,L.n)-1;
   case 6:if(L._b!==bar){L._b=bar;L._ok=R()*100<L.p;}return L._ok;
   case 7:return!!LAYS.fill;}return true;}
-const layBase=(i,t)=>!S.lay||!S.lay[i]?true:!!layOn(S.lay[i][0],t);
+const layBase=(i,t)=>true;
 function layHits(i,pos,t,dur,pass,muted){const L=S.lay&&S.lay[i];if(!L||muted)return;
  for(let k=1;k<8;k++){const C=L[k];if(!C||!layOn(C,t))continue;const st=C.s[pos];if(!st||!st.on||!layWhen(C,t,pass))continue;const vel=st.acc?1:.72;
   if(KIND[i]=='drum')drumHit(i,t,vel,null,stepNote(i,S.kit.v[i],st.nt||0));

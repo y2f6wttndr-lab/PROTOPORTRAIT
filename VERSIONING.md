@@ -894,3 +894,36 @@ interface/pages.js    D.clav : mode séquenceur 32 pas, SHIFT+S / SHIFT+M, voyan
 interface/controle.js ST.clavSeq / ST.clavSeqPage (défauts + sauvegarde)
 MODE-EMPLOI-DEV.md    §16.4 (page 3 CLAVIER) · rappel des voyants de fader
 ```
+
+---
+
+## 15. Demande du 14/12/2026 — l’envoi BBD/réverb doit suivre le fader
+
+Constat sur la page MIXEUR : **T5 à 0 %** (fader en bas, touche MUTE éteinte) et le
+delay BBD restait audible. La tranche prenait son envoi **avant** le fader
+(`ins → send`), donc une piste à 0 % continuait d’alimenter le BBD et la réverb.
+Les pastilles **ENVOI AUX EFFETS** n’ont rien à voir : elles aiguillent le bus des
+effets de jeu, pas l’ENVOI FX vers le delay/réverb.
+
+| Fichier | Changement |
+|---|---|
+| `moteur/engine/tambour-audio.js` | le départ `send` est pris après `lvl` (`lvl → send`) : **post-fader**, toujours pré-pan. Le VU reste post-pan. |
+| `interface/ui-base.js` | commentaire de démarrage corrigé : les pastilles à zéro coupent le bus des effets de jeu, pas l’ENVOI FX vers le BBD/réverb. |
+| `DESCRIPTIF-TECHNIQUE-ASCII.md` | schéma de la tranche et notes « pré-fader » mis à jour. |
+| `tambour-batterie.html` | reconstruit (`outils/fichier-unique.py`) ; `outils/verifier.js` ✓. |
+
+Mesure hors ligne (`TB.render`, T5 seul, envoi 0,6, BBD ret 1, réverb ret 0,9) :
+
+| Version | Fader 0 % | Fader 70 % |
+|---|---|---|
+| avant (pré-fader) | RMS 0,0511 · crête 0,347 | RMS 0,0754 · crête 0,423 |
+| après (post-fader) | RMS 0,00008 · crête 0,0017 | RMS 0,0678 · crête 0,429 |
+
+Le fader à 0 % coupe désormais l’envoi. À fader égal, l’envoi est un peu plus
+faible qu’avant (il suit la loi du fader) : remonter l’ENVOI FX ou le retour du
+delay/réverb compense.
+
+Limite : la touche **M** (sourdie) reste un mute de séquenceur ; elle n’empêche pas
+une note tenue ou jouée en direct d’alimenter l’envoi. Une vraie sourdine de voie
+(gain de mute avant l’envoi + notes tenues/directes) reste à faire si demandé.
+

@@ -162,10 +162,10 @@ const PAGES = (() => {
   let clavRows = null;
   const clavBuild = () => clavRows || (clavRows = { M: kRow('M', 'OCTAVE 4 (AIGU)'), S: kRow('S', 'OCTAVE 3 · SHIFT = SÉQUENCEUR 32 PAS'), R: kRow('R', 'OCTAVE 2'), SEL: kRow('SEL', 'OCTAVE 1 (GRAVE)') });
   D.clav = {
-    n: 'CLAVIER', sc: 'clavier',
+    n: 'CLAVIER', sc: 'pistes',
     // [SÉQUENCEUR 32 PAS] les rangées changent selon le mode (clavier ou pas de la piste)
     get rows() { return ST.clavSeq ? seqBuild() : clavBuild(); },
-    exit() { for (const k of [...held]) { held.delete(k); if (typeof KEYS !== 'undefined' && KEYS.stop) KEYS.stop('smc' + k); } },
+    exit() { for (const k of [...held]) { held.delete(k); if (typeof KEYS !== 'undefined' && KEYS.stop) KEYS.stop('smc' + k); } if (typeof UI !== 'undefined' && UI.screens && UI.screens.clavier && UI.screens.clavier.stopAll) UI.screens.clavier.stopAll(); },
     vpot: { t: () => (ST.clavSeq ? seqTitre() : (() => { const p = PARAMS.pages(ST.sel)[Math.min(ST.page, PARAMS.pages(ST.sel).length - 1)]; return 'SON DE LA PISTE · ' + (p ? p.n : ''); })()), l: (n) => { const m = CTRL.meta('slot:' + n); return m ? m.lbl : '—'; }, id: (n) => 'slot:' + n },
     fader: { t: 'NIVEAU', id: faderLvl },
     nav: {
