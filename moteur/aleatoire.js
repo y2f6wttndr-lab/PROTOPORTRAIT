@@ -229,8 +229,21 @@ const FPRE={
  'PAD FM':{style:'drone',root:60,p:{alg:6,bright:.9,ks:.1,cut:3600,res:.15,atk:.8,dec:1.8,sus:.9,rel:2.2,
   lfoDest:2,lfoDepth:.25,lfoRate:.09,lfoWave:0,
   ops:[op({ratio:1,lvl:.75,a:.8,d:1.8,s:.9,r:2.2}),op({ratio:1.5,lvl:.35,a:1,d:2,s:.8,r:2}),
-    op({ratio:2,lvl:.32,a:.9,d:2,s:.85,r:2}),op({ratio:3,lvl:.22,fb:.15,a:1.2,d:2,s:.8,r:2})]}}
+    op({ratio:2,lvl:.32,a:.9,d:2,s:.85,r:2}),op({ratio:3,lvl:.22,fb:.15,a:1.2,d:2,s:.8,r:2})]}},
+ // GUITARES FM : cordes pincées (attaque douce, partiels quasi harmoniques, sustain court) — nylon et clairetée.
+ // Sans elles, le style « pluck » ne produisait que des marimbas / clavinets, jamais de guitare.
+ 'GUITARE NYLON':{style:'pluck',root:52,p:{alg:4,bright:.8,ks:.55,cut:5200,res:.04,atk:.001,dec:1.4,sus:.06,rel:.5,
+  ops:[op({ratio:1,lvl:.9,a:.001,d:1.5,s:.06,r:.5}),op({ratio:2,lvl:.45,a:.001,d:.9,s:.04,r:.35}),
+    op({ratio:3,lvl:.28,a:.001,d:.6,s:0,r:.25}),op({ratio:1,lvl:.2,fb:.18,a:.001,d:.4,s:.05,r:.2})]}},
+ 'GUITARE ÉLEC':{style:'pluck',root:55,p:{alg:1,bright:1.05,ks:.45,cut:6800,res:.08,atk:.001,dec:1.1,sus:.12,rel:.4,
+  ops:[op({ratio:1,lvl:.9,a:.001,d:1.2,s:.12,r:.4}),op({ratio:2.01,lvl:.5,a:.001,d:.7,s:.06,r:.3}),
+    op({ratio:3.99,lvl:.3,a:.001,d:.4,s:0,r:.2}),op({ratio:1,lvl:.28,fb:.35,a:.001,d:.5,s:.05,r:.25})]}}
 };
+// [SON DANS LE STYLE · FM] famille de chaque preset FM : un tirage dans un style reprend volontiers
+// un preset de sa famille comme point de départ (même idée que ASTY.pre pour les animaux).
+const FPRE_STYLE={'CLOCHE':'cloche','GLASS':'cloche','PIANO ÉLEC':'epiano','BASSE FM':'basse','CUIVRE':'cuivre',
+ 'ORGUE':'orgue','MARIMBA':'pluck','CLAVINET':'pluck','GUITARE NYLON':'pluck','GUITARE ÉLEC':'pluck',
+ 'MÉTAL':'metal','DRONE FM':'drone','PAD FM':'drone','PERC FM':'percfm'};
 const NPRE={
  'SUPERSAW':{style:'supersaw',p:{eng:0,chord:3,inv:0,spread:.35,uni:7,det:18,width:.9,sub:.2,mid:.2,tex:.35,evo:.25,evoAmt:.4,fbreath:.2,chorus:.35,atk:.05,dec:.6,sus:.9,rel:.6,cut:6500,res:.12,envAmt:.2}},
  'CORDES':{style:'cordes',p:{eng:1,chord:8,inv:1,spread:.5,uni:3,det:10,width:.75,sub:.1,mid:.3,tex:.55,evo:.2,evoAmt:.3,fbreath:.2,chorus:.55,atk:.4,dec:.8,sus:.9,rel:.9,cut:3200,res:.1,envAmt:.15}},
@@ -263,5 +276,5 @@ const FSTY={
  epiano:{n:'Piano électrique',f:()=>({alg:4,ops:[op({ratio:1,a:.001,d:rr(1.2,2.5),s:.15,r:.4}),op({ratio:pick([1,14]),lvl:rr(.35,.6),a:.001,d:rr(.3,.8),s:0,r:.3,vel:.8}),op({ratio:1,lvl:.55,a:.001,d:rr(1,2),s:.1,r:.4}),op({ratio:1,lvl:rr(.2,.4),fb:rr(.1,.3),a:.001,d:.6,s:0,r:.3,vel:.7})],rel:.4}),root:60},
  drone:{n:'Drone FM',f:()=>({alg:pick([1,3,5]),ops:[op({ratio:1,a:rr(.5,1.5),d:2,s:1,r:2}),op({ratio:pick([1.01,2.003,.499]),lvl:rr(.3,.6),a:rr(1,3),d:3,s:.7,r:2}),op({ratio:pick([1.5,2,3]),lvl:rr(.3,.6),a:rr(.5,2),d:2,s:.8,r:2}),op({ratio:pick([.5,1,7]),lvl:rr(.2,.5),fb:rr(.2,.5),a:2,d:2,s:.6,r:2})],rel:2,lfoDest:4,lfoDepth:rr(.2,.5),lfoRate:rr(.05,.3)}),root:48},
  percfm:{n:'Percussion FM',f:()=>({alg:pick([0,4]),ops:[op({ratio:1,a:.001,d:rr(.08,.3),s:0,r:.1}),op({fix:1,fhz:rr(200,3000),lvl:rr(.5,.9),a:.001,d:rr(.02,.1),s:0,r:.05}),op({ratio:1,lvl:.5,a:.001,d:.15,s:0,r:.1}),op({ratio:rr(1,9),lvl:rr(.3,.7),fb:rr(.3,.9),a:.001,d:.05,s:0,r:.05})],rel:.1}),root:48}};
-return{INTK,DRUM,CHAR,genDrum,wval,APRE,APRE_STYLE,ASTY,VSTY,VPRE,VPRE_STYLE,WORDS,NSTY,NPRE,FSTY,FPRE,op,rr,pick,ri,val};})();
+return{INTK,DRUM,CHAR,genDrum,wval,APRE,APRE_STYLE,ASTY,VSTY,VPRE,VPRE_STYLE,WORDS,NSTY,NPRE,FSTY,FPRE,FPRE_STYLE,op,rr,pick,ri,val};})();
 if(typeof self!=='undefined')self.TB_STYLES=TB_STYLES;

@@ -120,7 +120,7 @@ function act(fn){commit();const r=fn();commit();return r;}
 function restore(str){const o=JSON.parse(str);S.kit=fixKit(o.kit);S.pat=o.pat;H.cur=str;pushAllParams();applyParams();}
 function undo(){commit();if(!H.u.length)return false;H.r.push(H.cur);restore(H.u.pop());return true;}
 function redo(){commit();if(!H.r.length)return false;H.u.push(H.cur);restore(H.r.pop());return true;}
-﻿/* TAMBOUR·5 — moteur · Contexte audio : worklet, graphe (tranches, bus, BBD, réverb, master), application des réglages, init.
+/* TAMBOUR·5 — moteur · Contexte audio : worklet, graphe (tranches, bus, BBD, réverb, master), application des réglages, init.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
 /* ============================ CONTEXTE AUDIO ============================ */
@@ -603,8 +603,19 @@ function randStyle(i,style,ch,w){const kv=S.kit.v[i],t=kv.type;w=w||1.35;
   const name=(kv.preset&&s.pre.includes(kv.preset)&&R()<.65)?kv.preset:pick(s.pre);presetAnimal(i,name,true);
   const p=kv.p,j=(s.j||.25)*w;for(const k of['press','chaos','sweep','cap','touch','couple','q','detune','buzz','drift','dopplr','mouth','rough','air'])if(typeof p[k]=='number')p[k]=k=='sweep'||k=='hyst'?clamp(p[k]+(R()*2-1)*j*.4,-1,1):clamp(p[k]+(R()*2-1)*j*.3);
   p.rate*=Math.pow(2,(R()*2-1)*j);p.size=Math.round(p.size+(R()*2-1)*j*8);if(p.mode==0)p.fm=clamp(p.fm+(R()*2-1)*j*10,0,100);kv.style=style;kv.preset='';}
- else if(t=='nappe'){const s=STY.NSTY[style];applyRanges(i,s.r,false,w);kv.preset='';if(w>1.6){kv.p.chord=R()*15|0;kv.p.inv=R()*3|0;if(R()<.4)kv.p.spread=R();}}
- else{const s=STY.FSTY[style];const o=s.f();kv.p=Object.assign(DEFS.fm(),o);kv.p.ops=o.ops;if(s.root)kv.root=s.root;kv.preset='';
+ else if(t=='nappe'){const s=STY.NSTY[style];
+  // [SON DANS LE STYLE · NAPPES] un preset de la famille sert souvent de point de départ (ex. style
+  // « Sombre » → les nappes sombres), puis on varie autour avec les plages du style — des nappes
+  // sombres différentes à chaque tirage, sans jamais sortir du style.
+  const pn=(kv.preset&&STY.NPRE[kv.preset]&&STY.NPRE[kv.preset].style==style&&R()<.65)?kv.preset
+    :pick(Object.keys(STY.NPRE).filter(n=>STY.NPRE[n].style==style));
+  if(pn){const q=clone(STY.NPRE[pn].p);for(const k in q)kv.p[k]=q[k];if(q.ops)kv.p.ops=q.ops.map(o=>STY.op(o));}
+  applyRanges(i,s.r,true,w);kv.preset='';if(w>1.6){kv.p.chord=R()*15|0;kv.p.inv=R()*3|0;if(R()<.4)kv.p.spread=R();}}
+ else{const s=STY.FSTY[style];let o;
+  // même idée en FM : on part d'un preset de la famille du style (ex. pluck → guitares), puis on varie
+  const fn=(kv.preset&&STY.FPRE_STYLE[kv.preset]==style&&R()<.65)?kv.preset:pick(Object.keys(STY.FPRE).filter(n=>STY.FPRE_STYLE[n]==style));
+  if(fn)o=clone(STY.FPRE[fn].p);else{o=s.f();o.ops=o.ops.map(x=>x);}
+  kv.p=Object.assign(DEFS.fm(),o);kv.p.ops=(o.ops||[]).map(x=>STY.op(x));if(o.root!=null)kv.root=o.root;else if(s.root)kv.root=s.root;kv.preset='';
   if(w>1.1){const f=w-1;for(const q of kv.p.ops){q.lvl=clamp(q.lvl*rr(1-.45*f,1+.45*f));q.d=Math.max(.01,q.d*Math.pow(2,(R()*2-1)*f*1.2));q.r=Math.max(.01,q.r*Math.pow(2,(R()*2-1)*f));q.det=clamp((q.det||0)+(R()*2-1)*6*f,-20,20);
    if(R()<.25*f)q.ratio=pick([.5,1,2,3,4,5,7,1.41,2.76,3.5]);if(R()<.2*f)q.fb=clamp((q.fb||0)+R()*.5);}kv.p.ops[0].lvl=Math.max(.6,kv.p.ops[0].lvl);kv.p.bright=clamp(rr(.7,1.4),.5,1.5);}}
  kv.style=style||'';pushParams(i);emit({type:'kit',v:i});return kv;}

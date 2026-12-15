@@ -80,8 +80,11 @@
 .fp-view-lab { position: absolute; left: 8px; right: 8px; bottom: 5px; font: 7px 'Share Tech Mono', monospace; color: #6f9b8a; letter-spacing: .05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .fp-mat { padding: 6px 8px 10px; display: flex; flex-direction: column; }
 /* la matrice complète : 8 × 8 = les 64 pas de la piste choisie, comme la matrice du MIXEUR en paysage */
-.fp-mx-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; font: 700 9px 'Share Tech Mono', monospace; color: #7fa797; letter-spacing: .05em; padding: 2px 2px 4px; }
-.fp-mx-t { color: #ffcf7c; }
+.fp-mx-top { display: flex; justify-content: space-between; align-items: center; gap: 6px; font: 700 9px 'Share Tech Mono', monospace; color: #7fa797; letter-spacing: .05em; padding: 2px 2px 4px; }
+/* [TEMPS] repère de temps des mesures, entre XY et MOTIF : mesure · temps · pas + secondes (toucher = chronomètre du motif) */
+.fp-mx-time { flex: none; height: 15px; border: 1px solid #34584a; border-radius: 3px; background: #08150f; color: #7FD8FF; font: 700 8.5px 'Share Tech Mono', monospace; letter-spacing: .04em; padding: 0 5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 62%; text-align: left; }
+.fp-mx-time.on { border-color: #2b6d84; box-shadow: 0 0 6px rgba(127,216,255,.3); }
+.fp-mx-t { color: #ffcf7c; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fp-mx-o { color: #6f9b8a; }
 .fp-mx-modes { display: flex; gap: 3px; padding: 2px 2px 4px; }
 .fp-mx-mode { flex: 1; height: 22px; border: 1px solid #34584a; border-radius: 4px; background: #081511; color: #7fa797; font: 700 9px 'Share Tech Mono', monospace; letter-spacing: .06em; }

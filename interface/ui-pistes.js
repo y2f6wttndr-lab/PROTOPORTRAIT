@@ -166,10 +166,17 @@ const PISTES = (() => {
     const el = h('div', { class: 'edit' }, inner, img('3d/ecran-crt.webp', '', 'ed-glass'), img('bezel.webp', '', 'ed-bezel'));
     el._proj = projT;
     // ---------- [MODE 4 PISTES] le même écran rangé en carré (ui-quatre.js) : les mêmes éléments changent de place ----------
+    // [MATRICE] une seule fonction pour changer de mode : la rangée tactile et l'action MIDI « matmode » passent par là
+    // (plus de duplication entre les deux chemins).
+    function setGm(k) {
+      k = Math.max(0, Math.min(GM.length - 1, k | 0));
+      ST.edGrid = k; ST.page = 0; if (k === 5 || k === 6) { ST.edLay = 0; patPage = 0; }
+      patT.textContent = GM[k]; patSig = ''; gmFlash(k); CTRL.saveSoon();
+    }
     const modeB = GM.map((n, k) => { const b = h('button', { class: 'p4m', 'aria-label': 'Matrice : ' + n }, n);
-      press(b, { down: () => { ST.edGrid = k; ST.page = 0; if (k === 5 || k === 6) { ST.edLay = 0; patPage = 0; } patT.textContent = GM[k]; patSig = ''; gmFlash(k); CTRL.saveSoon(); }, up: () => gmStop(), id: 'matmode:' + k }); return b; });
+      press(b, { down: () => setGm(k), up: () => gmStop(), id: 'matmode:' + k }); return b; });
     // les modes de la matrice sont mappables au MIDI (LEARN)
-    CTRL.ext('matmode', { fire(r, on) { if (on === false) return; const k = +r.arg | 0; if (k < 0 || k >= GM.length) return; ST.edGrid = k; ST.page = 0; if (k === 5 || k === 6) { ST.edLay = 0; patPage = 0; } patT.textContent = GM[k]; patSig = ''; gmFlash(k); CTRL.saveSoon(); CTRL.emit('state', 'page'); }, label: (r) => 'MODE MATRICE ' + (GM[+r.arg | 0] || '') });
+    CTRL.ext('matmode', { fire(r, on) { if (on === false) return; const k = +r.arg | 0; if (k < 0 || k >= GM.length) return; setGm(k); CTRL.emit('state', 'page'); }, label: (r) => 'MODE MATRICE ' + (GM[+r.arg | 0] || '') });
     let slotConf = -1;
     const slots = [...Array(64)].map((_, k) => {
       const b = h('button', { class: 'p4s', 'aria-label': 'Séquence ' + (k + 1) + ' du song' }, String(k + 1));
@@ -349,14 +356,13 @@ const PISTES = (() => {
       const t = performance.now(), repos = t - motifT > 3000; motifT = t;
       if (repos) {
         closeSons();
-        ST.edGrid = 0; ST.page = 0; ST.fxMode = 0; ST.edLay = 0; ST.seqPots = 1;
-        patT.textContent = GM[0]; patSig = ''; gmFlash(0); CTRL.saveSoon();
+        ST.seqPots = 1; setGm(0);   // MOTIF, page 1 (setGm borne l'index et remet ST.page à 0)
+        ST.fxMode = 0; ST.edLay = 0;
         if (typeof PAGES !== 'undefined') PAGES.go('edit', { quiet: true });
         return;
       }
-      ST.edGrid = ((ST.edGrid | 0) + 1) % GM.length; ST.page = 0; if ((ST.edGrid | 0) === 5 || (ST.edGrid | 0) === 6) { ST.edLay = 0; patPage = 0; }
+      setGm(((ST.edGrid | 0) + 1) % GM.length);
       ST.seqPots = (ST.edGrid === 0 || ST.edGrid === 1 || ST.edGrid === 3) ? 1 : 0;
-      patT.textContent = GM[ST.edGrid]; patSig = ''; gmFlash(ST.edGrid); CTRL.saveSoon();
     }, up: () => gmStop() });
     press(patL, { tap: () => {
       const gm = ST.edGrid | 0;
@@ -1103,34 +1109,23 @@ const PISTES = (() => {
     const x = h('button', { class: 'pop-x', 'aria-label': 'Fermer', title: 'Fermer' }, '✕');
     press(x, { tap: closeSons });
     sonsBox.append(x, h('div', { class: 'pop-t' }, 'SONS · T' + (i + 1) + ' ' + TB.NAMES[i]), h('div', { class: 'pop-v' }, CTRL.presetName(i)));
-    // [SONS] parcours en trois temps : 1 MOTEUR → 2 STYLE → 3 PRESET.
-    // « SON DANS LE STYLE » tire ensuite un son aléatoire dans les paramètres choisis (moteur + style + preset).
-    // Ex. ACOUSTIQUE › JAZZ ACOUSTIQUE › GUITARE NYLON › SON DANS LE STYLE = des guitares, tirées au hasard.
-    // Deux colonnes : moteur + banque + styles à gauche, caractère + presets + actions à droite
+    // [SONS] deux colonnes : moteur + banque + styles à gauche, caractère + presets + actions à droite
     const cols = h('div', { class: 'sons-cols' }), colL = h('div', { class: 'sons-col' }), colR = h('div', { class: 'sons-col' });
     cols.append(colL, colR);
     sonsBox.append(cols);
+    // moteur de la piste (modules compris) et banques d'échantillons (ui-sons.js)
     // rouvrir sans perdre l'endroit où l'on était (listes de presets longues)
     const reopen = () => { const y = sonsBox.scrollTop; setTimeout(() => { if (sonsI !== i) return; renderSons(i); sonsBox.scrollTop = y; }, 30); };
-    // — 1 · MOTEUR (modules compris) et banques d'échantillons (ui-sons.js)
-    colL.append(h('div', { class: 'pop-s' }, '① MOTEUR'));
     SONS.engineRow(colL, i, reopen); SONS.bankUI(colL, i, reopen);
-    // — 2 · STYLE : la famille que reprendra « SON DANS LE STYLE » ; toucher un style tire déjà un son dedans
-    if (st.styles.length) {
-      colL.append(h('div', { class: 'pop-s' }, '② STYLE · POUR LE SON ALÉATOIRE'));
-      colL.append(seg([{ n: 'TOUS', v: '' }].concat(st.styles.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.styles[i] || '', (v) => {
-        ST.styles[i] = v; CTRL.fire('rstyle:' + i); UI.kitRev++; CTRL.saveSoon(); reopen();
-      }));
-    }
+    if (st.styles.length) colL.append(h('div', { class: 'pop-s' }, 'STYLE'), seg([{ n: 'TOUS', v: '' }].concat(st.styles.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.styles[i] || '', (v) => { ST.styles[i] = v; CTRL.saveSoon(); }));
     if (st.caracteres) {
       colR.append(h('div', { class: 'pop-s' }, 'CARACTÈRE'));
-      colR.append(seg([{ n: 'LIBRE', v: '' }].concat(st.caracteres.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.chars[i] || '', (v) => { ST.chars[i] = v; CTRL.fire('rstyle:' + i); UI.kitRev++; CTRL.saveSoon(); reopen(); }));
+      colR.append(seg([{ n: 'LIBRE', v: '' }].concat(st.caracteres.map((x) => ({ n: x.n.toUpperCase(), v: x.id }))), ST.chars[i] || '', (v) => { ST.chars[i] = v; CTRL.saveSoon(); }));
     }
-    // — 3 · PRESET : point de départ du tirage ; SON DANS LE STYLE varie autour de ce preset dans son style
     const list = TB.preset.list(kv.type);
     if (list.length) {
-      // le style du preset s'affiche à côté de PRESETS : c'est lui que reprend « SON DANS LE STYLE » quand STYLE est sur TOUS
-      const sl = st.styles.find((x) => x.id === kv.style), pTitle = '③ PRESET' + (sl ? ' · ' + sl.n.toUpperCase() : '');
+      // le style du preset s'affiche à côté de PRESETS : c'est lui que reprend « SON DANS LE STYLE »
+      const sl = st.styles.find((x) => x.id === kv.style), pTitle = 'PRESETS' + (sl ? ' · ' + sl.n.toUpperCase() : '');
       colR.append(h('div', { class: 'pop-s' }, pTitle));
       colR.append(seg(list.map((n) => ({ n, v: n })), kv.preset || '', (n) => {
         if (kv.type === 'voix') TB.preset.voix(i, n); else if (kv.type === 'animal') TB.preset.animal(i, n); else TB.preset.module(i, n);
@@ -1147,8 +1142,7 @@ const PISTES = (() => {
     const row = h('div', { class: 'pop-row' });
     // [PISTE] enregistrer d'un coup le son ET le motif de cette piste (rappelés ensemble depuis MÉMOIRE › SONS)
     colR.append(h('div', { class: 'pop-row' }, pbtn('ENREGISTRER SON + MOTIF', () => { const s = ST.sel | 0; const nm = MEM.freeName ? MEM.freeName(s) : 'T' + (s + 1); if (MEM.saveSound(s, nm, true)) toast('SON + MOTIF ENREGISTRÉS : ' + nm + ' · T' + (s + 1)); })));
-    // SON DANS LE STYLE : un son aléatoire dans les paramètres choisis ci-dessus (MOTEUR › STYLE › PRESET)
-    row.append(pbtn('SON DANS LE STYLE', () => { CTRL.fire('rstyle:' + i); UI.kitRev++; reopen(); }), pbtn('TOUT ALÉATOIRE', () => { CTRL.fire('rfull:' + i); UI.kitRev++; reopen(); }),
+    row.append(pbtn('SON DANS LE STYLE', () => { CTRL.fire('rstyle:' + i); UI.kitRev++; }), pbtn('TOUT ALÉATOIRE', () => { CTRL.fire('rfull:' + i); UI.kitRev++; }),
       pbtn('◀ PRESET', () => { CTRL.fire('preset:' + i + ':-1'); UI.kitRev++; }), pbtn('PRESET ▶', () => { CTRL.fire('preset:' + i + ':+1'); UI.kitRev++; }));
     colR.append(row);
     sonsBox.classList.add('on');

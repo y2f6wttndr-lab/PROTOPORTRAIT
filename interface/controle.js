@@ -343,7 +343,10 @@ const CTRL = (() => {
     if (md) return md.desc ? ((kv.preset ? kv.preset + ' · ' : '') + md.desc(kv)) : (kv.preset || md.n + (kv.style ? ' · ' + kv.style.toUpperCase() : ''));
     if (kv.type === 'drum') return TB.ALGOS[kv.algo].n.toUpperCase() + ' · ' + (TB.ALGOS[kv.algo].modes[kv.mode] || '').toUpperCase();
     if (kv.type === 'voix' || kv.type === 'animal') return kv.preset || (kv.style ? 'STYLE ' + kv.style.toUpperCase() : (kv.type === 'animal' ? TB.AMODES[kv.p.mode | 0] : 'VOIX LIBRE'));
-    if (kv.type === 'fm') return kv.preset || ('FM · ALGO ' + ((kv.p.alg | 0) + 1));
+    // FM et NAPPES sans preset retenu : on nomme le son d'après le style tiré (« SON DANS LE STYLE »),
+    // sinon l'affichage resterait « FM · ALGO 5 » alors que le caractère du son vient du style choisi
+    if (kv.type === 'fm') { const sn = kv.style && TB_STYLES.FSTY[kv.style] ? TB_STYLES.FSTY[kv.style].n : ''; return kv.preset || ('FM' + (sn ? ' · ' + sn.toUpperCase() : ' · ALGO ' + ((kv.p.alg | 0) + 1))); }
+    if (kv.type === 'nappe') { const sn = kv.style && TB_STYLES.NSTY[kv.style] ? TB_STYLES.NSTY[kv.style].n : ''; return kv.preset || (sn ? 'NAPPE · ' + sn.toUpperCase() : ['SUPERSAW', 'CORDES PWM', 'CRISTAL', 'DRONE'][kv.p.eng | 0] + ' · ' + TB.CHORDS_N[kv.p.chord | 0].toUpperCase()); }
     return kv.preset || (['SUPERSAW', 'CORDES PWM', 'CRISTAL', 'DRONE'][kv.p.eng | 0] + ' · ' + TB.CHORDS_N[kv.p.chord | 0].toUpperCase());
   };
   api.presetStep = presetStep; api.select = select; api.applyMutes = applyMutes; api.syncFromPattern = syncFromPattern; api.audition = audition;

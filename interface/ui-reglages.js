@@ -489,7 +489,7 @@ const REG = (() => {
             m('◀ ▶', I.le + ' / ' + I.ri), m('⏩', I.ff)));
       };
       return [
-        h('p', { class: 'rpara' }, 'Six pages, les mêmes sur l’écran et sur le SMC-Mixer : toucher un onglet en haut change ce que font les boutons du SMC ; sur le SMC, ⏪ (MODE) fait clignoter les carrés, un carré ■1–■6 choisit la page, « » passe à la page précédente / suivante, et la flèche ▶ (note 99) bascule le SHIFT de TAMBOUR au lieu de sa fonction de navigation. Le SHIFT du SMC n’envoie rien en MIDI : la touche SHIFT de la barre le remplace à l’écran (la maintenir : ▶ allume le métronome, ↶ rétablit). Pas d’appui long : chaque bouton fait une seule chose dans une page.'),
+        h('p', { class: 'rpara' }, 'Six pages, les mêmes sur l’écran et sur le SMC-Mixer : toucher un onglet en haut change ce que font les boutons du SMC ; sur le SMC, ⏪ (MODE) fait clignoter les carrés, un carré ■1–■6 choisit la page, « » passe à la page précédente / suivante. Le SHIFT du SMC n’envoie rien en MIDI : la touche SHIFT de la barre le remplace à l’écran (la maintenir : ▶ allume le métronome, ↶ rétablit). Pas d’appui long : chaque bouton fait une seule chose dans une page.'),
         h('div', { class: 'maps' },
           h('div', { class: 'mrow smc' }, h('span', {}, 'PARTOUT'), h('span', {}, '⏵ lecture / arrêt · ⏸ enregistrement à la volée tant qu’on le tient · ⏺ enregistrement (armé : ⏵ ou une note le lance) · ▲ ▼ piste précédente / suivante · V-pot poussé = valeur par défaut · touches 1–6 du clavier d’ordinateur = pages')),
           h('div', { class: 'mrow smc' }, h('span', {}, 'À L’ÉCRAN'), h('span', {}, 'la ligne sous les onglets rappelle la page ; ▲ ▼ ◀ ▶ ⏩ s’y touchent, comme sur le SMC'))),
@@ -548,7 +548,11 @@ const REG = (() => {
       const bars = { v: 4 }, st = h('span', { class: 'rtxt' }, ''), bk = SONS.manager();
       const fold = h('span', { class: 'rtxt' }, typeof STORE !== 'undefined' && STORE.available ? 'Documents › TAMBOUR (app Fichiers, Finder / iTunes)' : 'APP iPAD SEULEMENT (SUR PC : EXPORTER UN FICHIER)');
       live.push(bk.frame);
+      // [MÉMOIRE] un seul rangement : cette page ouvre la même fenêtre MÉMOIRE que le bouton de la barre du haut,
+      // l'écran CLAVIER et la page CLAVIER du boîtier (ui-memoire.js : SONS · KITS · PATTERNS · SONGS · BOUCLES · AMBIANCES).
+      const memO = btn('OUVRIR LA MÉMOIRE', () => { if (typeof MEM !== 'undefined') MEM.open(null); else toast('MÉMOIRE INDISPONIBLE'); });
       return [
+        line('MÉMOIRE DU LIVE', memO, h('span', { class: 'rnote' }, 'les mêmes sons, kits, patterns, songs, boucles et ambiances que le bouton MÉMOIRE de la barre du haut et que la page CLAVIER')),
         line('CETTE TABLETTE', btn('SAUVER MAINTENANT', () => { TB.save(); CTRL.saveUI(); toast('PROJET SAUVÉ DANS LE NAVIGATEUR'); }),
           btn('RECHARGER LA SAUVEGARDE', async () => { if (await TB.restoreLocal()) { if (typeof AUTO !== 'undefined' && AUTO.stripMute && AUTO.stripMute()) TB.save(); if (typeof AUTO !== 'undefined' && AUTO.resetManual) AUTO.resetManual(); CTRL.syncFromPattern(); toast('SAUVEGARDE RECHARGÉE'); } else toast('AUCUNE SAUVEGARDE'); })),
         h('p', { class: 'rpara' }, 'Chaque modification est sauvée automatiquement dans le navigateur. Exportez un fichier pour garder une copie ou passer d’un appareil à l’autre.' +

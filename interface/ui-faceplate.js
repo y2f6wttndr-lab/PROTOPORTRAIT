@@ -92,6 +92,10 @@ const FACEPLATE = (() => {
 
   // ---------- matrice : PATTERN (8 pistes) · SONG (64 séquences) · MOTIF (64 pas de la piste) ----------
   let matMode = 'motif', matCells = [], matModeBtns = [], matGrid = null, matPress = null;
+  // [TEMPS] repère de temps des mesures : XY (mesure × temps × pas) ⇄ MOTIF (chronomètre du motif), en haut de la matrice
+  let matTimeB = null, matTimeOn = true;
+  try { matTimeOn = localStorage.getItem('tambour5.faceplate.temps') !== '0'; } catch (e) { /* rien */ }
+  const DIVS = [1, 2, 4, 4 / 3, 3 / 2], MULS = [1, 2, 3, 4, 8];   // mêmes tables que le moteur (moteur.js)
   const MAT_MODES = [['pattern', 'PATTERN'], ['song', 'SONG'], ['motif', 'MOTIF']];
   const matTrack = () => ST.sel | 0;
   const matAt = (e) => { const t = document.elementFromPoint(e.clientX, e.clientY); return t && t.closest ? t.closest('.fp-mx-c') : null; };
@@ -105,10 +109,13 @@ const FACEPLATE = (() => {
       press(b, { tap: () => { matMode = id; syncMatMode(); matRender(); } });
       bar.append(b); matModeBtns.push(b);
     });
-    const top = h('div', { class: 'fp-mx-top' }, h('span', { class: 'fp-mx-t' }, ''), h('span', { class: 'fp-mx-o' }, ''));
+    matTimeB = h('button', { class: 'fp-mx-time', 'aria-label': 'Repère de temps des mesures : mesure · temps · pas, ou chronomètre du motif' }, '');
+    press(matTimeB, { tap: () => { matTimeOn = !matTimeOn; try { localStorage.setItem('tambour5.faceplate.temps', matTimeOn ? '1' : '0'); } catch (e) {} timeSync(); } });
+    const t1 = h('span', { class: 'fp-mx-t' }, ''), t2 = h('span', { class: 'fp-mx-o' }, '');
+    const top = h('div', { class: 'fp-mx-top' }, matTimeB, t1, t2);
     matGrid = h('div', { class: 'fp-mx' });
     views.mat.append(bar, top, matGrid);
-    views.mat._t = top.firstChild; views.mat._o = top.lastChild;
+    views.mat._t = t1; views.mat._o = t2;
     matGrid.addEventListener('pointerdown', matDown);
     matGrid.addEventListener('pointermove', matMove);
     matGrid.addEventListener('pointerup', matUp);
@@ -160,6 +167,33 @@ const FACEPLATE = (() => {
       : matMode === 'pattern' ? 'TOUCHER = ALLUMER / ÉTEINDRE'
         : 'TOUCHER = ALLUMER · GLISSER = PEINDRE';
     if (views.mat._o && views.mat._o.textContent !== o) views.mat._o.textContent = o;
+    timeSync();
+  }
+  // ---------- [TEMPS] repère de temps des mesures entre XY et MOTIF (bandeau du haut de la matrice) ----------
+  // MODE MESURE (défaut) : où l'on est dans la mesure — mesure depuis ▶ · temps 1–4 · pas du motif — et secondes restantes avant la fin du motif.
+  // MODE CHRONO (en touchant le repère) : secondes écoulées depuis le début du motif / durée réelle d'un tour complet, en BPM.
+  function stepDur(i) {
+    const T = TB.S.pat.t[i];
+    return 60 / (TB.S.bpm || 120) / 4 * ((DIVS[T.div] == null ? 1 : DIVS[T.div]) / (MULS[T.mul] == null ? 1 : MULS[T.mul]));
+  }
+  const fmtT = (s) => { s = Math.max(0, +s || 0); return s < 10 ? s.toFixed(2).replace('.', ',') : s < 60 ? s.toFixed(1).replace('.', ',') : Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0'); };
+  function timeSync() {
+    if (!matTimeB) return;
+    matTimeB.classList.toggle('on', matTimeOn);
+    let t = '—';
+    try {
+      const i = matTrack(), T = TB.S.pat.t[i], len = Math.max(1, T.len | 0), sd = stepDur(i);
+      if (matTimeOn) {
+        const pos = TB.playing ? (((ST.pos[i] | 0) % len) + len) % len : -1;
+        t = TB.playing
+          ? '⏱ MESURE ' + (Math.floor(pos / 4) + 1) + ' · TEMPS ' + (pos % 4 + 1) + ' · PAS ' + (pos + 1) + '/' + len + ' · RESTE ' + fmtT(sd * (len - pos))
+          : '⏱ ARRÊT · ' + fmtT(sd * len) + ' PAR TOUR · PROCHAIN PAS DANS —';
+      } else {
+        const pos = TB.playing ? (((ST.pos[i] | 0) % len) + len) % len : 0;
+        t = '⏱ ' + fmtT(pos * sd) + ' / ' + fmtT(len * sd) + ' · PAS ' + (pos + 1) + '/' + len + ' · ' + Math.round(TB.S.bpm) + ' BPM';
+      }
+    } catch (e) { /* rien */ }
+    if (matTimeB.textContent !== t) matTimeB.textContent = t;
   }
   function matDown(e) {
     e.preventDefault();
@@ -470,7 +504,7 @@ const FACEPLATE = (() => {
     for (const k in views) views[k].classList.toggle('fp-hidden', k !== mode);
     edit = mode === 'edit';
     if (btn) btn.style.display = 'none';
-    if (mode === 'mat') updateMat();
+    if (mode === 'mat') updateMat(); else timeSync();
     if (mode === 'keys') { if (clavSync) clavSync(); }
     if (mode === 'edit') updateFrames();
   }
