@@ -1,0 +1,982 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0a0a">
+<title>Clavier RGB Style ROLI — essai</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html { color-scheme: dark; }
+  body {
+    background: radial-gradient(1100px 620px at 50% 18%, #171717 0%, #090909 55%, #040404 100%);
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 22px 14px;
+    font-family: 'Segoe UI', system-ui, -apple-system, 'Helvetica Neue', sans-serif;
+    color: #fff;
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .app {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    width: 100%;
+    margin: auto 0;
+  }
+  header { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  h1 { font-weight: 300; letter-spacing: 2px; font-size: clamp(18px, 3vw, 28px); text-align: center; }
+  .badge {
+    font-size: 10px;
+    letter-spacing: 1.5px;
+    text-transform: uppercase;
+    color: #0a0a0a;
+    background: #c8ff4d;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-weight: 700;
+  }
+  .info { font-size: 13px; color: #9a9a9a; text-align: center; line-height: 1.65; max-width: 760px; }
+  .info strong { color: #ddd; font-weight: 600; }
+  .keyboard {
+    width: min(760px, 96vw);
+    padding: 20px;
+    background: linear-gradient(180deg, #242424 0%, #151515 55%, #0c0c0c 100%);
+    border: 1px solid #2b2b2b;
+    border-radius: 16px;
+    box-shadow: 0 26px 70px rgba(0,0,0,.85), inset 0 1px 0 rgba(255,255,255,.07);
+  }
+  @media (max-width: 520px) { .keyboard { padding: 12px; border-radius: 12px; } }
+  .keys {
+    position: relative;
+    width: 100%;
+    height: clamp(170px, 34vw, 260px);
+    touch-action: none;
+  }
+  .key {
+    position: absolute;
+    top: 0;
+    overflow: hidden;
+    cursor: pointer;
+    border-radius: 0 0 7px 7px;
+    transition: transform .05s ease, box-shadow .08s ease;
+    outline: none;
+  }
+  .key.white {
+    height: 100%;
+    background: linear-gradient(180deg, #f5f5f5 0%, #e6e6e6 62%, #c9c9c9 100%);
+    border: 1px solid #8a8a8a;
+    border-top: 0;
+    box-shadow: inset 0 -7px 9px rgba(0,0,0,.075);
+    z-index: 1;
+  }
+  .key.black {
+    height: 62%;
+    background: linear-gradient(180deg, #3b3b3b 0%, #1b1b1b 62%, #060606 100%);
+    border: 1px solid #000;
+    border-top: 0;
+    box-shadow: 0 7px 12px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.16);
+    z-index: 2;
+  }
+  /* mode Accord : les notes qui appartiennent à l'accord détecté sont cerclées de sa couleur */
+  .key.chord-tone.white {
+    box-shadow: inset 0 0 0 2px var(--chord-hint), inset 0 -7px 9px rgba(0,0,0,.075);
+  }
+  .key.chord-tone.black {
+    box-shadow: inset 0 0 0 2px var(--chord-hint), 0 7px 12px rgba(0,0,0,.62), inset 0 1px 0 rgba(255,255,255,.16);
+  }
+  .key.chord-tone .label { font-weight: 700; }
+  .key.active { transform: translateY(2px); }
+  .key.white.active { box-shadow: inset 0 -20px 28px -16px var(--note-glow, rgba(255,255,255,.5)); }
+  .key .glow {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    height: 0%;
+    opacity: 0;
+    z-index: 1;
+    pointer-events: none;
+    transition: height .06s linear, opacity .06s linear;
+    border-radius: 0 0 6px 6px;
+  }
+  .key.active .glow { opacity: 1; }
+  .key .label {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 7px;
+    z-index: 2;
+    text-align: center;
+    pointer-events: none;
+    font-weight: 600;
+    font-size: clamp(8px, 1.1vw, 11px);
+    letter-spacing: .3px;
+    white-space: nowrap;
+  }
+  .key.white .label { color: #555; }
+  .key.black .label { color: #d8d8d8; bottom: 6px; font-size: clamp(7px, .9vw, 9px); opacity: .85; }
+  .status-row { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; }
+  .pill {
+    font-size: 11px;
+    color: #a8a8a8;
+    background: #161616;
+    border: 1px solid #2b2b2b;
+    padding: 4px 10px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .pill.ok { color: #c8ff4d; border-color: #3a4a1c; }
+  .pill.warn { color: #ffb86b; border-color: #4a3a1c; }
+  .controls {
+    display: flex;
+    gap: 16px 22px;
+    flex-wrap: wrap;
+    justify-content: center;
+    align-items: center;
+    max-width: 760px;
+  }
+  .controls label { font-size: 13px; color: #aaa; display: flex; align-items: center; gap: 8px; }
+  .controls select { background: #1c1c1c; color: #fff; border: 1px solid #3a3a3a; border-radius: 6px; padding: 5px 8px; font: inherit; font-size: 12px; max-width: 190px; }
+  .controls input[type=range] { width: 120px; accent-color: #c8ff4d; }
+  .controls select { accent-color: #c8ff4d; }
+  .controls select:focus-visible, .controls input:focus-visible { outline: 2px solid #c8ff4d; outline-offset: 2px; }
+  .meter-row { display: flex; align-items: center; gap: 10px; font-size: 11px; color: #888; letter-spacing: 1px; }
+  .meter { width: min(400px, 60vw); height: 8px; background: #1b1b1b; border-radius: 999px; overflow: hidden; border: 1px solid #2a2a2a; }
+  .meter-fill { height: 100%; width: 0%; border-radius: 999px; transition: width .06s linear, background .06s linear; }
+  .meter-val { min-width: 26px; text-align: right; color: #ccc; font-variant-numeric: tabular-nums; letter-spacing: 0; }
+  /* emplacement réservé au futur séquenceur */
+  .sequences {
+    width: min(760px, 96vw);
+    padding: 14px 16px 16px;
+    background: #101010;
+    border: 1px dashed #343434;
+    border-radius: 12px;
+  }
+  .seq-head { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin-bottom: 10px; flex-wrap: wrap; }
+  .seq-title { font-size: 12px; letter-spacing: 2px; color: #ddd; font-weight: 600; }
+  .seq-sub { font-size: 10px; letter-spacing: 1px; color: #ffb86b; text-transform: uppercase; }
+  .seq-grid { display: flex; flex-direction: column; gap: 4px; }
+  .seq-row { display: grid; grid-template-columns: 24px repeat(16, minmax(0, 1fr)); gap: 4px; align-items: center; }
+  .seq-label { font-size: 9px; color: #777; letter-spacing: .5px; }
+  .seq-step { height: 14px; border-radius: 3px; background: #181818; border: 1px solid #252525; }
+  .seq-step.beat { background: #1b1b1b; border-left-color: #3a3a3a; }
+  @media (prefers-reduced-motion: reduce) { .key, .key .glow, .meter-fill { transition: none; } }
+</style>
+</head>
+<body>
+
+<div class="app">
+
+<header>
+  <h1>🎹 CLAVIER RGB — STYLE ROLI</h1>
+  <div class="badge">Version d'essai — à valider</div>
+  <div class="info">
+    <strong>Mode souris / tactile :</strong> appui = note (vélocité selon la hauteur), glisse verticale = aftertouch, glisse horizontale = glissando<br>
+    <strong>Mode clavier :</strong> positions A W S E D F T G Y H U J K (sur AZERTY : Q Z S E D F T G Y H U J K)<br>
+    <strong>Couleurs :</strong> « Note » = une couleur fixe par note ; « Accord » = couleur de l'accord détecté et notes de l'accord cerclées<br>
+    <strong>Mode MIDI :</strong> les entrées MIDI sont écoutées ; choisis la sortie MIDI ci-dessous
+  </div>
+</header>
+
+<div class="keyboard" aria-label="Clavier musical">
+  <div class="keys" id="keys"></div>
+</div>
+
+<div class="status-row">
+  <span class="pill" id="status-audio">SON : touchez le clavier</span>
+  <span class="pill" id="status-midi">MIDI : initialisation…</span>
+  <span class="pill" id="status-chord" hidden></span>
+</div>
+
+<div class="controls">
+  <label>Palette :
+    <select id="palette">
+      <option value="note" selected>Note (couleur fixe par note)</option>
+      <option value="chord">Accord (couleur de l'accord détecté)</option>
+      <option value="velocity">Vélocité (bleu → blanc)</option>
+      <option value="pitch">Pitch (arc-en-ciel)</option>
+      <option value="hybrid">Hybride (pitch + vélocité)</option>
+    </select>
+  </label>
+  <label>Sensibilité aftertouch :
+    <input type="range" id="sensitivity" min="1" max="10" value="5">
+  </label>
+  <label>Sortie MIDI :
+    <select id="midiout">
+      <option value="">Aucune</option>
+    </select>
+  </label>
+</div>
+
+<div class="meter-row">
+  <span>AFTERTOUCH</span>
+  <div class="meter"><div class="meter-fill" id="meter"></div></div>
+  <span class="meter-val" id="at-readout">0</span>
+</div>
+
+<section class="sequences" id="sequence-zone" aria-label="Séquences — emplacement réservé">
+  <div class="seq-head">
+    <span class="seq-title">SÉQUENCES</span>
+    <span class="seq-sub">emplacement réservé · 8 pistes × 16 pas</span>
+  </div>
+  <div class="seq-grid" id="seq-grid" aria-hidden="true"></div>
+</section>
+
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  // ============ CONFIGURATION ============
+  // Touches physiques : on utilise e.code (position sur un clavier US), donc les
+  // mêmes positions marchent en QWERTY et en AZERTY.
+  const CODE_MAP = {
+    KeyA: 60, KeyQ: 60,   // DO  (QWERTY : A / position A en AZERTY : Q)
+    KeyW: 61, KeyZ: 61,   // DO♯
+    KeyS: 62, KeyE: 63, KeyD: 64, KeyF: 65, KeyT: 66, KeyG: 67,
+    KeyY: 68, KeyH: 69, KeyU: 70, KeyJ: 71, KeyK: 72
+  };
+  const FIRST_NOTE = 60, LAST_NOTE = 72;
+  const WHITE_PCS = [0, 2, 4, 5, 7, 9, 11];
+  const NAMES = ['DO', 'DO♯', 'RÉ', 'RÉ♯', 'MI', 'FA', 'FA♯', 'SOL', 'SOL♯', 'LA', 'LA♯', 'SI'];
+  // accords reconnus pour la palette « Accord » (intervalles en demi-tons depuis la fondamentale)
+  const CHORD_TEMPLATES = [
+    { name: 'M', intervals: [0, 4, 7], light: 55 },
+    { name: 'm', intervals: [0, 3, 7], light: 52 },
+    { name: 'dim', intervals: [0, 3, 6], light: 46 },
+    { name: 'aug', intervals: [0, 4, 8], light: 60 },
+    { name: 'sus2', intervals: [0, 2, 7], light: 55 },
+    { name: 'sus4', intervals: [0, 5, 7], light: 55 },
+    { name: '7', intervals: [0, 4, 7, 10], light: 55 },
+    { name: 'M7', intervals: [0, 4, 7, 11], light: 57 },
+    { name: 'm7', intervals: [0, 3, 7, 10], light: 50 },
+    { name: 'm7♭5', intervals: [0, 3, 6, 10], light: 45 },
+    { name: 'dim7', intervals: [0, 3, 6, 9], light: 44 },
+    { name: '6', intervals: [0, 4, 7, 9], light: 55 },
+    { name: 'm6', intervals: [0, 3, 7, 9], light: 50 },
+    { name: '7sus4', intervals: [0, 5, 7, 10], light: 53 },
+    { name: 'add9', intervals: [0, 2, 4, 7], light: 55 },
+    { name: '9', intervals: [0, 2, 4, 7, 10], light: 55 },
+    { name: 'M9', intervals: [0, 2, 4, 7, 11], light: 57 },
+    { name: 'm9', intervals: [0, 2, 3, 7, 10], light: 50 }
+  ];
+
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  const noteName = (n) => NAMES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
+
+  // ============ ÉLÉMENTS ============
+  const keysEl = document.getElementById('keys');
+  const paletteEl = document.getElementById('palette');
+  const sensitivityEl = document.getElementById('sensitivity');
+  const midiOutEl = document.getElementById('midiout');
+  const meterEl = document.getElementById('meter');
+  const atReadout = document.getElementById('at-readout');
+  const audioPill = document.getElementById('status-audio');
+  const midiPill = document.getElementById('status-midi');
+  const chordPill = document.getElementById('status-chord');
+
+  // ============ ÉTAT ============
+  const keyElements = new Map();   // note → touche DOM
+  const held = new Map();          // note → { sources: Map(sourceId → { velocity, aftertouch, bend }) }
+  const pointers = new Map();      // pointerId → { note, sourceId }
+  let currentPalette = 'note';
+  let aftertouchSensitivity = 5;
+  let lastActiveNote = null;
+
+  // ============ CLAVIER ============
+  function createKeyboard() {
+    const notes = [];
+    for (let n = FIRST_NOTE; n <= LAST_NOTE; n++) notes.push({ n, white: WHITE_PCS.includes(n % 12) });
+    const whiteCount = notes.filter((x) => x.white).length;
+    const whiteW = 100 / whiteCount;
+    const blackW = whiteW * 0.62;
+    let wi = 0;
+
+    for (const { n, white } of notes) {
+      const key = document.createElement('div');
+      key.className = 'key ' + (white ? 'white' : 'black');
+      key.dataset.note = String(n);
+      key.style.left = (white ? wi * whiteW : wi * whiteW - blackW / 2) + '%';
+      key.style.width = (white ? whiteW : blackW) + '%';
+
+      const glow = document.createElement('div');
+      glow.className = 'glow';
+      key.append(glow);
+
+      const label = document.createElement('span');
+      label.className = 'label';
+      label.textContent = noteName(n);
+      key.append(label);
+
+      if (white) wi++;
+      keysEl.append(key);
+      keyElements.set(n, key);
+    }
+  }
+
+  function calculateColor(note, velocity, aftertouch) {
+    const v = velocity / 127;
+    const a = aftertouch / 127;
+    const combined = (v + a) / 2;
+
+    switch (currentPalette) {
+      case 'note':
+        return noteColor(note);
+      case 'chord': {
+        const chord = detectChord();
+        const pc = ((note % 12) + 12) % 12;
+        if (chord && chord.tones.has(pc)) return chord.color;
+        return noteColor(note);
+      }
+      case 'velocity': {
+        const r = Math.floor(30 + 225 * combined);
+        const g = Math.floor(100 + 155 * combined);
+        return 'rgb(' + r + ', ' + g + ', 255)';
+      }
+      case 'pitch': {
+        const hue = ((((note - 60) / 12) * 360) % 360 + 360) % 360;
+        return 'hsl(' + hue + ', 100%, ' + (30 + combined * 50) + '%)';
+      }
+      case 'hybrid': {
+        const h = ((((note - 60) / 12) * 360) % 360 + 360) % 360;
+        return 'hsl(' + h + ', 100%, ' + (20 + combined * 60) + '%)';
+      }
+      default:
+        return '#ffffff';
+    }
+  }
+
+  function noteColor(note) {
+    const pc = ((note % 12) + 12) % 12;
+    return 'hsl(' + (pc * 30) + ', 100%, 55%)';
+  }
+
+  // Cherche l'accord qui colle le mieux aux notes tenues : fondamentale + type.
+  // Les notes hors accord sont pénalisées, les notes manquantes un peu moins.
+  function detectChord() {
+    if (held.size < 2) return null;
+
+    const pcs = new Set();
+    let bassPc = 0, bassNote = 128;
+    for (const n of held.keys()) {
+      const pc = ((n % 12) + 12) % 12;
+      pcs.add(pc);
+      if (n < bassNote) { bassNote = n; bassPc = pc; }
+    }
+    if (pcs.size < 2) return null;
+
+    let best = null;
+    for (const tpl of CHORD_TEMPLATES) {
+      for (let root = 0; root < 12; root++) {
+        const tones = new Set(tpl.intervals.map((i) => (root + i) % 12));
+        let present = 0, extra = 0;
+        for (const pc of pcs) {
+          if (tones.has(pc)) present++;
+          else extra++;
+        }
+        if (present < 2) continue;
+
+        const missing = tones.size - present;
+        let score = present * 2 - extra * 2.5 - missing * 0.6;
+        if (root === bassPc) score += 0.4;
+        if (!best || score > best.score + 1e-9) best = { root, tpl, tones, score };
+      }
+    }
+    if (!best) return null;
+
+    return {
+      root: best.root,
+      quality: best.tpl.name,
+      label: NAMES[best.root] + ' ' + best.tpl.name,
+      tones: best.tones,
+      color: 'hsl(' + (best.root * 30) + ', 100%, ' + best.tpl.light + '%)'
+    };
+  }
+
+  function paintKey(note, velocity, aftertouch, active) {
+    const key = keyElements.get(note);
+    if (!key) return;
+    const glow = key.querySelector('.glow');
+
+    if (!active) {
+      key.classList.remove('active');
+      glow.style.height = '0%';
+      glow.style.opacity = '0';
+      key.style.removeProperty('--note-glow');
+      return;
+    }
+
+    const color = calculateColor(note, velocity, aftertouch);
+    key.classList.add('active');
+    key.style.setProperty('--note-glow', color);
+    glow.style.background = 'linear-gradient(0deg, ' + color + ' 0%, transparent 100%)';
+    glow.style.height = (18 + (aftertouch / 127) * 82) + '%';
+    glow.style.boxShadow = '0 0 ' + (12 + (velocity / 127) * 18) + 'px ' + color;
+  }
+
+  // Met à jour la pastille d'accord et le cerclage des notes de l'accord.
+  // En mode Accord, toutes les touches tenues sont recolorées (l'accord dépend de l'ensemble tenu).
+  function updateChordVisuals() {
+    const chordMode = currentPalette === 'chord';
+    const chord = chordMode ? detectChord() : null;
+
+    if (chordMode) {
+      chordPill.hidden = false;
+      if (chord) {
+        chordPill.textContent = 'ACCORD : ' + chord.label;
+        chordPill.classList.add('ok');
+      } else if (held.size === 1) {
+        chordPill.textContent = 'NOTE : ' + noteName([...held.keys()][0]);
+        chordPill.classList.remove('ok');
+      } else {
+        chordPill.textContent = 'ACCORD : —';
+        chordPill.classList.remove('ok');
+      }
+    } else {
+      chordPill.hidden = true;
+      chordPill.textContent = '';
+      chordPill.classList.remove('ok');
+    }
+
+    for (const [note, key] of keyElements) {
+      const pc = ((note % 12) + 12) % 12;
+      const tone = !!chord && chord.tones.has(pc);
+      key.classList.toggle('chord-tone', tone);
+      if (tone) key.style.setProperty('--chord-hint', chord.color);
+      else key.style.removeProperty('--chord-hint');
+    }
+
+    if (chordMode) {
+      for (const [note, entry] of held) {
+        entryValues(entry);
+        paintKey(note, entry.velocity, entry.aftertouch, true);
+      }
+    }
+  }
+
+  function createSequencePlaceholder() {
+    const grid = document.getElementById('seq-grid');
+    if (!grid) return;
+    for (let t = 0; t < 8; t++) {
+      const row = document.createElement('div');
+      row.className = 'seq-row';
+      const label = document.createElement('span');
+      label.className = 'seq-label';
+      label.textContent = 'P' + (t + 1);
+      row.append(label);
+      for (let s = 0; s < 16; s++) {
+        const cell = document.createElement('span');
+        cell.className = 'seq-step' + (s % 4 === 0 ? ' beat' : '');
+        cell.dataset.track = String(t + 1);
+        cell.dataset.step = String(s + 1);
+        row.append(cell);
+      }
+      grid.append(row);
+    }
+  }
+
+  // ============ VALEURS D'UNE NOTE TENUE ============
+  function localCount(entry) {
+    let n = 0;
+    for (const id of entry.sources.keys()) if (id[0] !== 'm') n++;
+    return n;
+  }
+
+  function entryValues(entry) {
+    let velocity = 0, aftertouch = 0, bend = 0, absBend = 0;
+    for (const s of entry.sources.values()) {
+      if (s.velocity > velocity) velocity = s.velocity;
+      if (s.aftertouch > aftertouch) aftertouch = s.aftertouch;
+      const ab = Math.abs(s.bend);
+      if (ab > absBend) { absBend = ab; bend = s.bend; }
+    }
+    entry.velocity = velocity;
+    entry.aftertouch = aftertouch;
+    entry.bend = bend;
+    return entry;
+  }
+
+  function refreshMeter() {
+    let note = lastActiveNote;
+    if (note == null || !held.has(note)) note = held.size ? [...held.keys()][held.size - 1] : null;
+    lastActiveNote = note;
+
+    if (note == null) {
+      meterEl.style.width = '0%';
+      atReadout.textContent = '0';
+      return;
+    }
+    const e = entryValues(held.get(note));
+    meterEl.style.width = (e.aftertouch / 127) * 100 + '%';
+    meterEl.style.background = calculateColor(note, e.velocity, e.aftertouch);
+    atReadout.textContent = String(e.aftertouch);
+  }
+
+  function refreshEntry(note) {
+    const entry = held.get(note);
+    if (!entry) return;
+    entryValues(entry);
+    paintKey(note, entry.velocity, entry.aftertouch, true);
+    voiceAftertouch(note, entry.aftertouch);
+    voiceBend(note, entry.bend);
+    lastActiveNote = note;
+    refreshMeter();
+  }
+
+  // ============ JEU DES NOTES ============
+  function isLocalSource(sourceId) { return sourceId[0] !== 'm'; }
+
+  function noteOn(note, velocity, sourceId) {
+    if (!Number.isFinite(note) || note < 0 || note > 127) return;
+    const local = isLocalSource(sourceId);
+    let entry = held.get(note);
+    let firstLocal = false;
+
+    if (entry) {
+      if (entry.sources.has(sourceId)) return;
+      firstLocal = local && localCount(entry) === 0;
+    } else {
+      entry = { sources: new Map() };
+      held.set(note, entry);
+      voiceStart(note, clamp(velocity, 1, 127));
+      firstLocal = local;
+    }
+
+    const vel = clamp(Math.round(velocity), 1, 127);
+    entry.sources.set(sourceId, { velocity: vel, aftertouch: 0, bend: 0 });
+    refreshEntry(note);
+    if (firstLocal) sendNoteOn(note, vel);
+    updateChordVisuals();
+  }
+
+  function noteOff(note, sourceId) {
+    const entry = held.get(note);
+    if (!entry) return;
+    if (!entry.sources.delete(sourceId)) return;
+
+    const local = isLocalSource(sourceId);
+    const stillLocal = localCount(entry) > 0;
+    if (entry.sources.size === 0) {
+      held.delete(note);
+      paintKey(note, 0, 0, false);
+      voiceStop(note);
+    } else {
+      refreshEntry(note);
+    }
+    if (local && !stillLocal) sendNoteOff(note);
+    if (lastActiveNote === note) lastActiveNote = held.size ? [...held.keys()][held.size - 1] : null;
+    refreshMeter();
+    updateChordVisuals();
+  }
+
+  function setAftertouch(note, value, sourceId) {
+    const entry = held.get(note);
+    if (!entry) return;
+    const s = entry.sources.get(sourceId);
+    if (!s) return;
+    const v = clamp(Math.round(value), 0, 127);
+    if (s.aftertouch === v) return;
+    s.aftertouch = v;
+    refreshEntry(note);
+    if (isLocalSource(sourceId)) sendPolyAftertouch(note, v);
+  }
+
+  function applyChannelPressure(sourceId, pressure) {
+    const p = clamp(Math.round(pressure), 0, 127);
+    for (const [note, entry] of [...held]) {
+      const s = entry.sources.get(sourceId);
+      if (!s) continue;
+      s.aftertouch = p;
+      refreshEntry(note);
+    }
+  }
+
+  function applyBend(sourceId, semitones) {
+    for (const [note, entry] of [...held]) {
+      const s = entry.sources.get(sourceId);
+      if (!s) continue;
+      s.bend = semitones;
+      refreshEntry(note);
+    }
+  }
+
+  // ============ SOURIS / TACTILE (plusieurs doigts) ============
+  function keyUnder(clientX, clientY) {
+    const el = document.elementFromPoint(clientX, clientY);
+    const key = el && el.closest ? el.closest('.key') : null;
+    return key && keysEl.contains(key) ? key : null;
+  }
+
+  function yRatio(key, clientY) {
+    const r = key.getBoundingClientRect();
+    return clamp((clientY - r.top) / Math.max(1, r.height), 0, 1);
+  }
+
+  function pointerVelocity(ratio) {
+    return Math.round(40 + 87 * ratio); // 40 (haut, doux) → 127 (bas, fort)
+  }
+
+  function endPointer(e) {
+    const p = pointers.get(e.pointerId);
+    if (!p) return;
+    pointers.delete(e.pointerId);
+    noteOff(p.note, p.sourceId);
+  }
+
+  keysEl.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    const key = e.target.closest ? e.target.closest('.key') : null;
+    if (!key || !keysEl.contains(key)) return;
+    e.preventDefault();
+    ensureAudio();
+
+    const old = pointers.get(e.pointerId);
+    if (old) {
+      noteOff(old.note, old.sourceId);
+      pointers.delete(e.pointerId);
+    }
+
+    try { keysEl.setPointerCapture(e.pointerId); } catch (err) { /* rien */ }
+    const note = Number(key.dataset.note);
+    const sourceId = 'p:' + e.pointerId;
+    pointers.set(e.pointerId, { note, sourceId });
+    noteOn(note, pointerVelocity(yRatio(key, e.clientY)), sourceId);
+  });
+
+  keysEl.addEventListener('pointermove', (e) => {
+    let p = pointers.get(e.pointerId);
+    if (!p) return;
+    e.preventDefault();
+
+    const key = keyUnder(e.clientX, e.clientY);
+    if (!key) return; // doigt sorti du clavier : on garde la note jusqu'au relâchement
+
+    const note = Number(key.dataset.note);
+    const ratio = yRatio(key, e.clientY);
+
+    if (note !== p.note) {
+      noteOff(p.note, p.sourceId);
+      p = { note, sourceId: p.sourceId };
+      pointers.set(e.pointerId, p);
+      noteOn(note, pointerVelocity(ratio), p.sourceId);
+    }
+
+    const at = Math.min(127, Math.round(ratio * 127 * (aftertouchSensitivity / 5)));
+    setAftertouch(p.note, at, p.sourceId);
+  });
+
+  keysEl.addEventListener('pointerup', endPointer);
+  keysEl.addEventListener('pointercancel', endPointer);
+  window.addEventListener('pointerup', endPointer);
+  window.addEventListener('pointercancel', endPointer);
+  keysEl.addEventListener('contextmenu', (e) => e.preventDefault());
+
+  // ============ CLAVIER PHYSIQUE ============
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
+    const note = CODE_MAP[e.code];
+    if (note == null) return;
+    e.preventDefault();
+    ensureAudio();
+    noteOn(note, 100, 'k:' + e.code);
+  });
+
+  window.addEventListener('keyup', (e) => {
+    const note = CODE_MAP[e.code];
+    if (note == null) return;
+    noteOff(note, 'k:' + e.code);
+  });
+
+  // si la fenêtre perd le focus, on relâche les notes souris / clavier (pas les notes MIDI)
+  window.addEventListener('blur', () => {
+    for (const p of pointers.values()) noteOff(p.note, p.sourceId);
+    pointers.clear();
+    for (const [note, entry] of [...held]) {
+      for (const sourceId of [...entry.sources.keys()]) {
+        if (sourceId.startsWith('p:') || sourceId.startsWith('k:')) noteOff(note, sourceId);
+      }
+    }
+  });
+
+  // ============ SON (Web Audio) ============
+  let ac = null, master = null;
+  const voices = new Map();
+
+  function setAudioPill(text, cls) {
+    audioPill.textContent = text;
+    audioPill.classList.remove('ok', 'warn');
+    if (cls) audioPill.classList.add(cls);
+  }
+
+  function ensureAudio() {
+    if (ac) {
+      if (ac.state === 'suspended') ac.resume().catch(() => {});
+      return;
+    }
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) {
+      setAudioPill('SON : non disponible', 'warn');
+      return;
+    }
+    try {
+      ac = new AC();
+      const comp = ac.createDynamicsCompressor();
+      comp.threshold.value = -18;
+      comp.knee.value = 18;
+      comp.ratio.value = 6;
+      comp.attack.value = 0.003;
+      comp.release.value = 0.25;
+
+      master = ac.createGain();
+      master.gain.value = 0.62;
+      master.connect(comp);
+      comp.connect(ac.destination);
+
+      const setState = () => {
+        const on = ac.state === 'running';
+        setAudioPill(on ? 'SON : actif' : 'SON : touchez pour activer', on ? 'ok' : 'warn');
+      };
+      ac.addEventListener('statechange', setState);
+      ac.resume().catch(() => {});
+      setState();
+    } catch (err) {
+      ac = null;
+      setAudioPill('SON : erreur audio', 'warn');
+    }
+  }
+
+  // débloque l'audio au premier geste, où qu'il soit sur la page
+  window.addEventListener('pointerdown', ensureAudio, { capture: true, passive: true });
+  window.addEventListener('keydown', ensureAudio, { capture: true });
+
+  function voiceStart(note, velocity) {
+    if (!ac) return;
+    const t = ac.currentTime;
+    const freq = 440 * Math.pow(2, (note - 69) / 12);
+
+    const osc = ac.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = freq;
+
+    const sub = ac.createOscillator();
+    sub.type = 'triangle';
+    sub.frequency.value = freq;
+    sub.detune.value = 7;
+
+    const filter = ac.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.Q.value = 4;
+    const vn = clamp(velocity / 127, 0.05, 1);
+    const baseCutoff = 260 + 4200 * Math.pow(vn, 1.5);
+    filter.frequency.value = baseCutoff;
+
+    const gain = ac.createGain();
+    const peak = 0.115 * (0.35 + 0.65 * vn);
+    gain.gain.setValueAtTime(0.0001, t);
+    gain.gain.exponentialRampToValueAtTime(peak, t + 0.012);
+    gain.gain.exponentialRampToValueAtTime(peak * 0.82, t + 0.18);
+
+    osc.connect(filter);
+    sub.connect(filter);
+    filter.connect(gain);
+    gain.connect(master);
+    osc.start(t);
+    sub.start(t);
+    voices.set(note, { osc, sub, filter, gain, baseCutoff });
+  }
+
+  function voiceAftertouch(note, aftertouch) {
+    const v = voices.get(note);
+    if (!v || !ac) return;
+    const target = Math.min(14000, v.baseCutoff * (1 + 3.2 * (aftertouch / 127)));
+    v.filter.frequency.setTargetAtTime(target, ac.currentTime, 0.025);
+  }
+
+  function voiceBend(note, semitones) {
+    const v = voices.get(note);
+    if (!v || !ac) return;
+    const cents = semitones * 100;
+    v.osc.detune.setTargetAtTime(cents, ac.currentTime, 0.02);
+    v.sub.detune.setTargetAtTime(7 + cents, ac.currentTime, 0.02);
+  }
+
+  function voiceStop(note) {
+    const v = voices.get(note);
+    if (!v || !ac) return;
+    voices.delete(note);
+    const t = ac.currentTime;
+    const g = v.gain.gain;
+    try {
+      if (typeof g.cancelAndHoldAtTime === 'function') g.cancelAndHoldAtTime(t);
+      else {
+        const cur = Math.max(g.value, 0.0001);
+        g.cancelScheduledValues(t);
+        g.setValueAtTime(cur, t);
+      }
+      g.exponentialRampToValueAtTime(0.0001, t + 0.2);
+    } catch (err) { /* rien */ }
+    try { v.osc.stop(t + 0.24); v.sub.stop(t + 0.24); } catch (err) { /* rien */ }
+    v.osc.onended = () => {
+      try {
+        v.osc.disconnect();
+        v.sub.disconnect();
+        v.filter.disconnect();
+        v.gain.disconnect();
+      } catch (err) { /* rien */ }
+    };
+  }
+
+  // ============ MIDI ============
+  let midiAccess = null;
+  let midiOut = null;
+
+  function setMidiPill(text, cls) {
+    midiPill.textContent = text;
+    midiPill.classList.remove('ok', 'warn');
+    if (cls) midiPill.classList.add(cls);
+  }
+
+  function sendNoteOn(note, velocity) {
+    if (midiOut) { try { midiOut.send([0x90, note, velocity]); } catch (err) { /* rien */ } }
+  }
+  function sendNoteOff(note) {
+    if (midiOut) { try { midiOut.send([0x80, note, 0]); } catch (err) { /* rien */ } }
+  }
+  function sendPolyAftertouch(note, value) {
+    if (midiOut) { try { midiOut.send([0xA0, note, value]); } catch (err) { /* rien */ } }
+  }
+
+  function onMidiMessage(e) {
+    const d = e.data;
+    if (!d || d.length < 2) return;
+    const status = d[0] & 0xf0;
+    const channel = d[0] & 0x0f;
+    const inputId = (e.currentTarget && e.currentTarget.id) || 'in';
+    const sourceId = 'm:' + inputId + ':' + channel;
+
+    if (status === 0x90) {
+      const note = d[1], vel = d[2];
+      if (vel > 0) {
+        ensureAudio();
+        noteOn(note, vel, sourceId);
+      } else {
+        noteOff(note, sourceId);
+      }
+    } else if (status === 0x80) {
+      noteOff(d[1], sourceId);
+    } else if (status === 0xA0) {
+      // poly aftertouch
+      setAftertouch(d[1], d[2], sourceId);
+    } else if (status === 0xD0) {
+      // channel pressure (MPE : un canal par note)
+      applyChannelPressure(sourceId, d[1]);
+    } else if (status === 0xE0) {
+      // pitch bend, ±2 demi-tons
+      const raw = d[1] | (d[2] << 7);
+      applyBend(sourceId, ((raw - 8192) / 8192) * 2);
+    }
+  }
+
+  function connectedInputs() {
+    return midiAccess ? [...midiAccess.inputs.values()].filter((i) => i.state === 'connected') : [];
+  }
+  function connectedOutputs() {
+    return midiAccess ? [...midiAccess.outputs.values()].filter((o) => o.state === 'connected') : [];
+  }
+
+  function bindMidiInputs() {
+    for (const input of connectedInputs()) input.onmidimessage = onMidiMessage;
+  }
+
+  function populateMidiOutputs() {
+    if (!midiAccess) return;
+    const outputs = connectedOutputs();
+    const previous = midiOutEl.value;
+    const wasTouched = midiOutEl.dataset.touched === '1';
+
+    midiOutEl.textContent = '';
+    const none = document.createElement('option');
+    none.value = '';
+    none.textContent = 'Aucune';
+    midiOutEl.append(none);
+    for (const o of outputs) {
+      const opt = document.createElement('option');
+      opt.value = o.id;
+      opt.textContent = o.name || o.id;
+      midiOutEl.append(opt);
+    }
+
+    if (wasTouched) {
+      midiOutEl.value = outputs.some((o) => o.id === previous) ? previous : '';
+    } else {
+      // comme l'ancien clavier : on choisit la première sortie si elle existe
+      midiOutEl.value = outputs.length ? outputs[0].id : '';
+    }
+    midiOut = outputs.find((o) => o.id === midiOutEl.value) || null;
+  }
+
+  function refreshMidiStatus() {
+    if (!midiAccess) return;
+    const nin = connectedInputs().length, nout = connectedOutputs().length;
+    setMidiPill('MIDI IN : ' + nin + ' · OUT : ' + nout, nin ? 'ok' : '');
+  }
+
+  async function initMIDI() {
+    if (!navigator.requestMIDIAccess) {
+      setMidiPill('MIDI : non disponible (Chrome/Edge)', 'warn');
+      return;
+    }
+    try {
+      midiAccess = await navigator.requestMIDIAccess({ sysex: false });
+    } catch (err) {
+      setMidiPill('MIDI : accès refusé', 'warn');
+      return;
+    }
+    bindMidiInputs();
+    populateMidiOutputs();
+    refreshMidiStatus();
+
+    midiAccess.onstatechange = () => {
+      bindMidiInputs();
+      populateMidiOutputs();
+      refreshMidiStatus();
+    };
+  }
+
+  midiOutEl.addEventListener('change', () => {
+    midiOutEl.dataset.touched = '1';
+    midiOut = midiAccess ? connectedOutputs().find((o) => o.id === midiOutEl.value) || null : null;
+  });
+
+  // ============ CONTRÔLES ============
+  paletteEl.addEventListener('change', () => {
+    currentPalette = paletteEl.value;
+    for (const note of [...held.keys()]) refreshEntry(note);
+    refreshMeter();
+    updateChordVisuals();
+  });
+
+  sensitivityEl.addEventListener('input', () => {
+    aftertouchSensitivity = Number(sensitivityEl.value) || 5;
+  });
+
+  // ============ INIT ============
+  createKeyboard();
+  createSequencePlaceholder();
+  updateChordVisuals();
+  setAudioPill('SON : touchez le clavier', 'warn');
+  setMidiPill('MIDI : initialisation…', '');
+  initMIDI();
+})();
+</script>
+
+</body>
+</html>

@@ -73,4 +73,8 @@
   --tb-bleu: #1890E0; --tb-violet: #8F6CF0; --tb-rose: #F27BB0; --tb-creme: #E8D6B4;
   --tb-debut: var(--tb-vert);     /* marqueur DÉBUT */
   --tb-fin: var(--tb-orange);     /* marqueur FIN */
+  /* clavier : une couleur fixe par demi-ton (DO, DO♯, RÉ, …) pour les modes COUL. NOTE et COUL. ACCORD */
+  --tb-note-0: #FF4D4D; --tb-note-1: #FF8C1A; --tb-note-2: #FFD633; --tb-note-3: #B3FF33;
+  --tb-note-4: #4DFF6A; --tb-note-5: #1AFFC6; --tb-note-6: #1AC8FF; --tb-note-7: #3D7BFF;
+  --tb-note-8: #7A5CFF; --tb-note-9: #B84DFF; --tb-note-10: #FF4DCF; --tb-note-11: #FF6B9D;
 }

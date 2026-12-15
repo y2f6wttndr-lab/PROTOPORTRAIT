@@ -341,6 +341,8 @@ const FACEPLATE = (() => {
     press(oL, { tap: () => KEYS.oct(-1) }); press(oR, { tap: () => KEYS.oct(1) });
     const gam = h('button', { class: 'fp-tk fp-tk-w' }, 'SUR GAMME');
     press(gam, { tap: () => { KEYS.KB.snap = KEYS.KB.snap ? 0 : 1; CTRL.saveSoon(); if (clavSync) clavSync(); } });
+    const coulB = h('button', { class: 'fp-tk fp-tk-w', title: 'Couleur du clavier : par note, par accord ou classique', 'aria-label': 'Couleur du clavier' }, '');
+    press(coulB, { tap: () => { KIT.kbCouleur.suivant(); if (clavSync) clavSync(); } });
     const mem = h('button', { class: 'fp-tk fp-tk-w' }, 'MÉMOIRE');
     press(mem, { tap: () => { if (typeof MEM !== 'undefined') MEM.open(mem); } });
     const tts = h('button', { class: 'fp-tk fp-tk-w' }, 'TTS');
@@ -355,7 +357,7 @@ const FACEPLATE = (() => {
     } });
     const pin = h('button', { class: 'fp-tk fp-tk-w' }, 'ÉPINGLER');
     press(pin, { tap: () => { CTRL.fire('kbpin'); if (ST.kbPin) UI.toast('CLAVIER ÉPINGLÉ · LE BANDEAU S’AFFICHE EN PAYSAGE (PAS EN PORTRAIT)'); } });
-    const rowO = h('div', { class: 'fp-clav-row' }, h('span', { class: 'fp-clav-lab' }, 'OCTAVE'), oL, octV, oR, gam, mem, tts, pin);
+    const rowO = h('div', { class: 'fp-clav-row' }, h('span', { class: 'fp-clav-lab' }, 'OCTAVE'), oL, octV, oR, gam, coulB, mem, tts, pin);
 
     // --- onglets ACCORDS / ENREGISTREMENT / ARPÈGE ---
     ton = KEYS.tonalPanel(true);
@@ -395,6 +397,7 @@ const FACEPLATE = (() => {
       tkMod.forEach((m, i) => { const t = TB.NAMES[i]; if (m.textContent !== t) m.textContent = t; });   // le moteur de la piste change → l'étiquette suit
       rec.classList.toggle('on', !!ST.arm[ST.sel]);
       gam.classList.toggle('on', !!KEYS.KB.snap);
+      KIT.txt(coulB, KIT.kbCouleur.libelle());
       pin.classList.toggle('on', !!ST.kbPin);
       const base = KEYS.baseOf(ST.sel);
       octV.textContent = nomNote(base) + '–' + nomNote(base + 24);

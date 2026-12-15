@@ -105,6 +105,7 @@
 .kit-kb-t { color: var(--tb-faint); font-size: 13px; margin-right: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .kit-kb-o { min-width: 92px; text-align: center; font-size: 13px; }
 .kit-kb-h .kit-btn { min-height: 30px; padding: 3px 9px; font-size: 13px; }
+.kit-kb-h .kit-kb-c { flex: none; font-size: 11px; letter-spacing: .02em; }
 /* la croix du clavier ÉPINGLÉ : petite, à droite de l'octave, elle referme le bandeau (o.fermer) */
 .kit-kb-h .kit-kb-x { flex: none; min-width: 34px; padding: 0 8px; margin-left: 2px; font-size: 15px; line-height: 1; }
 .kit-kb { position: relative; flex: 1; min-height: 60px; touch-action: none; cursor: pointer; }
@@ -116,6 +117,13 @@
 .kit-key.b.on { background: #a80f50; }
 .kit-key.on::after { background: var(--tb-ink); }
 .kit-kb-n { position: absolute; left: 0; right: 0; bottom: 14px; text-align: center; font-size: 11px; color: #4a4a44; }
+/* couleurs du clavier : NOTE = teinte fixe par demi-ton ; ACCORD = teinte de l'accord + touches de l'accord cerclées */
+.kit-kb[data-couleur="note"] .kit-key.on,
+.kit-kb[data-couleur="accord"] .kit-key.on { background: var(--kb-c, var(--tb-magenta)); }
+.kit-kb[data-couleur="note"] .kit-key.on .kit-kb-n,
+.kit-kb[data-couleur="accord"] .kit-key.on .kit-kb-n { color: #0d0d0b; }
+.kit-kb[data-couleur="accord"] .kit-key.ct { box-shadow: inset 0 0 0 2px var(--kb-c, var(--tb-magenta)); }
+.kit-kb[data-couleur="accord"] .kit-key.ct.on { box-shadow: none; }
 
 /* ---------- bandeau CLAVIER ÉPINGLÉ (sous l'écran en cours, tous écrans) ---------- */
 .screen { --bande-h: 172px; }
