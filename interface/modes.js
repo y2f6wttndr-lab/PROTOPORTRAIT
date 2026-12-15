@@ -134,14 +134,50 @@ const MORPH = (() => {
     o.fx = obj(i, a.fx || TB.FXDEF, b.fx || TB.FXDEF, x, 'fx.');
     return o;
   }
+  // [MORPHING] B par défaut = variation contrôlée de A : filtre plus sombre/plus résonant et LFO plus profond,
+  // pour que le fader A → B fasse immédiatement entendre un changement, même sans avoir appuyé sur « PRENDRE B ».
+  function variation(base) {
+    if (!base) return null;
+    let b; try { b = JSON.parse(JSON.stringify(base)); } catch (e) { return null; }
+    const p = b.p;
+    if (p && typeof p === 'object') {
+      if (typeof p.cut === 'number') p.cut = Math.max(120, Math.min(20000, p.cut * 0.42));
+      if (typeof p.res === 'number') p.res = Math.min(0.92, (p.res || 0) + 0.28);
+      if (typeof p.lfoRate === 'number') p.lfoRate = Math.max(0.05, Math.min(30, (p.lfoRate || 5) * 0.45));
+      if (typeof p.lfoWave === 'number') p.lfoWave = ((p.lfoWave | 0) + 1) % 6;
+      if (typeof p.lfoDest === 'number') p.lfoDest = 1;            // LFO → CUT
+      if (typeof p.lfoDepth === 'number') p.lfoDepth = Math.max(0.18, Math.min(0.85, (p.lfoDepth || 0) + 0.32));
+      if (typeof p.lfoMode === 'number') p.lfoMode = 0;            // déclenché par note
+      if (b.type === 'drum') {
+        if (typeof p.tune === 'number') p.tune = Math.max(0, Math.min(1, p.tune + 0.12));
+        if (typeof p.decay === 'number') p.decay = Math.max(0.05, Math.min(0.95, p.decay - 0.08));
+      }
+    }
+    if (b.mix && typeof b.mix === 'object' && typeof b.mix.send === 'number') b.mix.send = Math.min(1, b.mix.send + 0.18);
+    return b;
+  }
   function flush() { raf = 0; for (const i of pend) { const o = blend(i, X[i]); if (o) TB.morphSet(i, o); } pend.clear(); if (typeof UI !== 'undefined') UI.kitRev++; }
-  function set(i, x) { X[i] = Math.max(0, Math.min(1, x)); pend.add(i); if (!raf) raf = setTimeout(flush, 30); }
+  // immediate = true : applique tout de suite (pas d'arpège / modulation cadencée) ; sinon regroupé à 30 ms pour le fader
+  function set(i, x, immediate) {
+    X[i] = Math.max(0, Math.min(1, x));
+    if (immediate) {
+      pend.delete(i);
+      if (!B[i]) ensure(i);
+      const o = blend(i, X[i]); if (o) TB.morphSet(i, o);
+      if (typeof UI !== 'undefined') UI.kitRev++;
+      return;
+    }
+    pend.add(i); if (!raf) raf = setTimeout(flush, 30);
+  }
   // [MORPHING] A = le son actuel de chaque piste (les 8 pistes sont mappées sur A) ; B reste VIDE jusqu'à l'appui sur B.
   // Plus de son B tiré au hasard tout seul : on modifie le son, puis on appuie sur B pour le mémoriser.
-  function ensure(i) { if (!A[i]) A[i] = TB.voice.get(i); }
+  function ensure(i) {
+    if (!A[i]) A[i] = TB.voice.get(i);
+    if (!B[i] && A[i]) B[i] = variation(A[i]);
+  }
   return {
     A, B, X, set, get: (i) => X[i], ensure,
-    enter() { for (let i = 0; i < 8; i++) { const cur = TB.voice.get(i); if (!cur) continue; if (!B[i] || B[i].type !== cur.type) B[i] = null; A[i] = cur; X[i] = 0; } },
+    enter() { for (let i = 0; i < 8; i++) { const cur = TB.voice.get(i); if (!cur) continue; if (!B[i] || B[i].type !== cur.type) B[i] = variation(cur); A[i] = cur; X[i] = 0; } },
     // le son modifié est mémorisé comme B de la piste (l'appui B) ; A garde le son d'entrée
     cap(i) { B[i] = TB.voice.get(i); set(i, 1); },
     exit() { flush(); TB.commit(); TB.save(); },

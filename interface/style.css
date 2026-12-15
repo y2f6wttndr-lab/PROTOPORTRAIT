@@ -338,9 +338,9 @@ body.leger .pad img { transition: none; }
 .arp-body .sbtn { min-height: 26px; padding: 3px 6px; }
 .kb-t { display: inline-block; font: 700 11px var(--lbl); letter-spacing: .16em; color: #170F06; background: var(--amb); padding: 1px 9px; border-radius: 2px; margin-bottom: 4px; box-shadow: 0 0 10px rgba(255,170,60,.5); }
 .tn-row { display: flex; align-items: center; gap: 7px; margin: 5px 0; }
-.tn-row.top { align-items: flex-start; }
+.tn-row.tn-wrap { align-items: flex-start; }
 .tn-k { width: 86px; flex: none; font: 700 10.5px var(--lbl); letter-spacing: .1em; color: #F2C27A; }
-.tn-row.top .tn-k { padding-top: 7px; }
+.tn-row.tn-wrap .tn-k { padding-top: 7px; }
 .tn-k.sm { width: auto; margin-left: 12px; }
 .kb-scr .seg { display: flex; flex-wrap: wrap; gap: 3px; }
 .kb-scr .sbtn { border: 1px solid rgba(var(--amb-rgb),.55); background: transparent; color: #F2C27A; font: 700 10px var(--lbl); letter-spacing: .02em; padding: 4px 6px; min-height: 30px; min-width: 30px; border-radius: 2px; cursor: pointer; touch-action: none; }
@@ -1429,3 +1429,54 @@ html:not(.p4) .scr.pistes.pg-clav > .bottom { height: 260px; }
 html:not(.p4) .scr.pistes.pg-clav > .bottom > .cols { display: none; }
 html:not(.p4) .scr.pistes.pg-clav > .bottom > .kb-bas { display: flex; }
 .kb-bas > .kbd-case { flex: 1 1 auto; min-width: 0; }
+
+/* ===== [CLAVIER INTÉGRÉ] un seul bandeau à plat, sans les trois cadres TONALITÉ / ENREGISTREMENT / MODES =====
+   Les commandes de tonalité sont posées directement dans l'écran, sous les touches de piste. Les vues ACCORDS,
+   ENREGISTREMENT, ARPÈGE et MODES DE JEU se partagent la même surface : plus de panneaux côte à côte qui se
+   chevauchent, et plus de surcouche pour régler la gamme. Un seul défilement vertical si la hauteur manque. */
+.kb-mid { flex: none; height: 268px; display: flex; flex-direction: column; gap: 0; padding: 0 2px; }
+.kb-views { flex: none; height: 30px; display: flex; align-items: stretch; gap: 2px; min-width: 0;
+  border-bottom: 1px solid rgba(var(--amb-rgb), .26); }
+.kb-deck-title { display: flex; align-items: center; min-width: 0; margin-right: auto; padding: 0 8px 0 2px;
+  font: 700 11px var(--lbl); letter-spacing: .14em; color: var(--amb); text-shadow: 0 0 6px rgba(255, 170, 60, .35);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kb-view { position: relative; flex: none; align-self: stretch; padding: 0 11px; border: 0; border-radius: 4px 4px 0 0;
+  background: transparent; color: rgba(242, 194, 122, .66); font: 700 10px var(--lbl); letter-spacing: .08em;
+  white-space: nowrap; cursor: pointer; touch-action: none; }
+.kb-view:not(.on):hover { color: var(--amb); }
+.kb-view:not(.on)::after { content: ''; position: absolute; left: 8px; right: 8px; bottom: 0; height: 1px; background: rgba(var(--amb-rgb), .34); }
+.kb-view.on { background: var(--amb); color: #170F06; box-shadow: 0 0 12px rgba(255, 170, 60, .35); }
+.kb-deck { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; touch-action: pan-y;
+  scrollbar-width: thin; overscroll-behavior: contain; padding: 4px 4px 2px 2px; }
+.kb-deck .kb-pane { display: none; min-width: 0; }
+.kb-deck .kb-pane.on { display: block; }
+.kb-deck .kb-pane.kb-pane-modes.on { display: flex; flex-direction: column; gap: 4px; }
+.kb-deck .tonal { max-height: none; overflow: visible; padding-right: 0; }
+.kb-deck .tonal.compact .tn-row { margin: 2px 0; }
+.kb-deck .tn-row { flex-wrap: wrap; row-gap: 4px; }
+.kb-deck .tn-row.tn-wrap { align-items: flex-start; }
+.kb-deck .tn-row.tn-wrap .tn-k { padding-top: 6px; }
+.kb-deck .tn-k { width: 92px; }
+.kb-deck .tn-k.sm { width: auto; margin-left: 10px; }
+.kb-deck .tn-row > .seg { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.kb-deck .tn-strip { flex-wrap: wrap; }
+.kb-deck .tn-note { margin-top: 2px; }
+.kb-deck .kb-strip { margin: 4px 0; }
+.kb-deck .arp-body { height: auto; max-height: none; overflow: visible; padding-right: 0; }
+.kb-deck .seg.wrap { flex: 1 1 0; min-width: 0; }
+.kb-deck .kb-t { margin-bottom: 2px; }
+
+/* ===== [EN-TÊTE CLAVIER COMPACT] toutes les commandes sur UNE seule ligne =====
+   T1–T8, octave, REC, SUR GAMME, SÉQ. 1–16, ÉPINGLER, MÉMOIRE et TTS partagent le même rang.
+   Les touches sont plus basses et plus étroites ; les images se réduisent avec elles. */
+.scr.clav .kb-head { flex-wrap: nowrap; justify-content: space-between; align-items: center; gap: 3px; height: 40px; min-height: 0; }
+.scr.clav .kb-head > .key { flex: 0 0 auto; width: auto !important; height: 38px !important; min-width: 0; padding: 0 6px; }
+.scr.clav .kb-head > .key img { width: calc(100% + 14px) !important; height: calc(100% + 14px) !important; left: -7px !important; top: -7px !important; }
+.scr.clav .kb-head > .key.kb-trackbtn { flex: 1 1 0; max-width: 62px; padding: 0 2px; }
+.scr.clav .kb-head > .key.kb-arrow { flex: 0 0 30px; width: 30px !important; padding: 0; }
+.scr.clav .kb-head > .key.kb-actbtn { min-width: 46px; padding: 0 6px; }
+.scr.clav .kb-head > .key span { font-size: 10px; letter-spacing: .02em; }
+.scr.clav .kb-head > .key.kb-arrow span { font-size: 12px; }
+.scr.clav .kb-head .kb-tl b { font-size: 10px; }
+.scr.clav .kb-head .kb-tl i { font-size: 7px; max-width: 54px; letter-spacing: .01em; }
+.scr.clav .kb-head .kb-oct { flex: 0 0 72px; min-width: 72px; padding: 7px 3px; font-size: 12px; }

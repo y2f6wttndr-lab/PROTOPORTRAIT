@@ -3,7 +3,7 @@
  *           (haut de la touche = doux, bas = fort), octave ◀ ▶ par piste, touches hors gamme grisées et ramenées sur la gamme.
  * Enregistrement : EN DIRECT (piste armée, pendant la lecture, la durée tenue devient la durée du pas)
  *                  PAS À PAS (à l'arrêt : chaque note remplit le pas sous le curseur puis le curseur avance).
- * ARPÈGE (pistes 5 à 8) : les touches tenues forment l'accord égrené. CIBLE — l'arpège peut aussi piloter un
+ * ARPÈGE (toutes les pistes synthé, 1 à 8) : les touches tenues forment l'accord égrené. CIBLE — l'arpège peut aussi piloter un
  *   réglage (filtre, morphing, n'importe quel réglage de la piste) : chaque pas envoie alors une valeur entre DE et À.
  * Clavier d'ordinateur (écran CLAVIER) : touches physiques A W S E D F T G Y H U J K O L P ; = do → ré♯ de l'octave suivante,
  *   Z / X = octave − / +  (sur un clavier AZERTY ce sont les touches Q Z S E D F T G Y H U J K O L P et W / X).
@@ -51,7 +51,9 @@ const KEYS = (() => {
       const mr = TB.S.kit.v[ST.sel].mr, pk = h('button', { class: 'sbtn' }, mr == null ? 'GLOBALE' : N()[mr]);
       press(pk, { tap: () => { TB.tonal.setMR(ST.sel, mr == null ? 0 : mr === 11 ? null : mr + 1); TB.save(); CTRL.emit('state', 'ton'); } });
       el.append(h('div', { class: 'tn-row' }, h('span', { class: 'tn-k' }, 'RACINE PISTE ' + (ST.sel + 1)), pk, h('span', { class: 'tn-note' }, 'Racine maîtresse de cette piste : son accord suit cette note.')));
-      el.append(h('div', { class: 'tn-row top' }, h('span', { class: 'tn-k' }, 'GAMME'), seg(S.map((x, k) => ({ n: x.n.toUpperCase(), v: k })), T.sc, (v) => set({ sc: v, on: 1 }))));
+      // [MISE EN PAGE] « tn-wrap » et non « top » : la classe « top » est aussi celle de la barre du haut de l'app
+      // (hauteur fixe de 76 px, position relative, z-index). Elle faisait déborder la rangée GAMME sur NOTES.
+      el.append(h('div', { class: 'tn-row tn-wrap' }, h('span', { class: 'tn-k' }, 'GAMME'), seg(S.map((x, k) => ({ n: x.n.toUpperCase(), v: k })), T.sc, (v) => set({ sc: v, on: 1 }))));
       const sc = S[T.sc].i, cells = h('div', { class: 'tn-strip' + (T.on ? '' : ' off') });
       for (let k = 0; k < 12; k++) {
         const pc = (T.root + k) % 12, inn = sc.includes(k);
@@ -62,12 +64,20 @@ const KEYS = (() => {
       const sb = (t, d) => { const b = h('button', { class: 'sbtn' }, t); press(b, { tap: () => tp(d) }); return b; };
       el.append(h('div', { class: 'tn-row' }, h('span', { class: 'tn-k' }, 'TRANSPOSER'), sb('OCT −', -12), sb('−1', -1),
         h('span', { class: 'tn-tr' + (tr ? ' on' : '') }, (tr > 0 ? '+' : '') + tr + ' DT' + (tr && T.on ? ' · ' + N()[T.root] : '')), sb('+1', 1), sb('OCT +', 12), sb('0', 0)));
-      if (!compact) el.append(h('div', { class: 'tn-note' }, 'TRANSPOSER décale toute la séquence (pistes 5 à 8) sans la réécrire ; avec l’accordage, la note racine suit.'));
+      // [TRANSPOSE MOTIF] transposition propre à la piste choisie (en plus de la transposition globale)
+      if (TB.S.kit.v[ST.sel].type !== 'drum') {
+        const mt = TB.transpose.motif(ST.sel), mp = (d) => { if (d === 0) TB.transpose.motifReset(ST.sel); else TB.transpose.motifBy(ST.sel, d); TB.save(); CTRL.emit('state', 'ton'); };
+        const msb = (t, d) => { const b = h('button', { class: 'sbtn' }, t); press(b, { tap: () => mp(d) }); return b; };
+        el.append(h('div', { class: 'tn-row' }, h('span', { class: 'tn-k' }, 'MOTIF T' + (ST.sel + 1)), msb('OCT −', -12), msb('−1', -1),
+          h('span', { class: 'tn-tr' + (mt ? ' on' : '') }, (mt > 0 ? '+' : '') + mt + ' DT'), msb('+1', 1), msb('OCT +', 12), msb('0', 0)));
+        if (!compact) el.append(h('div', { class: 'tn-note' }, 'MOTIF T' + (ST.sel + 1) + ' : décale uniquement le motif de cette piste, sans le réécrire ; s’ajoute à la transposition globale.'));
+      }
+      if (!compact) el.append(h('div', { class: 'tn-note' }, 'TRANSPOSER décale toute la séquence (pistes synthé 1 à 8) sans la réécrire ; avec l’accordage, la note racine suit.'));
       if (!compact) el.append(h('div', { class: 'tn-note' }, T.on
-        ? 'Pistes 5 à 8 : chaque note est ramenée sur la gamme à la lecture (les motifs ne sont pas modifiés : couper l’accordage rend les notes d’origine).' + (T.drums ? ' Batteries : hauteur de base posée sur la note de la gamme la plus proche.' : '')
+        ? 'Pistes synthé : chaque note est ramenée sur la gamme à la lecture (les motifs ne sont pas modifiés : couper l’accordage rend les notes d’origine).' + (T.drums ? ' Batteries : hauteur de base posée sur la note de la gamme la plus proche.' : '')
         : 'Choisissez une note racine et une gamme : toute la séquence et les 8 pistes s’y accordent.'));
     };
-    el.sync = () => { const T = TB.tonal.get(), s = T.on + '|' + T.root + '|' + T.sc + '|' + T.drums + '|' + TB.transpose.get() + '|' + ST.sel + '|' + TB.S.kit.v[ST.sel].mr; if (s !== sig) { sig = s; build(); } };
+    el.sync = () => { const T = TB.tonal.get(), s = T.on + '|' + T.root + '|' + T.sc + '|' + T.drums + '|' + TB.transpose.get() + '|' + ST.sel + '|' + TB.S.kit.v[ST.sel].mr + '|' + TB.transpose.motif(ST.sel); if (s !== sig) { sig = s; build(); } };
     el.sync();
     return el;
   }
@@ -86,19 +96,55 @@ const KEYS = (() => {
   // Mode intelligent actif (SMART, moteur/modes/smartMode.js) : la touche déclenche un accord /
   // un accompagnement / une couche au lieu d'une note brute. T1-T8 et le flux classique sont intacts.
   // TAMBOUR : sur une piste batterie, une figure percussive est envoyée à TB.hit (sans noteOff).
-  function planifierTambour(i, fig, vel) {
+  // [LATENCE] un événement à l'instant 0 part tout de suite ; setTimeout(0) ajoutait une attente
+  // d'un tour de boucle sur chaque touche dans les modes ACCORD / TAMBOUR / AUTO.
+  function planifier(fn, ms) {
+    if (!(ms > 0)) { fn(); return; }
+    setTimeout(fn, ms);
+  }
+  // [AUTO] session d'accompagnement : minuteries et notes suivies pour tout couper au relâchement
+  // de la dernière touche ou au changement de mode.
+  const AUTO_SND = { gen: 0, timers: new Set(), notes: new Map(), seq: 0 };
+  function autoStop() {
+    AUTO_SND.gen++;
+    for (const t of AUTO_SND.timers) clearTimeout(t);
+    AUTO_SND.timers.clear();
+    for (const v of AUTO_SND.notes.values()) { try { TB.noteOff(v.i, v.n, TB.ctx ? TB.ctx.currentTime : undefined); } catch (e) { /* rien */ } }
+    AUTO_SND.notes.clear();
+  }
+  function autoTimer(fn, ms, gen) {
+    if (gen !== AUTO_SND.gen) return;
+    if (!(ms > 0)) { try { fn(); } catch (e) { /* rien */ } return; }
+    const t = setTimeout(() => { AUTO_SND.timers.delete(t); if (gen !== AUTO_SND.gen) return; try { fn(); } catch (e) { /* rien */ } }, ms);
+    AUTO_SND.timers.add(t);
+  }
+  function autoNoteOn(i, n, vel, dur, gen) {
+    if (gen !== AUTO_SND.gen) return;
+    const key = (++AUTO_SND.seq) + ':' + i + ':' + n;
+    // heure explicite = lecture directe : les notes de l'accompagnement ne sont pas capturées par l'arpège
+    try { TB.noteOn(i, n, vel, TB.ctx ? TB.ctx.currentTime : undefined); } catch (e) { return; }
+    AUTO_SND.notes.set(key, { i, n });
+    autoTimer(() => { if (!AUTO_SND.notes.delete(key)) return; try { TB.noteOff(i, n, TB.ctx ? TB.ctx.currentTime : undefined); } catch (e) { /* rien */ } }, Math.max(90, dur), gen);
+  }
+  function planifierTambour(i, fig, vel, autoGen) {
     if (!fig || !fig.notes) return;
     for (const e of fig.notes) {
       const nt = Math.max(-96, Math.min(96, Math.round((e.note != null ? e.note : 60) - 60)));
       const v = Math.max(0, Math.min(1, ((e.velocity == null ? 110 : e.velocity) / 127) * vel));
-      setTimeout(() => { try { TB.hit(i, v, nt); } catch (err) { /* moteur pas prêt */ } }, Math.max(0, (e.timing || 0) * 1000));
+      const ms = Math.max(0, (e.timing || 0) * 1000);
+      const go = () => { try { TB.hit(i, v, nt); } catch (err) { /* moteur pas prêt */ } };
+      if (autoGen != null) autoTimer(go, ms, autoGen); else planifier(go, ms);
     }
   }
   function smartAutoTambour(i, n, vel) {
-    planifierTambour(i, SMART.genererMotifTambour(n, SMART.parametres.style), vel);
+    planifierTambour(i, SMART.genererMotifTambour(n, SMART.parametres.style), vel, AUTO_SND.gen);
   }
   function smartJoue(i, n, vel) {
-    const S = SMART, kv = TB.S.kit.v[i], comp = S.comportementPreset(i), v = Math.round(vel * 127);
+    const S = SMART, kv = TB.S.kit.v[i];
+    // [ARPÈGE] sur une piste où l'arpège est allumé, la touche brute est laissée à l'arpège :
+    // elle forme l'accord tenu, le mode de jeu ne la transforme pas (aucun conflit noteOff / arpège).
+    if (kv.type !== 'drum' && typeof TB.arp !== 'undefined' && TB.arp.get(i).on) return false;
+    let comp = null; const comportement = () => comp || (comp = S.comportementPreset(i));
     S.figure = null;   // [SMART] événements de la dernière figure (pour l'enregistrement dans le séquenceur)
     if (kv.type === 'drum') {
       S.lastNote = n;
@@ -109,11 +155,11 @@ const KEYS = (() => {
       return false;
     }
     if (S.mode === 'accord') {
-      const acc = S.genererAccord(n, comp.accord || {}, S.parametres.accordType);
+      const acc = S.genererAccord(n, comportement().accord || {}, S.parametres.accordType);
       S.figure = acc.notes;
       for (const e of acc.notes) {
         const nn = Math.max(0, Math.min(127, e.note));
-        setTimeout(() => {
+        planifier(() => {
           TB.noteOn(i, nn, (e.velocity || 127) / 127 * vel);
           setTimeout(() => TB.noteOff(i, nn), Math.max(90, 420 * S.parametres.duree));
         }, Math.max(0, (e.timing || 0) * 1000));
@@ -122,11 +168,11 @@ const KEYS = (() => {
     }
     if (S.mode === 'auto') {
       S.lastNote = n;
-      smartAutoJoue(i, n, vel, comp);
+      smartAutoJoue(i, n, vel, comportement());
       return true;
     }
     if (S.mode === 'evolution') {
-      const c = S.genererCouche(n, comp.evolution || {}, S.couches.length + 1);
+      const c = S.genererCouche(n, comportement().evolution || {}, S.couches.length + 1);
       S.figure = c.notes.map((nn) => ({ note: nn, timing: 0, velocity: c.velocity || 127 }));
       for (const nn of c.notes) {
         const q = Math.max(0, Math.min(127, nn));
@@ -142,29 +188,28 @@ const KEYS = (() => {
   function smartAutoJoue(i, n, vel, comp) {
     if (TB.S.kit.v[i].type === 'drum') { smartAutoTambour(i, n, vel); return; }
     const S = SMART, style = S.parametres.style, acc = S.genererAccompagnement(n, comp.auto || {}, style);
-    const role = S.parametres.role;
+    const role = S.parametres.role, gen = AUTO_SND.gen;
     const pisteCible = { '1': 0, '7': 6, 'batterie': 0, 'toutes': -1 }[S.parametres.pistes];
     const jouerSur = (pisteIdx, evts, transposeOct = 0) => {
       if (pisteIdx < 0 || pisteIdx > 7) return;
       for (const e of evts) {
         const nn = Math.max(0, Math.min(127, (e.note | 0) + transposeOct * 12));
-        setTimeout(() => {
-          if (role === 'basse' && nn < 48) TB.noteOn(pisteIdx, nn, (e.velocity || 127) / 127 * vel * 0.9);
-          else TB.noteOn(pisteIdx, nn, (e.velocity || 127) / 127 * vel * 0.8);
-          setTimeout(() => TB.noteOff(pisteIdx, nn), 380);
-        }, Math.max(0, (e.timing || 0) * 1000));
+        const v = (e.velocity || 127) / 127 * vel * ((role === 'basse' && nn < 48) ? 0.9 : 0.8);
+        autoTimer(() => autoNoteOn(pisteIdx, nn, v, 380, gen), Math.max(0, (e.timing || 0) * 1000), gen);
       }
     };
-    // rôle du clavier : guide → la note principale reste jouée par start() ; accord → comping complet
-    if (role !== 'guide') jouerSur(i, acc.principale);
+    // rôle du clavier : guide → la note principale est jouée par l'accompagnement (start() ne la joue pas en AUTO)
+    if (role === 'guide') autoNoteOn(i, n, vel, 380, gen);
+    else jouerSur(i, acc.principale);
     if (style === 'orchestre') { jouerSur(2, acc.cordes); jouerSur(3, acc.vents); jouerSur(4, acc.harpe); }
     if (style === 'jazz') { jouerSur(0, acc.basse, -12); jouerSur(5, acc.drum); if (role !== 'guide') jouerSur(3, acc.principale); }
     if (style === 'cinema') { jouerSur(1, acc.pad, -12); jouerSur(6, acc.percussion); }
     if (style === 'world') { jouerSur(7, acc.rhythm); jouerSur(2, acc.melody); }
     if (pisteCible >= 0 && pisteCible !== i) jouerSur(pisteCible, acc.principale);
   }
-  // horloge AUTO : tant que le mode est actif, l'accompagnement se répète au tempo (note guide = dernière touchée)
+  // horloge AUTO : tant que la touche est tenue, l'accompagnement se répète au tempo (note guide = dernière touchée)
   if (typeof SMART !== 'undefined') {
+    SMART.onAutoStop = () => { try { autoStop(); } catch (e) { /* rien */ } };
     SMART.onAutoTick = (tick) => {
       try {
         if (!TB.ctx || SMART.mode !== 'auto') return;
@@ -177,6 +222,8 @@ const KEYS = (() => {
   function start(pid, note, vel, track) {
     const i = track == null ? ST.sel : track, kv = TB.S.kit.v[i], n = played(note, i);
     if (!TB.ctx) { toast('TOUCHEZ L’ÉCRAN DE DÉMARRAGE POUR ALLUMER LE SON'); return; }
+    // [AUTO] l'accompagnement n'existe que tant qu'une touche est tenue ; un nouvel appui repart proprement.
+    if (typeof SMART !== 'undefined' && SMART.mode === 'auto') { autoStop(); SMART.autoPress(pid); SMART.lastNote = n; }
     let smart = false;
     if (typeof SMART !== 'undefined' && SMART.actif) smart = smartJoue(i, n, vel);
     if (!smart) {
@@ -193,10 +240,11 @@ const KEYS = (() => {
     const a = KB.act.get(pid); if (!a) return; KB.act.delete(pid);
     if (!a.drum && !a.smart) TB.noteOff(a.i, a.n);
     if (a.rec) CTRL.recordEnd(a.rec);
+    if (typeof SMART !== 'undefined' && SMART.mode === 'auto') SMART.autoRelease(pid);
   }
   function stepWrite(i, n, vel, events) {
     const T = TB.S.pat.t[i], kv = TB.S.kit.v[i], L = Math.max(1, T.len), k = KB.step % L, st = T.s[k];
-    st.on = 1; st.acc = vel > 0.86 ? 1 : 0; st.nt = Math.round(kv.type === 'drum' ? n - 60 : n - kv.root - TB.transpose.get());   // sans plafond : une note hors ±24 demi-tons reste juste
+    st.on = 1; st.acc = vel > 0.86 ? 1 : 0; st.nt = Math.round(kv.type === 'drum' ? n - 60 : n - kv.root - TB.transpose.get() - TB.transpose.motif(i));   // sans plafond : une note hors ±24 demi-tons reste juste
     if (kv.type !== 'drum') st.gt = KB.gt;
     const sm = events && events.length ? CTRL.smartFigure(i, events) : null;
     if (sm) st.sm = sm; else delete st.sm;
@@ -219,7 +267,7 @@ const KEYS = (() => {
       p.append(h('div', { class: 'pop-s' }, 'PAR DÉFAUT L’ARPÈGE ÉGRÈNE LES NOTES. AVEC UN RÉGLAGE, CHAQUE PAS ENVOIE UNE VALEUR ENTRE DE ET À : LA HAUTEUR DU PAS DONNE LA POSITION, LE MODE LA FORME (MONTÉE, DESCENTE, TRIANGLE, HASARD…).'));
       if (C.dest) {
         p.append(h('div', { class: 'pop-v' }, 'CIBLE : ' + (CTRL.label(C.dest) || C.dest)));
-        if (/^morph:/.test(String(C.dest))) p.append(h('div', { class: 'pop-s' }, 'MORPH A/B : LE SON ALTERNE ENTRE A ET B À CHAQUE PAS DE L’ARPÈGE. DE = A, À = B.'));
+        if (/^morph:/.test(String(C.dest))) p.append(h('div', { class: 'pop-s' }, 'MORPH A/B : L’ARPÈGE JOUE SES NOTES ET LE SON ALTERNE ENTRE A ET B À CHAQUE PAS. DE = A, À = B.'));
         p.append(h('div', { class: 'pop-k' }, 'DE'), seg(P, near(C.lo == null ? 0 : C.lo), (v) => set({ lo: v })));
         p.append(h('div', { class: 'pop-k' }, 'À'), seg(P, near(C.hi == null ? 1 : C.hi), (v) => set({ hi: v })));
       }
@@ -256,17 +304,23 @@ const KEYS = (() => {
       const mod = h('i', {}, TB.NAMES[i]);
       const b = key(54, 44, 'k_sel', 'k_sel_on', h('span', { class: 'kb-tl' }, h('b', {}, 'T' + (i + 1)), mod),
         { aria: 'Piste ' + (i + 1) + ' · ' + TB.NAMES[i] });
+      b.classList.add('kb-trackbtn');
       press(b, { tap: () => { CTRL.fire('sel:' + i); CTRL.audition(i); } }); tk.push(b); tkMod.push(mod);
     }
     const octV = h('span', { class: 'kb-oct' }, '');
     const oL = key(44, 44, 'k_small', 'k_small_on', '◀', { icon: true, aria: 'Octave plus grave' }), oR = key(44, 44, 'k_small', 'k_small_on', '▶', { icon: true, aria: 'Octave plus aiguë' });
+    oL.classList.add('kb-arrow'); oR.classList.add('kb-arrow');
     press(oL, { tap: () => oct(-1) }); press(oR, { tap: () => oct(1) });
     const recK = key(70, 44, 'k_rec', 'k_rec_on', 'REC', { aria: 'Armer la piste choisie' });
+    recK.classList.add('kb-actbtn');
     press(recK, { tap: () => { CTRL.fire('arm:' + ST.sel); if (ST.arm[ST.sel] && !TB.playing && KB.mode === 0) toast('PISTE ARMÉE · LANCEZ LA LECTURE ▶ POUR ENREGISTRER EN DIRECT (OU CHOISISSEZ PAS À PAS ICI)'); } });
     const snapK = key(84, 44, 'k_sel', 'k_sel_on', 'SUR GAMME', { aria: 'Ramener les touches sur la gamme' });
+    snapK.classList.add('kb-actbtn');
     const memK = key(90, 44, 'k_small', 'k_small_on', 'MÉMOIRE', { aria: 'Mémoire : sons, kits, patterns, songs, boucles, ambiances' });
+    memK.classList.add('kb-actbtn');
     press(memK, { tap: () => MEM.open(memK), tip: 'MÉMOIRE : SONS, KITS, PATTERNS, SONGS, BOUCLES, AMBIANCES' });
     const ttsK = key(70, 44, 'k_small', 'k_small_on', 'TTS', { aria: 'Text to speech : phrase, voix, écoute, enregistrement sur le pad' });
+    ttsK.classList.add('kb-actbtn');
     press(ttsK, { tap: () => {
       if (typeof PAROLE === 'undefined') { toast('TEXTE-PAROLE ABSENT'); return; }
       UI.pop(ttsK, (p) => {
@@ -281,10 +335,9 @@ const KEYS = (() => {
     const head = h('div', { class: 'kb-head' }, h('span', { class: 'sec-t' }, 'PISTE'), ...tk, h('div', { class: 'vsep' }),
       h('span', { class: 'sec-t' }, 'OCTAVE'), oL, octV, oR, h('div', { class: 'vsep' }), recK, snapK);
 
-    // panneau tonalité
+    // panneau tonalité : posé à plat dans le bandeau de commandes, sans cadre ni surcouche
     const ton = tonalPanel(true);
-    const tTitle = h('div', { class: 'kb-t' }, 'TONALITÉ');
-    const tBox = h('div', { class: 'kb-scr tn-scr' }, tTitle, ton, h('div', { class: 'rglass' }));
+    const tTitle = h('div', { class: 'kb-deck-title' }, 'TONALITÉ');
 
     // ---------- 🎮 MODES DE JEU (panneau ajouté dans l'espace libre, sous le bandeau T1-T8) ----------
     // T1-T8 ne sont PAS modifiés : ce panneau pilote uniquement SMART (moteur/modes/smartMode.js).
@@ -292,7 +345,6 @@ const KEYS = (() => {
     if (typeof SMART !== 'undefined') {
       const seg2 = (opts, cur, on) => { const s = seg(opts.map((o) => ({ n: o[0], v: o[1] })), cur, on); s.classList.add('wrap'); return s; };
       const st = SMART.parametres;
-      const titreM = h('div', { class: 'kb-t' }, '🎮 MODES DE JEU');
       const MODE_ORDER = [['NOTE', 'note'], ['ACCORD', 'accord'], ['AUTO', 'auto'], ['ÉVOLUTION', 'evolution'], ['TAMBOUR', 'tambour']];
       const modesRow = seg2(MODE_ORDER, SMART.mode, (v) => {
         SMART.setMode(v); CTRL.emit('state', 'modes'); toast('MODE ' + v.toUpperCase() + (v === 'note' ? ' · CLAVIER CLASSIQUE' : ''));
@@ -356,7 +408,7 @@ const KEYS = (() => {
         return h('div', { class: 'sm-slider' }, h('label', {}, label), inp, val);
       };
       const smParams = h('div', { class: 'sm-params' }, sl('INTENSITY', 'intensity'), sl('SWING', 'swing'), sl('HUMANIZE', 'humanize'));
-      modesBox = h('div', { class: 'kb-scr sm-scr' }, titreM, modesRow, smAccord, smAuto, smEvo, smTambour, smParams, h('div', { class: 'rglass' }));
+      modesBox = h('div', { class: 'kb-pane kb-pane-modes sm-scr' }, modesRow, smAccord, smAuto, smEvo, smTambour, smParams);
       modesBox.sync = () => {
         [...modesRow.children].forEach((b, k) => b.classList.toggle('on', MODE_ORDER[k][1] === SMART.mode));
         smAccord.style.display = SMART.mode === 'accord' ? '' : 'none';
@@ -399,21 +451,18 @@ const KEYS = (() => {
       help);
     press(bL, { tap: () => mv(-1) }); press(bR, { tap: () => mv(1) }); press(bS, { tap: rest });
 
-    // panneau arpège (pistes 5 à 8) : les touches tenues forment l'accord que l'arpège égrène, calé sur le tempo (voir sources/moteur/21-arpege.js)
+    // panneau arpège (toutes les pistes synthé) : les touches tenues forment l'accord que l'arpège égrène, calé sur le tempo (voir sources/moteur/21-arpege.js)
     const aBody = h('div', { class: 'arp-body' });
     const GATES = [0.25, 0.5, 0.75, 1];
-    // ENREGISTREMENT et ARPÈGE se partagent le panneau du milieu (deux onglets) : la tonalité garde toute sa largeur
-    const tabR = h('button', { class: 'kb-t kb-tab' }, 'ENREGISTREMENT'), tabA = h('button', { class: 'kb-t kb-tab' }, 'ARPÈGE');
-    tabA._tip = 'ARPÈGE de la piste choisie (5 à 8) · les touches tenues (écran, clavier MIDI, SMC) forment l’accord · MAINTIEN : l’accord reste après avoir lâché';
-    const rBox = h('div', { class: 'kb-scr rec-scr' }, h('div', { class: 'kb-tabs' }, tabR, tabA), recBody, aBody, h('div', { class: 'rglass' }));
-    const showTab = (k) => { KB.tab = k; recBody.style.display = k ? 'none' : ''; aBody.style.display = k ? '' : 'none'; tabR.classList.toggle('off', !!k); tabA.classList.toggle('off', !k); };
-    press(tabR, { tap: () => showTab(0) }); press(tabA, { tap: () => showTab(1) }); showTab(KB.tab || 0);
+    // [CLAVIER INTÉGRÉ] ENREGISTREMENT, ARPÈGE et MODES DE JEU sont des vues du même bandeau à plat
+    // (plus de cadres séparés) ; l'onglet ARPÈGE est créé plus bas avec les autres vues.
+    let vArp = null;
     let aSig = '';
     const arpSync = () => {
-      const i = ST.sel, syn = i >= 4 && TB.S.kit.v[i].type !== 'drum', C = syn ? TB.arp.get(i) : null, run = syn && TB.arp.running(i);
-      const t = 'ARPÈGE' + (C && C.on ? ' · PISTE ' + (i + 1) + (run ? ' ●' : '') : ''); if (tabA.textContent !== t) tabA.textContent = t;
+      const i = ST.sel, syn = TB.S.kit.v[i].type !== 'drum', C = syn ? TB.arp.get(i) : null, run = syn && TB.arp.running(i);
+      const t = 'ARPÈGE' + (C && C.on ? ' · PISTE ' + (i + 1) + (run ? ' ●' : '') : ''); if (vArp && vArp.textContent !== t) vArp.textContent = t;
       const sig = i + '|' + (C ? JSON.stringify(C) : '-'); if (sig === aSig) return; aSig = sig; aBody.textContent = '';
-      if (!C) { aBody.append(h('div', { class: 'tn-note' }, 'L’ARPÈGE JOUE SUR LES PISTES 5 À 8 : CHOISISSEZ UNE PISTE SYNTHÉ.')); return; }
+      if (!C) { aBody.append(h('div', { class: 'tn-note' }, 'L’ARPÈGE JOUE SUR TOUTES LES PISTES SYNTHÉ (1 À 8) : CHOISISSEZ UNE PISTE SYNTHÉ OU ÉCHANTILLON.')); return; }
       const set = (o) => { TB.arp.set(i, o); TB.save(); };
       const row = (k, ...c) => h('div', { class: 'tn-row' }, h('span', { class: 'tn-k' }, k), ...c);
       const g = GATES.reduce((a, b) => (Math.abs(b - C.gate) < Math.abs(a - C.gate) ? b : a));
@@ -541,18 +590,44 @@ const KEYS = (() => {
     window.addEventListener('blur', () => { for (const pid of [...KB.act.keys()]) stop(pid); curKey.clear(); });
 
     const zoneK = key(84, 44, 'k_sel', 'k_sel_on', 'SÉQ. 1–16', { aria: 'Zone séquences en bas du clavier (appui long : page suivante)' });
+    zoneK.classList.add('kb-actbtn');
     press(zoneK, { tap: () => { ST.kbZone = ST.kbZone ? 0 : 1; layout(); CTRL.saveSoon(); },
       long: () => { ST.kbZone = 1; ST.kbZonePage = ((ST.kbZonePage | 0) + 1) % 4; layout(); CTRL.saveSoon(); const b = (ST.kbZonePage | 0) * 16 + 1; toast('SÉQUENCES ' + b + '–' + (b + 15)); } });
     // ÉPINGLER : le clavier reste affiché en bandeau sur les autres écrans (et continue à jouer la piste choisie)
     const pinK = key(84, 44, 'k_sel', 'k_sel_on', 'ÉPINGLER', { aria: 'Garder le clavier affiché sur les autres écrans' });
+    pinK.classList.add('kb-actbtn');
     // le bandeau lui-même est le composant clavier du kit (ui-base.js), pas cet écran : ÉPINGLER = action CTRL « kbpin » (apprenable)
     press(pinK, { tap: () => CTRL.fire('kbpin'), id: 'kbpin' });
-    head.append(zoneK, pinK);
-    const mid = h('div', { class: 'kb-mid' }, tBox, rBox, ...(modesBox ? [modesBox] : []));
+    // [UNE SEULE LIGNE] MÉMOIRE et TTS rejoignent les autres commandes dans l'en-tête compact.
+    head.append(zoneK, pinK, memK, ttsK);
+    // [CLAVIER INTÉGRÉ] un seul bandeau de commandes, à plat : TONALITÉ, ENREGISTREMENT, ARPÈGE et
+    // MODES DE JEU sont des vues posées dans la même surface, sans cadres ni panneaux superposés.
+    const panes = [
+      { id: 'accords', label: 'ACCORDS', el: ton },
+      { id: 'enreg', label: 'ENREGISTREMENT', el: recBody },
+      { id: 'arpege', label: 'ARPÈGE', el: aBody }
+    ];
+    if (modesBox) panes.push({ id: 'modes', label: 'MODES DE JEU', el: modesBox });
+    const showView = (id) => {
+      KB.view = id;
+      panes.forEach((p) => { p.el.classList.toggle('on', p.id === id); p.tab.classList.toggle('on', p.id === id); p.tab.setAttribute('aria-selected', p.id === id ? 'true' : 'false'); });
+      if (id === 'arpege') arpSync();
+    };
+    const views = panes.map((p) => {
+      p.el.classList.add('kb-pane', 'kb-pane-' + p.id);
+      p.tab = h('button', { class: 'kb-view', role: 'tab', 'aria-selected': 'false' }, p.label);
+      if (p.id === 'arpege') p.tab._tip = 'ARPÈGE de la piste choisie (1 à 8, hors batterie) · les touches tenues (écran, clavier MIDI, SMC) forment l’accord · MAINTIEN : l’accord reste après avoir lâché';
+      press(p.tab, { tap: () => showView(p.id) });
+      return p.tab;
+    });
+    vArp = panes.find((p) => p.id === 'arpege').tab;
+    const viewbar = h('div', { class: 'kb-views', role: 'tablist' }, tTitle, ...views);
+    const deck = h('div', { class: 'kb-deck' }, ...panes.map((p) => p.el));
+    const mid = h('div', { class: 'kb-mid' }, viewbar, deck);
+    showView(panes.some((p) => p.id === KB.view) ? KB.view : 'accords');
     const kbdCase = h('div', { class: 'kbd-case' }, kbd);
-    const tools = h('div', { class: 'kb-tools' }, memK, ttsK);
     kbdBox = kbdCase;
-    const el = h('section', { class: 'scr clav' }, head, tools, mid, kbdCase);
+    const el = h('section', { class: 'scr clav' }, head, mid, kbdCase);
     let lastSig = '';
     layout();
     if (typeof ResizeObserver !== 'undefined') { const ro = new ResizeObserver(() => fit()); ro.observe(kbdCase); }

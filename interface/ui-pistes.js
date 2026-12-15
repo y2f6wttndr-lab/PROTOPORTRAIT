@@ -222,8 +222,8 @@ const PISTES = (() => {
     if (typeof TB !== 'undefined' && TB.arp) {
       const box = h('div', { class: 'p4-arp' });
       const GATES = [0.25, 0.5, 0.75, 1];
-      const syn = (i) => i >= 4 && TB.S.kit.v[i].type !== 'drum';
-      const track = () => { const i = ST.sel | 0; if (syn(i)) return i; for (let k = 4; k < 8; k++) if (syn(k)) return k; return 4; };
+      const syn = (i) => TB.S.kit.v[i].type !== 'drum';
+      const track = () => { const i = ST.sel | 0; if (syn(i)) return i; for (let k = 0; k < 8; k++) if (syn(k)) return k; return 0; };
       let sig = '';
       const draw = () => {
         const i = track(), C = TB.arp.get(i), s = i + '|' + JSON.stringify(C); if (s === sig) return; sig = s;

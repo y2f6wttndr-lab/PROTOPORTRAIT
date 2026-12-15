@@ -97,7 +97,7 @@ const defKit=()=>({v:[
  pfxs:[0,0,0,0,0,0,0,0,1],mstr:mstrDef(),pfxp:pfxpDef(),arp:Array.from({length:NV},arpDef),sig:sigDef(),dmq:dmqDef(),
  amb:''});   // [MOTIF DU STYLE] l'ambiance (donc le genre) appliquée en dernier : elle donne son motif au style
 const newStep=()=>({on:0,acc:0,rat:1,pr:0,odds:0,lk:null,nt:0,gt:1});
-const newTrack=()=>({s:Array.from({length:64},newStep),mode:0,div:0,mul:0,len:16,mute:0,grv:1});
+const newTrack=()=>({s:Array.from({length:64},newStep),mode:0,div:0,mul:0,len:16,mute:0,grv:1,tr:0});
 const newPat=()=>({t:Array.from({length:NV},newTrack),shuf:0,grv:0,galgo:0,ton:{on:0,root:0,sc:0,drums:1}});
 function demoPat(){const p=newPat(),on=(t,i,o={})=>Object.assign(p.t[t].s[i],{on:1},o);
  [0,4,8,12].forEach(i=>on(0,i));on(0,10,{pr:2});on(0,14,{odds:1});
@@ -317,10 +317,10 @@ function noteOn(i,note,vel=1,t){if(!ctx)return;const live=t==null;t=live?ctx.cur
  if(live&&arpNoteOn(i,note,clamp(vel)))return;   // [ARPÈGE] la note tenue nourrit l'arpège au lieu de sonner
  post(i,{y:'on',n:note,v:clamp(vel),t});emit({t,type:'on',v:i,n:note});}
 function noteOff(i,note,t){if(!ctx||KIND[i]=='drum')return;if(t==null&&arpNoteOff(i,note))return;post(i,{y:'off',n:note,t:t==null?ctx.currentTime:t});}
-function allOff(){for(let i=4;i<NV;i++){post(i,{y:'all'}); if(typeof arpCfg==='function'&&arpCfg(i).latch)arpClear(i);}for(const id in MODS){const pl=MODS[id].player;if(pl&&pl.allOff&&ctx)pl.allOff(API);}}
+function allOff(){for(let i=0;i<NV;i++){if(KIND[i]!=='drum')post(i,{y:'all'}); if(typeof arpCfg==='function'&&arpCfg(i).latch)arpClear(i);}for(const id in MODS){const pl=MODS[id].player;if(pl&&pl.allOff&&ctx)pl.allOff(API);}}
 // [PANIQUE] coupe TOUT, y compris un arpège MAIN-TENU (MAINTIEN) qui continuerait à l'arrêt : le STOP ordinaire
 // laisse l'arpège d'un accord réellement tenu, mais le bouton PANIQUE doit toujours rendre le silence.
-function panicAll(){for(let i=4;i<NV;i++)arpClear(i);allOff();}
+function panicAll(){for(let i=0;i<NV;i++)arpClear(i);allOff();}
 function setByPath(o,k,v){const ks=k.split('.');if(ks.length==2){const m=ks[0].match(/^op(\d)$/);if(m){o.ops[+m[1]-1][ks[1]]=v;return;}o[ks[0]][ks[1]]=v;return;}o[k]=v;}
 function getByPath(o,k){const ks=k.split('.');if(ks.length==2){const m=ks[0].match(/^op(\d)$/);if(m)return o.ops[+m[1]-1][ks[1]];return o[ks[0]][ks[1]];}return o[k];}
 function setParam(i,k,v,t){const kv=S.kit.v[i];
@@ -331,7 +331,7 @@ function setParam(i,k,v,t){const kv=S.kit.v[i];
  setByPath(kv.p,k,v);if(k=='mods')post(i,{y:'P',p:clone(kv.p)});else post(i,t!=null?{y:'p',k,v,t}:{y:'p',k,v});}
 function getParam(i,k){const kv=S.kit.v[i];if(k.startsWith('fx.'))return(kv.fx||FXDEF)[k.slice(3)];if(kv.type=='drum')return k in kv?kv[k]:kv.p[k];if(k.startsWith('mix.'))return kv.mix[k.slice(4)];if(k=='root')return kv.root;return getByPath(kv.p,k);}
 function pushParams(i){if(KIND[i]!='drum')post(i,{y:'P',p:clone(S.kit.v[i].p)});}
-function pushAllParams(){syncKinds();for(let i=4;i<NV;i++)pushParams(i);}
+function pushAllParams(){syncKinds();for(let i=0;i<NV;i++)pushParams(i);}
 // [modules] moteur de chaque piste : KIND (famille), NAMES (nom des pistes 5–8) et nœud du worklet suivent le son de la piste
 function syncKinds(){for(let i=0;i<NV;i++){const kv=S.kit.v[i];KIND[i]=kv.type;NAMES[i]=TNAMES[kv.type]||(modOf(kv.type)&&(modOf(kv.type).court||modOf(kv.type).n))||kv.type.toUpperCase();syncNode(i);}}
 function syncNode(i){if(!ctx||O||!LIVE||G!==LIVE)return;const kv=S.kit.v[i],wk=!playerOf(i)&&kv.type!='drum',n=nodes[i];
@@ -570,11 +570,16 @@ function setTonal(o){const T=TON();Object.assign(T,o||{});T.root=((T.root|0)%12+
 // note jouée par un pas : piste mélodique → gamme ; batterie → décalage ramené sur la gamme à partir de sa hauteur de base
 // transposition de toute la séquence (pistes 5 à 8), en demi-tons ; avec la tonalité, la note racine suit
 const TR=()=>S.pat.tr|0;
+// [TRANSPOSE MOTIF] transposition propre à la piste (motif), cumulée avec la transposition globale
+const TRKTR=i=>{const T=S.pat.t[i];return (T&&T.tr|0)||0;};
 function transpose(d){d=Math.round(d)|0;const v=clamp(TR()+d,-48,48),dd=v-TR();if(!dd)return v;S.pat.tr=v;const T=TON();if(T.on&&dd%12)setTonal({root:T.root+dd});emit({type:'ton'});return v;}
+function motifTranspose(i,d){const T=S.pat.t[i];if(!T)return 0;d=Math.round(d)|0;T.tr=clamp((T.tr|0)+d,-48,48);emit({type:'ton'});return T.tr|0;}
+function motifTransposeReset(i){const T=S.pat.t[i];if(T)T.tr=0;emit({type:'ton'});return 0;}
 // [PADS] piste qui joue une banque de pads au clavier (chaque note = un pad) : ses notes ne bougent ni avec la gamme ni avec la transposition
 function noteFixe(kv){const md=MODS[kv.type];return !!(md&&md.fixe&&md.fixe(kv));}
-function stepNote(i,kv,nt){if(KIND[i]!='drum'&&noteFixe(kv))return kv.root+nt;if(!TON().on)return KIND[i]=='drum'?nt:kv.root+nt+TR();
- if(KIND[i]=='drum'){if(!nt)return 0;const b=Math.round(drumNote(i));return snapAbs(b+nt,kv.mr)-b;}return snapAbs(kv.root+nt+TR(),kv.mr);}
+function stepNote(i,kv,nt){if(KIND[i]!='drum'&&noteFixe(kv))return kv.root+nt;const mt=KIND[i]=='drum'?0:TRKTR(i);
+ if(!TON().on)return KIND[i]=='drum'?nt:kv.root+nt+TR()+mt;
+ if(KIND[i]=='drum'){if(!nt)return 0;const b=Math.round(drumNote(i));return snapAbs(b+nt,kv.mr)-b;}return snapAbs(kv.root+nt+TR()+mt,kv.mr);}
 /* TAMBOUR·5 — moteur · Aléatoire : sons et séquences au hasard.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
@@ -938,7 +943,7 @@ function chainOnSet(i,on){const T=mfix(S.pat.t[i]);T.chainOn=on?1:0;trk[i].con=0
 function motifGet(i){const T=S.pat.t[i],sl=Array.isArray(T.slots)?T.slots:[];
  return{slots:Array.from({length:64},(_,k)=>{const m=sl[k],q=m&&(m.trk||m);return q?{len:q.len,notes:(q.s||[]).slice(0,q.len).filter(x=>x&&x.on).length}:null;}),
   slot:T.slot|0,chain:Array.isArray(T.chain)?T.chain.slice():Array(16).fill(0),chainOn:T.chainOn?1:0,pos:chainLen(T)?trk[i].cp:-1};}
-/* TAMBOUR·5 — moteur · Arpégiateur des pistes synthé (5 à 8).
+/* TAMBOUR·5 — moteur · Arpégiateur des pistes synthé (toutes les pistes non batterie, 1 à 8).
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
 /* ============================ [ARPÈGE] ARPÉGIATEUR ============================ */
@@ -958,19 +963,20 @@ const ARP_RATES=[{n:'1/4',m:4},{n:'1/8',m:2},{n:'1/8T',m:4/3},{n:'1/16',m:1},{n:
 const ARPS=Array.from({length:NV},()=>({held:[],vel:new Map(),keys:0,run:0,next:0,k:0}));
 let arpTimer=null;
 function arpCfg(i){if(!Array.isArray(S.kit.arp)||S.kit.arp.length!==NV)fixKit(S.kit);return S.kit.arp[i];}
-function arpOn(i){return !O&&i>=4&&KIND[i]!=='drum'&&!!arpCfg(i).on;}
+function arpOn(i){return !O&&KIND[i]!=='drum'&&!!arpCfg(i).on;}
 function arpDur(i){const C=arpCfg(i);return base16()*ARP_RATES[clamp(C.rate|0,0,ARP_RATES.length-1)].m;}
 function arpClear(i){const A=ARPS[i];A.held=[];A.vel.clear();A.keys=0;A.run=0;}
 // note jouée en direct : true si l'arpège la prend (elle ne sonne pas directement)
 function arpNoteOn(i,n,vel){if(!arpOn(i))return false;const A=ARPS[i],C=arpCfg(i);
  // [ARPÈGE → RÉGLAGE] la cible est un réglage : l'accord tenu SONNE (l'arpège ne joue pas de notes, il ne fait
  // que faire monter et descendre le réglage), sinon on n'entendrait rien en tenant un accord.
- if(C.dest)post(i,{y:'on',n,v:clamp(vel)});
+ // Exception : la cible MORPHING joue aussi les notes de l'arpège (arpSched), le maintien de l'accord n'est pas doublé.
+ if(C.dest&&!/^morph:/.test(String(C.dest)))post(i,{y:'on',n,v:clamp(vel)});
  if(C.latch&&A.keys===0){A.held=[];A.vel.clear();}
  A.keys++;if(!A.held.includes(n))A.held.push(n);A.vel.set(n,vel);
  if(!A.run)arpStart(i);return true;}
 function arpNoteOff(i,n){if(!arpOn(i))return false;const A=ARPS[i];
- if(arpCfg(i).dest)post(i,{y:'off',n});
+ if(arpCfg(i).dest&&!/^morph:/.test(String(arpCfg(i).dest)))post(i,{y:'off',n});
  A.keys=Math.max(0,A.keys-1);
  if(!arpCfg(i).latch){const k=A.held.indexOf(n);if(k>=0)A.held.splice(k,1);A.vel.delete(n);}
  return true;}
@@ -980,7 +986,7 @@ function arpStart(i){if(!ctx)return;const A=ARPS[i],d=arpDur(i),now=ctx.currentT
  else{A.k=0;A.next=now+.03;}
  arpEnsure();}
 // au départ de la lecture : les arpèges en cours se recalent sur la grille
-function arpResync(){for(let i=4;i<NV;i++)if(ARPS[i].run)arpStart(i);}
+function arpResync(){for(let i=0;i<NV;i++)if(ARPS[i].run)arpStart(i);}
 // à l'arrêt, une minuterie fait tourner les arpèges qui ont des notes ; pendant la lecture, c'est sched() (11-transport.js)
 function arpEnsure(){if(playing||arpTimer||!ARPS.some(A=>A.run))return;
  arpTimer=setInterval(()=>{if(!ctx||playing||!ARPS.some(A=>A.run)){clearInterval(arpTimer);arpTimer=null;return;}arpSched(ctx.currentTime+.1);},25);}
@@ -1003,7 +1009,7 @@ function arpNotes(C,A){const ord=C.mode==6?A.held.slice():A.held.slice().sort((a
 function arpPos(C,A,ns){const oc=clamp(C.oct|0,1,4),ord=C.mode==6?A.held.slice():A.held.slice().sort((a,b)=>a-b);
  let lo=1e9,hi=-1e9;for(let o=0;o<oc;o++)for(const n of ord){const p=n+12*o;if(p<lo)lo=p;if(p>hi)hi=p;}
  if(hi<=lo||lo>1e8)return .5;return clamp((ns[0].n-lo)/(hi-lo),0,1);}
-function arpSched(hz){for(let i=4;i<NV;i++){const A=ARPS[i];if(!A.run)continue;const C=arpCfg(i);
+function arpSched(hz){for(let i=0;i<NV;i++){const A=ARPS[i];if(!A.run)continue;const C=arpCfg(i);
   if(!C.on||KIND[i]==='drum'||!A.held.length){A.run=0;continue;}
   let g=0;while(A.next<hz&&g++<64){const d=arpDur(i),r=C.rate|0;let t=Math.max(A.next,ctx.currentTime);
    // shuffle du séquenceur sur les pas impairs, pour les vitesses binaires (1/8, 1/16, 1/32)
@@ -1012,12 +1018,14 @@ function arpSched(hz){for(let i=4;i<NV;i++){const A=ARPS[i];if(!A.run)continue;c
    const ns=arpNotes(C,A);
    // [ARPÈGE → RÉGLAGE] cible = un réglage (filtre, morphing…) : pas de note, une valeur par pas ; l'interface
    // l'applique au temps du pas (CTRL.mod). Sinon on joue les notes comme avant.
-   if(C.dest){const lo=clamp(C.lo==null?0:+C.lo,0,1),hi=clamp(C.hi==null?1:+C.hi,0,1);
-    // [ARPÈGE → MORPHING] alternance A / B à chaque pas (et non un balayage selon la hauteur de la note)
-    const morphCible=/^morph:/.test(String(C.dest));
-    emit({t,type:'arpv',v:i,id:String(C.dest),x:morphCible?((A.k&1)?hi:lo):lo+(hi-lo)*arpPos(C,A,ns)});}
-   // arp:1 : l'interface écrit ces notes dans les pas quand l'enregistrement tourne (vélocité et durée comprises)
-   else for(const x of ns){post(i,{y:'on',n:x.n,v:clamp(x.v),t});post(i,{y:'off',n:x.n,t:t+gd});emit({t,type:'on',v:i,n:x.n,arp:1,vel:clamp(x.v),g:gd});}
+    const dest=C.dest?String(C.dest):'',morphCible=/^morph:/.test(dest);
+    if(dest){const lo=clamp(C.lo==null?0:+C.lo,0,1),hi=clamp(C.hi==null?1:+C.hi,0,1);
+     // [ARPÈGE → MORPHING] alternance A / B à chaque pas (et non un balayage selon la hauteur de la note)
+     emit({t,type:'arpv',v:i,id:dest,x:morphCible?((A.k&1)?hi:lo):lo+(hi-lo)*arpPos(C,A,ns)});}
+    // [ARPÈGE → MORPHING] la cible morphing laisse l'arpège JOUER ses notes en plus de faire varier A/B ;
+    // les autres cibles de réglage (filtre, etc.) gardent l'ancien comportement : pas de notes, seulement la modulation.
+    // arp:1 : l'interface écrit ces notes dans les pas quand l'enregistrement tourne (vélocité et durée comprises)
+    if(!dest||morphCible)for(const x of ns){post(i,{y:'on',n:x.n,v:clamp(x.v),t});post(i,{y:'off',n:x.n,t:t+gd});emit({t,type:'on',v:i,n:x.n,arp:1,vel:clamp(x.v),g:gd});}
    A.k++;A.next+=d;}}}
 // réglages : TB.arp.set(i, { on, mode, rate, oct, gate, latch })
 function arpSet(i,o){const C=arpCfg(i);if(!o)return clone(C);
@@ -1923,7 +1931,8 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
  tonal:{SCALES:TONAL,NOTES:NOTES_FR,get:()=>TON(),set:o=>act(()=>setTonal(o)),snap:snapAbs,
   setMR:(i,v)=>act(()=>{const kv=S.kit.v[i];if(v==null)delete kv.mr;else kv.mr=((v|0)%12+12)%12;if(kv.type=='drum'&&TON().on)tuneDrums();emit({type:'ton'});}),inKey,tuneDrums:()=>act(tuneDrums),stepNote:(i,nt)=>stepNote(i,S.kit.v[i],nt),fixe:i=>noteFixe(S.kit.v[i])},
  latency:{get:latPref,set:setLatPref},qualite:{get:()=>QN[QUAL],idx:()=>QUAL,set:(n)=>setQual(typeof n==='number'?n:QN.indexOf(n))},eco:{get on(){return ECO},set:setEco,get load(){return LOAD.v},get src(){return LOAD.src}},
- transpose:{get:TR,by:d=>act(()=>transpose(d)),reset:()=>act(()=>transpose(-TR()))},
+ transpose:{get:TR,by:d=>act(()=>transpose(d)),reset:()=>act(()=>transpose(-TR())),
+  motif:i=>TRKTR(i),motifBy:(i,d)=>act(()=>motifTranspose(i,d)),motifReset:i=>act(()=>motifTransposeReset(i))},
  bank:{get list(){bankFix();return S.bank},get slot(){return S.slot},get pending(){return pend},store:k=>{storeSlot(k);save();},load:(k,go)=>{loadSlot(k,go);save();},clear:k=>{clearSlot(k);save();},get withKit(){return S.bankKit!==0},setWithKit:b=>{S.bankKit=b?1:0;save();},nextBar:()=>playing?nextBar():null},
  voice:{get:i=>clone(S.kit.v[i]),validate:voiceOK,set:(i,o,after)=>act(()=>{const kv=S.kit.v[i];
    if(!voiceOK(o)||(o.type!==kv.type&&!typesOf(i).some(x=>x.id===o.type)))return false;

@@ -666,7 +666,7 @@ const FREDONNE = (() => {
     };
     let perdus = 0;
     if (b.role === 'batterie') FRAPPES.forEach((f, k) => { perdus += ecrire(f.piste, R.notes.filter((n) => n.cls === k), () => 0); });
-    else { const i = b.piste, kv = TB.S.kit.v[i]; perdus = ecrire(i, R.notes, (n) => n.p - kv.root - TB.transpose.get()); }
+    else { const i = b.piste, kv = TB.S.kit.v[i]; perdus = ecrire(i, R.notes, (n) => n.p - kv.root - TB.transpose.get() - TB.transpose.motif(i)); }
     TB.commit(); TB.save();
     UI.toast(R.notes.length - perdus + ' NOTES SUR ' + (b.role === 'batterie' ? 'T1, T3 ET T4' : 'LE MOTIF DE T' + (b.piste + 1)) + (perdus ? ' · ' + perdus + ' AU-DELÀ DE 64 PAS' : '') + ' · ↶ DU HAUT POUR ANNULER');
   }

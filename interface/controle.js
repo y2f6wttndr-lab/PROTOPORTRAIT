@@ -159,9 +159,10 @@ const CTRL = (() => {
     // l'historique ni au MIDI learn — c'est une modulation, pas un geste de l'utilisateur
     mod(id, x) {
       const r = resolve(id), m = meta(r); if (!m) return;
-      const v = PARAMS.from01(m, Math.max(0, Math.min(1, +x || 0)));
+      const xx = Math.max(0, Math.min(1, +x || 0));
+      if (r.kind === 'm' && typeof MORPH !== 'undefined') { MORPH.ensure(r.i); MORPH.set(r.i, xx, true); emit('value', id); return; }
+      const v = PARAMS.from01(m, xx);
       if (v === getV(r)) return;
-      if (r.kind === 'm' && typeof MORPH !== 'undefined') MORPH.ensure(r.i);
       setV(r, v); emit('value', id);
     },
     setValue(id, v) { const r = resolve(id); if (!r || r.kind === 'act') return; setV(r, v); emit('value', id); commitSoon(); },
@@ -214,6 +215,7 @@ const CTRL = (() => {
     if (r.name === 'layer') return { pas: 'PAGE ÉDITION', save: 'PAGE RÉGLAGES', morph: 'PAGE MORPHING' }[r.arg] || 'PAGE';
     if (r.name === 'pg') return r.arg === '+1' ? 'PAGE SUIVANTE' : r.arg === '-1' ? 'PAGE PRÉCÉDENTE' : 'PAGE ' + (typeof PAGES !== 'undefined' ? PAGES.name(r.arg) : r.arg);
     if (r.name === 'transp') return 'TRANSPOSER ' + (r.arg === '0' ? '(ANNULER)' : r.arg);
+    if (r.name === 'mtransp') return 'TRANSPOSER MOTIF ' + (r.arg === '0' ? '(ANNULER)' : r.arg);
     return (L[r.name] || r.name.toUpperCase()) + t + (r.name === 'preset' || r.name === 'page' ? ' ' + (r.arg2 || r.arg) : '');
   }
   // ---- actions (boutons) ----
@@ -249,6 +251,7 @@ const CTRL = (() => {
       case 'rec': ST.rec = ST.rec ? 0 : 1; if (ST.rec && typeof AUTO !== 'undefined' && AUTO.armLay) for (let k = 0; k < 8; k++) AUTO.armLay(k, ST.edLay | 0); if (!ST.rec && typeof AUTO !== 'undefined') AUTO.endRec();
         if (typeof UI !== 'undefined') UI.toast(ST.rec ? (TB.playing ? '● ENREGISTREMENT : NOTES ET GESTES' : '● ARMÉ · ▶ OU UNE NOTE LANCE L’ENREGISTREMENT') : 'ENREGISTREMENT ARRÊTÉ'); break;
       case 'transp': { if (r.arg === '0') TB.transpose.reset(); else TB.transpose.by(+r.arg || 0); TB.save(); const v = TB.transpose.get(); if (typeof UI !== 'undefined') UI.toast('TRANSPOSITION ' + (v > 0 ? '+' : '') + v); break; }
+      case 'mtransp': { const i = ST.sel; if (r.arg === '0') TB.transpose.motifReset(i); else TB.transpose.motifBy(i, +r.arg || 0); TB.save(); const v = TB.transpose.motif(i); if (typeof UI !== 'undefined') UI.toast('MOTIF T' + (i + 1) + ' · TRANSPOSITION ' + (v > 0 ? '+' : '') + v); break; }
       case 'seqslot': TB.bank.load(Math.max(0, Math.min(63, +r.arg | 0)), true); syncMutesFromUI(); break;
       case 'undo': if (TB.undo()) { syncFromPattern(); TB.save(); } break;
       case 'redo': if (TB.redo()) { syncFromPattern(); TB.save(); } break;
@@ -361,7 +364,7 @@ const CTRL = (() => {
   api.onPos = (e) => { const h = hist[e.v]; h.push({ pos: e.pos, t: e.t }); if (h.length > 32) h.shift(); if (typeof AUTO !== 'undefined') AUTO.onPos(e); };
   // demi-tons pour un pas : relatif à la racine de la piste et à la transposition, SANS plafond (un plafond à ±24 transposait les notes hors plage)
   // piste de pads (TB.tonal.fixe) : la note écrite est le pad, sans la transposition
-  const ntOf = (kv, note, i) => Math.round(kv.type === 'drum' ? note - 60 : note - kv.root - (i != null && TB.tonal.fixe && TB.tonal.fixe(i) ? 0 : TB.transpose.get()));
+  const ntOf = (kv, note, i) => Math.round(kv.type === 'drum' ? note - 60 : note - kv.root - (i != null && TB.tonal.fixe && TB.tonal.fixe(i) ? 0 : TB.transpose.get() + (i != null ? TB.transpose.motif(i) : 0)));
   // [SMART] une figure intelligente se range dans le pas : o = retard en pas, nt = note relative à la piste, v = vélocité 0..1.
   function smartFigure(i, events, dur) {
     const kv = TB.S.kit.v[i], T = TB.S.pat.t[i];
@@ -421,7 +424,7 @@ const CTRL = (() => {
     const T = TB.S.pat.t[i], kv = TB.S.kit.v[i], dur = 60 / TB.S.bpm / 4 * DIVS[T.div] / MULS[T.mul], len = Math.max(1, T.len);
     const k = ((best.pos + Math.round((e.t - best.t) / dur)) % len + len) % len, st = T.s[k];
     // les octaves de l'arpège peuvent dépasser ±24 demi-tons : la note est ramenée par octaves dans la plage des pas
-    let nt = e.n - kv.root - TB.transpose.get(); while (nt > 24) nt -= 12; while (nt < -24) nt += 12;
+    let nt = e.n - kv.root - TB.transpose.get() - TB.transpose.motif(i); while (nt > 24) nt -= 12; while (nt < -24) nt += 12;
     st.on = 1; st.acc = (e.vel || 0.8) > 0.86 ? 1 : 0; st.nt = nt;
     delete st.sm;   // [SMART] l'arpège réécrit le pas : il remplace une éventuelle figure intelligente
     const n = (e.g || dur) / dur; let g = 1, bd = 1e9;

@@ -50,7 +50,7 @@ KIT.jeu = (o) => {
     if (m === 'pads') { o.pad.down(k, vv); held.set(k, { quoi: 'pad' }); return; }
     if (m === 'niv') { const L = level(k, n); o.niveau.on(k, L, J().niv, J().niv === 'vel' && !J().full ? lvlVal(L, 'vel') : vv, lvlVal(L, J().niv)); held.set(k, { quoi: 'niv' }); return; }
     const i = o.piste(); if (!TB.ctx) return;
-    if (TB.KIND[i] === 'drum') { UI.toast('GAMME, ACCORD, ARPÈGE : CHOISIR UNE PISTE SYNTHÉ OU SAMPLER (T5 À T8)'); return; }
+    if (TB.KIND[i] === 'drum') { UI.toast('GAMME, ACCORD, ARPÈGE : CHOISIR UNE PISTE SYNTHÉ OU ÉCHANTILLON (T1 À T8)'); return; }
     const notes = notesOf(deg(k, n), gamme());
     for (const x of notes) TB.noteOn(i, x, vv);
     held.set(k, { quoi: 'note', i, notes, rec: CTRL.record(i, notes[0], vv) });   // un pas ne garde qu'une note : la fondamentale

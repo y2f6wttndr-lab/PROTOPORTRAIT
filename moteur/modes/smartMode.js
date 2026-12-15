@@ -49,8 +49,11 @@ const TB_SMART_BEHAVIOR = {
 
 // clés de stockage pour les alias de presets (nom de patch → clé du mapping)
 const SMART_ALIAS_KEY = 'tb-smart-alias';
+let SMART_ALIASES = null;   // [LATENCE] lu une seule fois : plus de localStorage/JSON.parse à chaque touche
 function smartAliases() {
-  try { return JSON.parse(localStorage.getItem(SMART_ALIAS_KEY) || '{}') || {}; } catch (e) { return {}; }
+  if (SMART_ALIASES) return SMART_ALIASES;
+  try { SMART_ALIASES = JSON.parse(localStorage.getItem(SMART_ALIAS_KEY) || '{}') || {}; } catch (e) { SMART_ALIASES = {}; }
+  return SMART_ALIASES;
 }
 function smartSetAlias(presetName, key) {
   const a = smartAliases(); a[String(presetName)] = String(key);
@@ -85,6 +88,7 @@ class SmartModeEngine {
     this.couches = [];        // ÉVOLUTION : notes actives des couches empilées
     this.autoTimer = null;    // AUTO : horloge d'accompagnement (battements)
     this.autoTick = 0;
+    this.autoHeld = new Set(); // AUTO : touches actuellement tenues (l'horloge ne tourne que pour elles)
     this.lastNote = 60;       // dernière note guidant l'accompagnement
     this.figure = null;       // dernière figure générée pour la piste choisie (enregistrement SMART)
   }
@@ -96,11 +100,39 @@ class SmartModeEngine {
   }
 
   setMode(mode) {
+    const avant = this.mode;
     this.mode = mode;
     this.actif = mode !== 'note';
     if (mode === 'evolution') this.evolutionLayerReset();
-    if (mode === 'auto') this._autoStart(); else this._autoStop();
+    if (mode === 'auto') {
+      // AUTO ne démarre pas tout seul : l'horloge suit les touches tenues (autoPress / autoRelease).
+      if (!this.autoHeld.size) this._autoStop();
+    } else {
+      this.autoHeld.clear();
+      this._autoStop();
+      if (avant === 'auto' && typeof this.onAutoStop === 'function') {
+        try { this.onAutoStop(); } catch (e) { /* rien */ }
+      }
+    }
     return mode;
+  }
+
+  // Une touche est enfoncée en mode AUTO : l'horloge d'accompagnement démarre (ou continue).
+  autoPress(pid) {
+    if (this.mode !== 'auto') return;
+    this.autoHeld.add(pid == null ? 'main' : String(pid));
+    this._autoStart();
+  }
+
+  // Une touche est relâchée : si c'était la dernière, l'accompagnement s'arrête immédiatement.
+  autoRelease(pid) {
+    if (this.mode !== 'auto') return;
+    this.autoHeld.delete(pid == null ? 'main' : String(pid));
+    if (this.autoHeld.size) return;
+    this._autoStop();
+    if (typeof this.onAutoStop === 'function') {
+      try { this.onAutoStop(); } catch (e) { /* rien */ }
+    }
   }
 
   // ---------- tonalité : gamme actuelle (demi-tons relatifs à la racine) ----------
@@ -380,18 +412,21 @@ class SmartModeEngine {
 
   // ---------- horloge AUTO : rejoue l'accompagnement tant qu'AUTO est actif ----------
   _autoStart() {
-    this._autoStop();
-    try {
-      const self = this;
-      const bpm = (typeof TB !== 'undefined' && TB.S && TB.S.bpm) ? (+TB.S.bpm || 120) : 120;
-      const period = Math.max(120, (60000 / bpm) * 2); // deux temps
-      this.autoTimer = setInterval(() => {
-        if (!self.actif || self.mode !== 'auto') { self._autoStop(); return; }
-        if (typeof self.onAutoTick === 'function') self.onAutoTick(self.autoTick++);
-      }, period);
-    } catch (e) { /* rien */ }
+    // ne démarre que si le mode AUTO est actif ET qu'au moins une touche est tenue.
+    if (this.mode !== 'auto' || !this.autoHeld.size || this.autoTimer) return;
+    const self = this;
+    const bpmNow = () => (typeof TB !== 'undefined' && TB.S && TB.S.bpm) ? (+TB.S.bpm || 120) : 120;
+    const period = () => Math.max(60, (60000 / bpmNow()) * 2); // deux temps, relu à chaque battement
+    const tick = () => {
+      self.autoTimer = null;
+      if (self.mode !== 'auto' || !self.autoHeld.size) return;
+      if (typeof self.onAutoTick === 'function') self.onAutoTick(self.autoTick++);
+      if (self.mode !== 'auto' || !self.autoHeld.size || self.autoTimer) return;
+      self.autoTimer = setTimeout(tick, period());
+    };
+    this.autoTimer = setTimeout(tick, period());
   }
-  _autoStop() { if (this.autoTimer) { clearInterval(this.autoTimer); this.autoTimer = null; } this.autoTick = 0; }
+  _autoStop() { if (this.autoTimer) { clearTimeout(this.autoTimer); this.autoTimer = null; } this.autoTick = 0; }
 }
 
 const SMART = new SmartModeEngine();

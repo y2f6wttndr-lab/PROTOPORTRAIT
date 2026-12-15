@@ -245,10 +245,10 @@ const FACEPLATE = (() => {
   let kbKit = null, ton = null, arp = null, recP = null, clavSync = null, seqBtns = [];
   const nomNote = (n) => TB.tonal.NOTES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1);
   const GT = [0.25, 0.5, 1, 2, 4, 8];
-  const synTrack = (i) => i >= 4 && TB.S.kit.v[i].type !== 'drum';
-  // l'arpège ne tourne que sur les pistes 5 à 8 synthé : on affiche TOUJOURS ses réglages,
+  const synTrack = (i) => TB.S.kit.v[i].type !== 'drum';
+  // l'arpège tourne sur toutes les pistes synthé (1 à 8) : on affiche TOUJOURS ses réglages,
   // sur la piste choisie si elle est synthé, sinon sur la première piste synthé
-  const arpTrack = () => { const i = ST.sel | 0; if (synTrack(i)) return i; for (let k = 4; k < 8; k++) if (synTrack(k)) return k; return 4; };
+  const arpTrack = () => { const i = ST.sel | 0; if (synTrack(i)) return i; for (let k = 0; k < 8; k++) if (synTrack(k)) return k; return 0; };
 
   function buildArp() {
     const { h, seg } = UI;
