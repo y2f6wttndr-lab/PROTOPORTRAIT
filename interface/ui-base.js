@@ -236,15 +236,15 @@ const UI = (() => {
       tap: () => { ST.learnMode = !ST.learnMode; if (!ST.learnMode && MIDI.learning) MIDI.learnCancel(); },
       tip: 'MIDI LEARN : toucher un réglage (bouton, fader, potard) puis bouger le contrôle MIDI à lui affecter. Rappuyer pour quitter.'
     });
-    // SHIFT : le modificateur de la rangée du bas du SMC-Mixer. Sur le boîtier, ce bouton n'envoie AUCUN message
-    // MIDI (voir midi.js) : cette touche le remplace à l'écran. Appuyée, elle RESTE ALLUMÉE (bascule) : elle affiche
-    // les combinaisons, remplace les noms des six pages par les fonctions de la page, et change deux touches
-    // (▶ devient MÉTRONOME, ↶ devient RÉTABLIR) jusqu'à un nouvel appui.
-    const shk = key(52, 40, 'k_small', 'k_small_on', 'SHIFT', { cls: 'shiftk', aria: 'SHIFT : appuyer — reste allumé, appuyer encore pour sortir' });
+    // SHIFT : le modificateur de la rangée du bas du SMC-Mixer. Le bouton SHIFT du boîtier n'envoie AUCUN message
+    // MIDI (voir midi.js) : cette touche le remplace à l'écran, et la flèche ▶ du SMC (note 99) fait la même chose.
+    // Appuyée, elle RESTE ALLUMÉE (bascule) : elle affiche les combinaisons, remplace les noms des six pages par les
+    // fonctions de la page, et change deux touches (▶ devient MÉTRONOME, ↶ devient RÉTABLIR) jusqu'à un nouvel appui.
+    const shk = key(34, 34, 'k_small', 'k_small_on', 'SHIFT', { cls: 'tr shiftk', aria: 'SHIFT : appuyer — reste allumé, appuyer encore pour sortir' });
     press(shk, {
       tap: () => CTRL.fire('shift', 'toggle'),
       id: 'shift',
-      tip: 'SHIFT · APPUYER : reste allumé (▶ = métronome, ↶ = rétablir) ; appuyer encore pour sortir.\nLe SHIFT du SMC-Mixer n’envoie rien en MIDI : c’est cette touche qui le remplace à l’écran.'
+      tip: 'SHIFT · APPUYER : reste allumé (▶ = métronome, ↶ = rétablir) ; appuyer encore pour sortir.\nLe SHIFT du SMC-Mixer n’envoie rien en MIDI : cette touche le remplace à l’écran, et la flèche ▶ du SMC (note 99) bascule aussi le SHIFT.'
     });
     // la liste des combinaisons, affichée tant que SHIFT est actif (même panneau que l'ancien menu SHIFT)
     const shHint = h('div', { class: 'shift-pop lcd', role: 'status', 'aria-hidden': 'true' },
@@ -276,6 +276,9 @@ const UI = (() => {
       vol = tr('tr_loop', '∿●', 'Enregistrement à la volée : tenir pour enregistrer les gestes, relâcher pour les réentendre', 'rec vol'),
       rec = tr('tr_rec', '●', 'Enregistrement (armé : ▶ ou une note le lance)', 'rec'),
       und = tr('tr_stop', '↶', 'Annuler');
+    // [RANGÉE TRANSPORT] SHIFT prend exactement la même taille que les touches ▶ ∿● ● ↶ (même largeur, même image de fond)
+    shk.style.width = '34px'; shk.style.height = '34px';
+    shk.firstChild.style.cssText = `left:-10px;top:-10px;width:${34 + 20}px;height:${34 + 20}px`;
     press(play, { tap: () => CTRL.fire(ST.shift ? 'metro' : 'playstop'), id: 'playstop' });
     // métronome : toucher = allumer / éteindre ; appui long = mode et volume
     const met = key(44, 40, 'k_small', 'k_small_on', 'MÉTRO', { cls: 'metk', aria: 'Métronome' });
@@ -325,12 +328,12 @@ const UI = (() => {
     const cFf = chip('', () => PAGES.navFire('ff'), 'Bouton ⏩ du SMC');
     const cLearn = chip('LEARN', () => { ST.learnMode = !ST.learnMode; if (!ST.learnMode && MIDI.learning) MIDI.learnCancel(); }, 'Mode apprentissage MIDI : touchez un réglage ou un bouton, puis bougez le contrôle MIDI ; vos affectations faites sur le SMC ne valent que pour la page');
     // [AIDE] la barre d'aide est retirée : ses textes passent sous SHIFT, ses boutons dans les emplacements libres.
-    // [TRANSPORT] les quatre touches ▶ ∿● ● ↶ passent tout à gauche, avant SHIFT et les onglets.
-    const libres = h('div', { class: 'libres transport', 'aria-label': 'Transport' }, play, vol, rec, und);
+    // [RANGÉE TRANSPORT] SHIFT rejoint la rangée ▶ ∿● ● ↶ : les cinq touches sont de la même taille et se répartissent toute la ligne.
+    const libres = h('div', { class: 'libres transport trrow', 'aria-label': 'Transport' }, play, vol, rec, und, shk);
     const legend = h('div', { class: 'legend lcd' }, pgTag, rowsT, h('div', { class: 'lg-nav' }, cUp, trk, cDn, cLe, lrT, cRi, cFf, cLearn), h('div', { class: 'glare' }));
     top.append(h('div', { class: 'r1' }, libres,
       h('div', { class: 'pgtabs', role: 'tablist', 'aria-label': 'Pages (les mêmes sur le SMC : ⏪ puis un carré)' }, ...tabs, learnK),
-      h('div', { class: 'transport' }, smcLed, met, mem, djk, duk, pdk, psk, fn1, fn2, bpm, shk)));
+      h('div', { class: 'transport' }, smcLed, met, mem, djk, duk, pdk, psk, fn1, fn2, bpm)));
     let lastB = '', lastK = '', lgSig = '';
     const strip = (t) => t.replace(/ ?[◀▶]$/, '');
     U.top = {
@@ -733,4 +736,3 @@ const UI = (() => {
   }
   return Object.assign(U, { h, img, key, press, drag, pop, closePop, pbtn, seg, toast, local, show, boot, hideTip, fit, tampon, NAV8 });
 })();
-

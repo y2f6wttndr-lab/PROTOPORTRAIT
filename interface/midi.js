@@ -452,9 +452,9 @@ const MIDI = (() => {
       if (nm === 'play') { if (ev.on) CTRL.fire('playstop'); }
       else if (nm === 'pause') CTRL.fire('recv', !!ev.on);
       else if (nm === 'rec') { if (ev.on) CTRL.fire('rec'); }
-      // [SHIFT] le bouton SHIFT du boîtier n'envoie rien : la flèche ▶ du SMC (note 99) est sacrifiée
-      // et bascule le SHIFT de TAMBOUR à sa place (même action que la touche SHIFT de la barre).
-      else if (nm === 'right') { if (ev.on) CTRL.fire('shift', 'toggle'); }
+      // [SHIFT] le bouton SHIFT du boîtier n'envoie rien en MIDI : la flèche ▶ du SMC (note 99, « ri »)
+      // est affectée au SHIFT de TAMBOUR (même action que la touche SHIFT de la barre) et perd sa navigation.
+      else if (nm === 'ri') { if (ev.on) CTRL.fire('shift', 'toggle'); }
       else PAGES.nav(page, nm, ev.on, d.key, pickFor(d));
       return true;
     }

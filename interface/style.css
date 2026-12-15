@@ -437,8 +437,8 @@ body.leger .kw.in .dot, body.leger .kb.in .dot, body.leger .kw.root .dot { box-s
 .navk span { font-size: 10px; letter-spacing: 0; margin-top: 9px; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
 .navk .navg { position: absolute; left: 7px; top: 3px; font: 700 10px sans-serif; color: #3a2e22; opacity: .7; font-style: normal; pointer-events: none; }
 .navk.alt span { color: #8A3A08; }
-.shiftk { margin-left: 3px; margin-right: 0; }
-.shiftk span { font-size: 11px; letter-spacing: .12em; }
+.shiftk { margin-left: 0; margin-right: 0; }
+.shiftk span { font-size: 9px; letter-spacing: .04em; }
 .shiftk.on span { color: #8A3A08; }
 .transport .smc-led { margin-right: 2px; }
 .key.tr.vol span.ico { font-size: 12px; letter-spacing: -.04em; }
@@ -559,6 +559,11 @@ canvas.env { height: 220px; }
 .pgtabs { display: flex; gap: 5px; margin-right: auto; }
 /* [TRANSPORT] les quatre touches ▶ ∿● ● ↶ sont tout à gauche, avant SHIFT et les onglets */
 .libres { display: flex; align-items: center; gap: 4px; margin-left: 0; margin-right: 0; flex: none; }
+/* [RANGÉE TRANSPORT] les cinq touches ▶ ∿● ● ↶ SHIFT : même taille, réparties sur tout l'espace libre de la ligne */
+.top .r1 > .libres.trrow { flex: 1 1 auto; justify-content: space-between; gap: 6px; min-width: 0; }
+.libres.trrow > .key { flex: 1 1 0; width: auto !important; max-width: 52px; }
+/* le fond des touches suit la touche : les cinq capsules restent identiques quand elles s'étirent */
+.libres.trrow > .key img { width: calc(100% + 20px) !important; height: 54px !important; left: -10px !important; top: -10px; }
 /* [TRANSPORT] les quatre touches sont plus petites et descendues au ras du bas de la barre */
 .top .r1 > .libres { align-self: flex-end; }
 .pgk span { font-size: 10.5px; letter-spacing: .02em; margin-top: 9px; max-width: 78px; overflow: hidden; text-overflow: ellipsis; }

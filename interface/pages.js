@@ -7,13 +7,14 @@
  *   ■1 MIXEUR · ■2 ÉDITION · ■3 CLAVIER · ■4 EFFETS · ■5 MORPHING · ■6 RÉGLAGES
  *
  * Sur le SMC : ⏪ = MODE (les carrés ■1–■6 montrent les pages, celle en cours clignote ; un carré choisit, ⏪ annule) ;
- *   « » = page précédente / suivante. Partout pareil : ⏵ lecture / arrêt · ⏸ enregistrement à la volée (tenir) · ⏺ enregistrement ·
+ *   « » = page précédente / suivante ; la flèche ▶ du SMC (note 99) bascule le SHIFT de TAMBOUR à la place de sa
+ *   fonction de navigation (même action que la touche SHIFT de la barre). Partout pareil : ⏵ lecture / arrêt · ⏸ enregistrement à la volée (tenir) · ⏺ enregistrement ·
  *   ▲ ▼ piste précédente / suivante · faders = niveaux (sauf MORPHING : son A → son B) · V-pot poussé = valeur par défaut.
- *   ◀ ▶ et ⏩ : selon la page (écrit sous les onglets).
- * Pas de SHIFT sur le SMC (ce bouton n'envoie rien en MIDI) : la touche SHIFT de la barre le remplace à l'écran
- *   (la maintenir : ▶ = métronome, ↶ = rétablir). Pas d'appui long : chaque bouton fait une seule chose dans une page.
+ *   ◀ et ⏩ : selon la page (écrit sous les onglets). Le bouton SHIFT du boîtier n'envoie rien en MIDI.
+ *   La touche SHIFT de la barre (la maintenir : ▶ = métronome, ↶ = rétablir) fait la même chose à l'écran.
+ *   Pas d'appui long : chaque bouton fait une seule chose dans une page.
  *   Exception : page CLAVIER, SHIFT + S ouvre le SÉQUENCEUR 32 PAS (les 32 boutons deviennent les pas de la piste
- *   choisie ; SHIFT + S encore = pas 33–64) et SHIFT + M rend le clavier 32 notes.
+ *   choisie ; SHIFT + S encore = pas 33–64) et SHIFT + M ou SEL rend le clavier 32 notes.
  *
  * Chaque page est un petit tableau à part (ci-dessous) : rangées de boutons M, S, R, ■ (SEL), molettes, faders, ◀ ▶ ⏩.
  *   rangée : { t: résumé, l(n): étiquette du bouton, on(n): voyant, down(n), up(n), id(n): cible MIDI learn }
@@ -109,7 +110,7 @@ const PAGES = (() => {
   }
   // [SÉQUENCEUR 32 PAS] les mêmes 32 boutons deviennent les pas de la piste choisie :
   //   ■ = pas 1–8 · R = 9–16 · S = 17–24 · M = 25–32 (et, page 2, 33–40 … 57–64).
-  //   SHIFT + S entre dans le séquenceur (encore SHIFT + S : page 1 ⇄ page 2) ; SHIFT + M rend le clavier 32 notes.
+  //   SHIFT + S entre dans le séquenceur (encore SHIFT + S : page 1 ⇄ page 2) ; SHIFT + M ou SEL rend le clavier 32 notes.
   //   Un appui allume / éteint le pas ; avec SHIFT, il pose l'accent. Le pas en cours de lecture clignote.
   const seqBase = () => (ST.clavSeqPage | 0) * 32;
   const seqStep = (rw, c) => seqBase() + KROW[rw] * 8 + c;
@@ -122,11 +123,11 @@ const PAGES = (() => {
   }
   function seqTitre() {
     const T = TB.S.pat.t[ST.sel], a = seqBase() + 1, b = seqBase() + 32;
-    return 'SÉQ. 32 PAS · T' + (ST.sel + 1) + ' · ' + a + '–' + b + ' / ' + (T.len | 0) + ' · SHIFT+S ' + (ST.clavSeqPage ? 'PAS 1–32' : 'PAS 33–64') + ' · SHIFT+M CLAVIER';
+    return 'SÉQ. 32 PAS · T' + (ST.sel + 1) + ' · ' + a + '–' + b + ' / ' + (T.len | 0) + ' · SHIFT+S ' + (ST.clavSeqPage ? 'PAS 1–32' : 'PAS 33–64') + ' · SHIFT+M/SEL CLAVIER';
   }
   function seqToggle(rw, c) {
-    // SHIFT + M : le clavier 32 notes · SHIFT + S : page 1 ⇄ page 2 · sinon un appui allume / éteint le pas
-    if (ST.shift && rw === 'M') { seqMode(0, 0); toast('CLAVIER 32 NOTES · T' + (ST.sel + 1) + ' · SHIFT+S = SÉQUENCEUR 32 PAS'); CTRL.emit('state', 'btn'); return; }
+    // SHIFT + M ou SHIFT + SEL : le clavier 32 notes · SHIFT + S : page 1 ⇄ page 2 · sinon un appui allume / éteint le pas
+    if (ST.shift && (rw === 'M' || rw === 'SEL')) { seqMode(0, 0); toast('CLAVIER 32 NOTES · T' + (ST.sel + 1) + ' · SHIFT+S = SÉQUENCEUR 32 PAS'); CTRL.emit('state', 'btn'); return; }
     if (ST.shift && rw === 'S') { seqMode(1, ST.clavSeqPage ? 0 : 1); toast(seqTitre()); CTRL.emit('state', 'btn'); return; }
     const i = ST.sel, T = TB.S.pat.t[i], k = seqStep(rw, c);
     if (k >= T.s.length) return;

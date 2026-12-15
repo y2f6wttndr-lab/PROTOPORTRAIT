@@ -36,14 +36,37 @@ TB_MODULE({
   macros: [{ n: 'TIMBRE', d: [['bright', 0.1, 0.9]] }, { n: 'BRUIT', d: [['noise', 0, 0.9]] },
     { n: 'JEU', d: [['artic', 0, 1]] }, { n: 'POIDS', d: [['weight', 0.1, 0.9]] }],
   styles: { orchestrale: { n: 'Orchestre' }, jazz: { n: 'Jazz acoustique' }, cinema: { n: 'Cinématique' }, monde: { n: 'World' } },
+  // [SON DANS LE STYLE] tirage aléatoire dans le style choisi. Si un preset est sélectionné sur la piste,
+  // on reste dans sa famille d'instruments (ex. JAZZ + GUITARE-NYLON-02 → des guitares, variées au hasard) ;
+  // sinon on reprend les instruments du style, puis l'ensemble de la banque si le style est sur TOUS.
   random(kv, style, w, R) {
     const p = kv.p, u = (a, b) => a + R() * (b - a), j = (x, d) => Math.max(0, Math.min(1, x + (R() * 2 - 1) * d * (w || 1)));
-    const S = {
-      orchestrale: { inst: [2, 3, 4, 5][R() * 4 | 0], bright: 0.5, noise: 0.45, artic: 0.25, weight: 0.45 },
-      jazz: { inst: [0, 1, 7][R() * 3 | 0], bright: 0.6, noise: 0.55, artic: 0.55, weight: 0.4 },
-      cinema: { inst: [0, 6, 10][R() * 3 | 0], bright: 0.4, noise: 0.35, artic: 0.15, weight: 0.6 },
-      monde: { inst: [6, 7, 9][R() * 3 | 0], bright: 0.55, noise: 0.5, artic: 0.5, weight: 0.5 } }[style] || null;
-    if (S) { for (const k in S) p[k] = k === 'inst' ? S.inst : j(S[k], 0.15); }
+    const INSTR = ['PIANO FELT', 'GUITARE NYLON', 'CORDES LEGATO', 'FLÛTE BOIS', 'CLARINETTE', 'CUIVRE MUET',
+      'HARPÉGIONE', 'MARIMBA', 'CÉLESTA', 'VIBRA', 'GLASHARMONICA'];
+    // familles d'instruments par style (index dans TAB / INSTR)
+    const FAM = { orchestrale: [2, 3, 4, 5], jazz: [0, 1, 5, 7], cinema: [0, 6, 10, 2], monde: [6, 7, 9, 1] };
+    const T = {
+      orchestrale: { bright: 0.5, noise: 0.45, artic: 0.25, weight: 0.45 },
+      jazz: { bright: 0.6, noise: 0.55, artic: 0.55, weight: 0.4 },
+      cinema: { bright: 0.4, noise: 0.35, artic: 0.15, weight: 0.6 },
+      monde: { bright: 0.55, noise: 0.5, artic: 0.5, weight: 0.5 } };
+    // famille demandée par le preset choisi (le nom porte l'index : « GUITARE-NYLON-02 » → instrument 1)
+    let fam = null;
+    const pr = kv.preset && this.presets ? this.presets[kv.preset] : null;
+    if (pr && typeof pr.inst === 'number') {
+      const nom = (INSTR[pr.inst] || '').toUpperCase();
+      fam = INSTR.map((x, k) => (x.toUpperCase().slice(0, 5) === nom.slice(0, 5) ? k : -1)).filter((k) => k >= 0);
+      if (!fam.length) fam = [pr.inst];
+    }
+    // Le style n'est utilisé que s'il est explicite : randFull passe '' pour un tirage complet.
+    const st = (style && T[style]) ? style : '';
+    if (st) {
+      const base = T[st];
+      const pool = fam || FAM[st] || [];
+      p.inst = pool.length ? pool[R() * pool.length | 0] : R() * INSTR.length | 0;
+      for (const k in base) p[k] = j(base[k], 0.15);
+      p.det = u(0, 0.5); p.dyn = u(0.25, 0.9);
+    }
     else Object.assign(p, { inst: R() * 11 | 0, bright: u(0.2, 0.9), noise: u(0.1, 0.8), artic: u(0, 1),
       weight: u(0.2, 0.8), det: u(0, 0.6), dyn: u(0.2, 0.9) });
     kv.style = style || '';
