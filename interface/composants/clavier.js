@@ -3,6 +3,9 @@
  * Plusieurs doigts, glissando (le doigt qui glisse change de note) ; la note passe par la gamme de la piste si la tonalité
  * est allumée (racine maîtresse de la piste) ; elle s'enregistre dans les pas comme au clavier (CTRL.record).
  * Touches de la gamme marquées en magenta, touches jouées allumées. OCTAVE − / + : cibles CTRL « kboct:-1 » et « kboct:+1 ».
+ * Couleur du clavier (ST.kbCouleur, commune à toutes les instances) : NOTE = teinte fixe par demi-ton ; ACCORD = teinte de
+ * l'accord tenu + touches de l'accord cerclées ; CLASSIQUE = l'ancien magenta. Le bouton COUL. de l'en-tête (et celui de la
+ * façade portrait) fait défiler les modes ; cible CTRL « kbcoul » pour le MIDI learn.
  * KIT.clavier({ piste, titre, note }) : piste() → piste jouée (0–7) ; titre() → texte de l'en-tête (facultatif) ;
  * note(n, vel) → appelée à chaque touche jouée (facultatif : FREDONNE s'en sert pour corriger la note choisie).
  * Licence : GPL-3.0 (voir CREDITS.md).
