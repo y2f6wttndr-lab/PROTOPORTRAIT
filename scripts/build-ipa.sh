@@ -33,11 +33,13 @@ node outils/verifier.js
 echo "── dossier web/"
 rm -rf web out build
 mkdir -p web
+[ -d assets ] || die "dossier assets/ manquant : les touches et les platines ne seraient pas dans l'IPA."
 cp index.html audiotester.html midi-ios.js web/
-cp -R interface moteur fonts web/
+cp -R assets interface moteur fonts web/
 for f in web/index.html web/audiotester.html web/midi-ios.js \
          web/moteur/moteur.js web/moteur/engine/worklet.js web/moteur/engine/tambour-audio.js \
-         web/fonts/polices.css; do
+         web/fonts/polices.css web/assets/argent/plate_2x.png web/assets/argent/btn_M_on_2x.png \
+         web/assets/bar_play_on_2x.png; do
   [ -f "$f" ] || die "$f manque dans web/"
 done
 
