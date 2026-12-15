@@ -320,8 +320,8 @@ function detectLegato(parts, o) {
       const a = parts[run[run.length - 1]], b = parts[j];
       const gap = b.t - (a.t + a.d);
       if (gap > joint) break;
-      if (b.tt && b.tt.sep) break;                       // attaque franche entendue entre les deux : pas lié
-      if (Math.abs(median(b.v) - median(a.v)) < 0.7) break;  // même hauteur : rien à relier, juste une note tenue
+      if (b.sep) break;                                  // attaque franche entendue entre les deux : pas lié
+      if (Math.abs(b.raw - a.raw) < 0.7) break;              // même hauteur : rien à relier, juste une note tenue
       run.push(j); used.add(j);
     }
     if (run.length > 1) {

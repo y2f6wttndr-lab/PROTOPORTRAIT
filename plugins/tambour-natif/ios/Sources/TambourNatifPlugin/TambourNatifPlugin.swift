@@ -79,6 +79,9 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
     private var enregistreur: AVAudioRecorder?
     private var enregistreurFichier: URL?
     private var enregistreurNiveau: DispatchSourceTimer?
+    // [FREDONNE · COURBE] position de lecture du PCM déjà envoyé à la page pendant la prise native
+    private var pcmDebut = -1
+    private var pcmLu = 0
     private var tcLastStart = Date.distantPast
     private var wantedBuffer: Double = 0   // [TAMPON] secondes, demandé par la page (RÉGLAGES › AUDIO › LATENCE) ; 0 = laisser iOS
     private let tcDec = TCDecoder()
@@ -400,6 +403,8 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             self.enregistreur = r
             self.micFige = true   // l'entrée est arrêtée pour toute la prise
             self.enregistreurFichier = url
+            self.pcmDebut = -1
+            self.pcmLu = 0
             self.demarrerNiveauMicro()
             // la prise s'arrête seule à la fin ; la page lit le fichier un peu après (micStop)
             DispatchQueue.main.asyncAfter(deadline: .now() + sec) { [weak self] in
@@ -485,10 +490,36 @@ public class TambourNatifPlugin: CAPPlugin, CAPBridgedPlugin {
             r.updateMeters()
             let n = pow(10.0, Double(r.averagePower(forChannel: 0)) / 20.0)
             let c = pow(10.0, Double(r.peakPower(forChannel: 0)) / 20.0)
-            self.notifyListeners("micNiveau", data: ["niveau": n, "crete": c])
+            var data: [String: Any] = ["niveau": n, "crete": c]
+            // [COURBE] on envoie aussi les nouveaux échantillons PCM : la page trace la hauteur pendant la prise
+            // native, sans repasser par WebKit (qui capte le mauvais micro sur iPad).
+            if let pcm = self.lirePcm() {
+                data["pcm"] = pcm
+                data["sr"] = 24000
+            }
+            self.notifyListeners("micNiveau", data: data)
         }
         t.resume()
         enregistreurNiveau = t
+    }
+
+    // [FREDONNE · COURBE] relit la fin du WAV en cours et rend les nouveaux échantillons PCM en base64.
+    // L'en-tête RIFF est repéré une fois (« data » + taille sur 4 octets) ; on ne renvoie que des paires d'octets.
+    private func lirePcm() -> String? {
+        guard let url = enregistreurFichier, let d = try? Data(contentsOf: url), d.count > 44 else { return nil }
+        if pcmDebut < 0 {
+            let sig = Data("data".utf8)
+            let fin = min(d.count, 65536)
+            guard fin > 16, let r = d.range(of: sig, options: [], in: 12..<fin) else { return nil }
+            pcmDebut = r.upperBound + 4            // « data », taille du chunk (4 octets), puis les échantillons
+            pcmLu = pcmDebut
+        }
+        let dispo = d.count - pcmLu
+        let n = (dispo / 2) * 2
+        guard n > 0 else { return nil }
+        let pcm = d.subdata(in: pcmLu..<(pcmLu + n))
+        pcmLu += n
+        return pcm.base64EncodedString()
     }
 
     private func arreterNiveauMicro() {
@@ -1125,4 +1156,3 @@ extension TambourNatifPlugin: NetServiceBrowserDelegate, NetServiceDelegate {
         notifyListeners("midiNetwork", data: ["sessions": netVus])
     }
 }
-
