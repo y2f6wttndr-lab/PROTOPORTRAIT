@@ -24,6 +24,18 @@ const KEYS = (() => {
   };
   const tonOn = () => !!TB.tonal.get().on;
   const played = (n, i = ST.sel) => (tonOn() && KB.snap ? TB.tonal.snap(n, TB.S.kit.v[i].mr) : n);
+  // [SMART KEY] note de la case col (0–7) de la rangée-piste i : 8 degrés de la gamme en cours,
+  // ou 8 demi-tons si la tonalité est coupée. Sert à la matrice SMART KEY (ui-pistes.js).
+  function smartKeyNote(i, col) {
+    const c = Math.max(0, Math.min(7, col | 0));
+    let off = c;
+    if (tonOn()) {
+      let sc = [0, 2, 4, 5, 7, 9, 11];
+      try { const T = TB.tonal.get(), S = TB.tonal.SCALES[T.sc]; if (S && S.i && S.i.length) sc = S.i; } catch (e) { /* gamme majeure */ }
+      off = 12 * Math.floor(c / sc.length) + sc[c % sc.length];
+    }
+    return clamp(baseOf(i) + off, 0, 127);
+  }
 
   // ---------- tonalité (le panneau de l'écran CLAVIER) ----------
   function tonalPanel(compact) {
@@ -71,25 +83,123 @@ const KEYS = (() => {
   const oct = (d) => { const i = ST.sel; KB.base[i] = clamp(baseOf(i) + 12 * d, 0, 96); toast('OCTAVE ' + noteName(baseOf(i)) + '–' + noteName(baseOf(i) + 24)); };
 
   // ---------- jouer une note (écran, clavier d'ordinateur, page CLAVIER du SMC) ----------
-  function start(pid, note, vel) {
-    const i = ST.sel, kv = TB.S.kit.v[i], n = played(note, i);
+  // Mode intelligent actif (SMART, moteur/modes/smartMode.js) : la touche déclenche un accord /
+  // un accompagnement / une couche au lieu d'une note brute. T1-T8 et le flux classique sont intacts.
+  // TAMBOUR : sur une piste batterie, une figure percussive est envoyée à TB.hit (sans noteOff).
+  function planifierTambour(i, fig, vel) {
+    if (!fig || !fig.notes) return;
+    for (const e of fig.notes) {
+      const nt = Math.max(-96, Math.min(96, Math.round((e.note != null ? e.note : 60) - 60)));
+      const v = Math.max(0, Math.min(1, ((e.velocity == null ? 110 : e.velocity) / 127) * vel));
+      setTimeout(() => { try { TB.hit(i, v, nt); } catch (err) { /* moteur pas prêt */ } }, Math.max(0, (e.timing || 0) * 1000));
+    }
+  }
+  function smartAutoTambour(i, n, vel) {
+    planifierTambour(i, SMART.genererMotifTambour(n, SMART.parametres.style), vel);
+  }
+  function smartJoue(i, n, vel) {
+    const S = SMART, kv = TB.S.kit.v[i], comp = S.comportementPreset(i), v = Math.round(vel * 127);
+    S.figure = null;   // [SMART] événements de la dernière figure (pour l'enregistrement dans le séquenceur)
+    if (kv.type === 'drum') {
+      S.lastNote = n;
+      if (S.mode === 'tambour') { const fig = S.genererTambour(n); S.figure = fig.notes; planifierTambour(i, fig, vel); return true; }
+      if (S.mode === 'accord') { const fig = S.genererAccordTambour(n, S.parametres.accordType); S.figure = fig.notes; planifierTambour(i, fig, vel); return true; }
+      if (S.mode === 'auto') { smartAutoTambour(i, n, vel); return true; }
+      if (S.mode === 'evolution') { const fig = S.genererCoucheTambour(n, S.couches.length + 1); S.figure = fig.notes; planifierTambour(i, fig, vel); return true; }
+      return false;
+    }
+    if (S.mode === 'accord') {
+      const acc = S.genererAccord(n, comp.accord || {}, S.parametres.accordType);
+      S.figure = acc.notes;
+      for (const e of acc.notes) {
+        const nn = Math.max(0, Math.min(127, e.note));
+        setTimeout(() => {
+          TB.noteOn(i, nn, (e.velocity || 127) / 127 * vel);
+          setTimeout(() => TB.noteOff(i, nn), Math.max(90, 420 * S.parametres.duree));
+        }, Math.max(0, (e.timing || 0) * 1000));
+      }
+      return true;
+    }
+    if (S.mode === 'auto') {
+      S.lastNote = n;
+      smartAutoJoue(i, n, vel, comp);
+      return true;
+    }
+    if (S.mode === 'evolution') {
+      const c = S.genererCouche(n, comp.evolution || {}, S.couches.length + 1);
+      S.figure = c.notes.map((nn) => ({ note: nn, timing: 0, velocity: c.velocity || 127 }));
+      for (const nn of c.notes) {
+        const q = Math.max(0, Math.min(127, nn));
+        TB.noteOn(i, q, (c.velocity || 127) / 127 * vel);
+        setTimeout(() => TB.noteOff(i, q), 520);
+      }
+      // les couches déjà empilées continuent de sonner à chaque appui (cumul visible à l'oreille)
+      return true;
+    }
+    return false;
+  }
+  // AUTO : la note guidée déclenche l'accompagnement complet sur les pistes choisies
+  function smartAutoJoue(i, n, vel, comp) {
+    if (TB.S.kit.v[i].type === 'drum') { smartAutoTambour(i, n, vel); return; }
+    const S = SMART, style = S.parametres.style, acc = S.genererAccompagnement(n, comp.auto || {}, style);
+    const role = S.parametres.role;
+    const pisteCible = { '1': 0, '7': 6, 'batterie': 0, 'toutes': -1 }[S.parametres.pistes];
+    const jouerSur = (pisteIdx, evts, transposeOct = 0) => {
+      if (pisteIdx < 0 || pisteIdx > 7) return;
+      for (const e of evts) {
+        const nn = Math.max(0, Math.min(127, (e.note | 0) + transposeOct * 12));
+        setTimeout(() => {
+          if (role === 'basse' && nn < 48) TB.noteOn(pisteIdx, nn, (e.velocity || 127) / 127 * vel * 0.9);
+          else TB.noteOn(pisteIdx, nn, (e.velocity || 127) / 127 * vel * 0.8);
+          setTimeout(() => TB.noteOff(pisteIdx, nn), 380);
+        }, Math.max(0, (e.timing || 0) * 1000));
+      }
+    };
+    // rôle du clavier : guide → la note principale reste jouée par start() ; accord → comping complet
+    if (role !== 'guide') jouerSur(i, acc.principale);
+    if (style === 'orchestre') { jouerSur(2, acc.cordes); jouerSur(3, acc.vents); jouerSur(4, acc.harpe); }
+    if (style === 'jazz') { jouerSur(0, acc.basse, -12); jouerSur(5, acc.drum); if (role !== 'guide') jouerSur(3, acc.principale); }
+    if (style === 'cinema') { jouerSur(1, acc.pad, -12); jouerSur(6, acc.percussion); }
+    if (style === 'world') { jouerSur(7, acc.rhythm); jouerSur(2, acc.melody); }
+    if (pisteCible >= 0 && pisteCible !== i) jouerSur(pisteCible, acc.principale);
+  }
+  // horloge AUTO : tant que le mode est actif, l'accompagnement se répète au tempo (note guide = dernière touchée)
+  if (typeof SMART !== 'undefined') {
+    SMART.onAutoTick = (tick) => {
+      try {
+        if (!TB.ctx || SMART.mode !== 'auto') return;
+        const i = ST.sel, comp = SMART.comportementPreset(i);
+        smartAutoJoue(i, SMART.lastNote, 0.7, comp);
+      } catch (e) { /* rien */ }
+    };
+  }
+
+  function start(pid, note, vel, track) {
+    const i = track == null ? ST.sel : track, kv = TB.S.kit.v[i], n = played(note, i);
     if (!TB.ctx) { toast('TOUCHEZ L’ÉCRAN DE DÉMARRAGE POUR ALLUMER LE SON'); return; }
-    if (kv.type === 'drum') TB.hit(i, vel, n - 60); else TB.noteOn(i, n, vel);
+    let smart = false;
+    if (typeof SMART !== 'undefined' && SMART.actif) smart = smartJoue(i, n, vel);
+    if (!smart) {
+      if (kv.type === 'drum') TB.hit(i, vel, n - 60); else TB.noteOn(i, n, vel);
+    }
+    const fig = smart && SMART.figure ? SMART.figure : null;
     let rec = null;
-    if (KB.mode === 1 && !TB.playing) stepWrite(i, n, vel);
-    else rec = CTRL.record(i, n, vel);
-    KB.act.set(pid, { i, n, note, rec, drum: kv.type === 'drum' });
+    if (KB.mode === 1 && !TB.playing) stepWrite(i, n, vel, fig);
+    else rec = CTRL.record(i, n, vel, false, fig);
+    KB.act.set(pid, { i, n, note, rec, drum: kv.type === 'drum', smart });
     ST.flash[i] = performance.now();
   }
   function stop(pid) {
     const a = KB.act.get(pid); if (!a) return; KB.act.delete(pid);
-    if (!a.drum) TB.noteOff(a.i, a.n);
+    if (!a.drum && !a.smart) TB.noteOff(a.i, a.n);
     if (a.rec) CTRL.recordEnd(a.rec);
   }
-  function stepWrite(i, n, vel) {
+  function stepWrite(i, n, vel, events) {
     const T = TB.S.pat.t[i], kv = TB.S.kit.v[i], L = Math.max(1, T.len), k = KB.step % L, st = T.s[k];
     st.on = 1; st.acc = vel > 0.86 ? 1 : 0; st.nt = Math.round(kv.type === 'drum' ? n - 60 : n - kv.root - TB.transpose.get());   // sans plafond : une note hors ±24 demi-tons reste juste
     if (kv.type !== 'drum') st.gt = KB.gt;
+    const sm = events && events.length ? CTRL.smartFigure(i, events) : null;
+    if (sm) st.sm = sm; else delete st.sm;
     KB.step = (k + 1) % L; save();
   }
 
@@ -175,6 +285,96 @@ const KEYS = (() => {
     const ton = tonalPanel(true);
     const tTitle = h('div', { class: 'kb-t' }, 'TONALITÉ');
     const tBox = h('div', { class: 'kb-scr tn-scr' }, tTitle, ton, h('div', { class: 'rglass' }));
+
+    // ---------- 🎮 MODES DE JEU (panneau ajouté dans l'espace libre, sous le bandeau T1-T8) ----------
+    // T1-T8 ne sont PAS modifiés : ce panneau pilote uniquement SMART (moteur/modes/smartMode.js).
+    let modesBox = null;
+    if (typeof SMART !== 'undefined') {
+      const seg2 = (opts, cur, on) => { const s = seg(opts.map((o) => ({ n: o[0], v: o[1] })), cur, on); s.classList.add('wrap'); return s; };
+      const st = SMART.parametres;
+      const titreM = h('div', { class: 'kb-t' }, '🎮 MODES DE JEU');
+      const MODE_ORDER = [['NOTE', 'note'], ['ACCORD', 'accord'], ['AUTO', 'auto'], ['ÉVOLUTION', 'evolution'], ['TAMBOUR', 'tambour']];
+      const modesRow = seg2(MODE_ORDER, SMART.mode, (v) => {
+        SMART.setMode(v); CTRL.emit('state', 'modes'); toast('MODE ' + v.toUpperCase() + (v === 'note' ? ' · CLAVIER CLASSIQUE' : ''));
+      });
+      const accordInfo = h('div', { class: 'tn-note' }, '');
+      const smAccord = h('div', { class: 'sm-sub' });
+      smAccord.append(h('div', { class: 'tn-k sm' }, 'TYPE D’ACCORD'),
+        seg2([['Root', 'root'], ['1er', '1er'], ['2ème', '2ème'], ['7ème', '7ème'], ['9ème', '9ème'], ['Arpège', 'arpège']], st.accordType, (v) => { st.accordType = v; }),
+        h('div', { class: 'tn-k sm' }, 'VOICING'),
+        seg2([['Bloc', 'bloc'], ['Ouvert', 'ouvert'], ['Serré', 'serré'], ['Spread', 'spread']], st.voicing, (v) => { st.voicing = v; }),
+        h('div', { class: 'tn-k sm' }, 'DURÉE'),
+        seg2([['25 %', 0.25], ['50 %', 0.5], ['75 %', 0.75], ['100 %', 1]], st.duree, (v) => { st.duree = v; }),
+        accordInfo);
+      const autoInfo = h('div', { class: 'tn-note' }, '');
+      const smAuto = h('div', { class: 'sm-sub' });
+      smAuto.append(h('div', { class: 'tn-k sm' }, 'STYLE'),
+        seg2([['Orchestre', 'orchestre'], ['Jazz', 'jazz'], ['Cinéma', 'cinema'], ['World', 'world']], st.style, (v) => { st.style = v; SMART._autoStart(); }),
+        h('div', { class: 'tn-k sm' }, 'PISTES ACCOMPAGNÉES'),
+        seg2([['Piste 1', '1'], ['Piste 7', '7'], ['Batterie', 'batterie'], ['Toutes', 'toutes']], st.pistes, (v) => { st.pistes = v; }),
+        h('div', { class: 'tn-k sm' }, 'RÔLE DU CLAVIER'),
+        seg2([['Guide', 'guide'], ['Accord', 'accord'], ['Mélodie', 'melodie'], ['Basse', 'basse']], st.role, (v) => { st.role = v; }),
+        autoInfo);
+      const smEvo = h('div', { class: 'sm-sub' });
+      const evoInfo = h('span', { class: 'tn-note' }, '');
+      const coupeBtn = h('button', { class: 'sbtn' }, 'TOUT COUPER');   // reset : même geste que la SÉCURITÉ existante
+      press(coupeBtn, { tap: () => { SMART.evolutionLayerReset(); toast('COUCHES COUPÉES'); } });
+      smEvo.append(h('div', { class: 'tn-k sm' }, 'ACCUMULATION'),
+        seg2([['Cumul', 'cumul'], ['Remplace', 'remplace'], ['Fusion', 'fusion']], st.accumulation, (v) => { st.accumulation = v; }),
+        h('div', { class: 'tn-k sm' }, 'COMPLEXITÉ MAX'),
+        seg2([['Simple', 'simple'], ['Modéré', 'modere'], ['Riche', 'riche'], ['Maxi', 'maxi']], st.complexite, (v) => { st.complexite = v; }),
+        h('div', { class: 'tn-row' }, h('span', { class: 'tn-k sm' }, 'RESET'), coupeBtn, evoInfo));
+      // ---------- TAMBOUR : fonctions live sur une piste batterie ----------
+      const smTambour = h('div', { class: 'sm-sub' });
+      const tambourInfo = h('div', { class: 'tn-note' }, '');
+      const stT = st.tambour || (st.tambour = { roulement: 2, flam: 0.4, ghost: 0, accent: 0.5 });
+      const fillBtn = h('button', { class: 'sbtn' }, 'FILL');
+      press(fillBtn, { tap: () => {
+        const i = ST.sel, kv = TB.S.kit.v[i];
+        if (kv.type !== 'drum') { toast('CHOISISSEZ UNE PISTE BATTERIE POUR LE REMPLISSAGE'); return; }
+        if (!TB.ctx) { toast('TOUCHEZ L’ÉCRAN DE DÉMARRAGE POUR ALLUMER LE SON'); return; }
+        const n = SMART.lastNote != null ? SMART.lastNote : baseOf(i), fig = SMART.genererFill(n);
+        planifierTambour(i, fig, 0.9);
+        // [SMART] en direct sur une piste armée, le FILL s'écrit comme une figure dans le pas courant.
+        if (TB.playing && (ST.arm[i] || ST.rec || ST.recHold)) CTRL.record(i, n, 0.9, false, fig.notes);
+      } });
+      smTambour.append(
+        h('div', { class: 'tn-k sm' }, 'ROULEMENT'),
+        seg2([['1', 1], ['2', 2], ['4', 4], ['8', 8]], stT.roulement, (v) => { stT.roulement = v; }),
+        h('div', { class: 'tn-k sm' }, 'FLAM'),
+        seg2([['OFF', 0], ['LÉGER', 0.45], ['FORT', 0.8]], stT.flam, (v) => { stT.flam = v; }),
+        h('div', { class: 'tn-k sm' }, 'GHOST'),
+        seg2([['OFF', 0], ['LÉGER', 0.35], ['FORT', 0.7]], stT.ghost, (v) => { stT.ghost = v; }),
+        h('div', { class: 'tn-k sm' }, 'ACCENT'),
+        seg2([['OFF', 0], ['MOYEN', 0.5], ['FORT', 1]], stT.accent, (v) => { stT.accent = v; }),
+        h('div', { class: 'tn-row' }, h('span', { class: 'tn-k sm' }, 'REMPLISSAGE'), fillBtn),
+        tambourInfo);
+      const sl = (label, k) => {
+        const val = h('span', { class: 'sm-v' }, Math.round(st[k] * 100) + '%');
+        const inp = h('input', { type: 'range', min: 0, max: 100, value: Math.round(st[k] * 100) });
+        inp.addEventListener('input', () => { st[k] = (+inp.value) / 100; val.textContent = inp.value + '%'; });
+        return h('div', { class: 'sm-slider' }, h('label', {}, label), inp, val);
+      };
+      const smParams = h('div', { class: 'sm-params' }, sl('INTENSITY', 'intensity'), sl('SWING', 'swing'), sl('HUMANIZE', 'humanize'));
+      modesBox = h('div', { class: 'kb-scr sm-scr' }, titreM, modesRow, smAccord, smAuto, smEvo, smTambour, smParams, h('div', { class: 'rglass' }));
+      modesBox.sync = () => {
+        [...modesRow.children].forEach((b, k) => b.classList.toggle('on', MODE_ORDER[k][1] === SMART.mode));
+        smAccord.style.display = SMART.mode === 'accord' ? '' : 'none';
+        smAuto.style.display = SMART.mode === 'auto' ? '' : 'none';
+        smEvo.style.display = SMART.mode === 'evolution' ? '' : 'none';
+        smTambour.style.display = SMART.mode === 'tambour' ? '' : 'none';
+        smParams.style.display = SMART.mode === 'note' ? 'none' : '';
+        modesBox.classList.toggle('mode-on', !!SMART.actif);
+        evoInfo.textContent = SMART.mode === 'evolution' ? SMART.couches.length + ' / ' + SMART.complexiteMax + ' COUCHES' : '';
+        const drum = TB.S.kit.v[ST.sel].type === 'drum';
+        accordInfo.textContent = drum ? 'PISTE BATTERIE : 1ER = FLAM · 2ÈME = DOUBLE · 7ÈME = ROULEMENT · 9ÈME = LONG · ARPÈGE = FILL.' : '';
+        autoInfo.textContent = drum ? 'PISTE BATTERIE : LE STYLE CHOISI GÉNÈRE UN MOTIF RÉPÉTÉ SUR CETTE PISTE.' : '';
+        tambourInfo.textContent = drum
+          ? 'ROULEMENT = SUITE DE COUPS · FLAM = NOTE DE GRÂCE · GHOST = COUPS ÉTOUFFÉS · ACCENT = CONTRASTE.'
+          : 'FONCTIONS TAMBOUR : CHOISISSEZ UNE PISTE BATTERIE (T1–T4).';
+      };
+      modesBox.sync();
+    }
 
     // panneau enregistrement
     const modeSeg = h('div', { class: 'kb-slot' });
@@ -348,7 +548,7 @@ const KEYS = (() => {
     // le bandeau lui-même est le composant clavier du kit (ui-base.js), pas cet écran : ÉPINGLER = action CTRL « kbpin » (apprenable)
     press(pinK, { tap: () => CTRL.fire('kbpin'), id: 'kbpin' });
     head.append(zoneK, pinK);
-    const mid = h('div', { class: 'kb-mid' }, tBox, rBox);
+    const mid = h('div', { class: 'kb-mid' }, tBox, rBox, ...(modesBox ? [modesBox] : []));
     const kbdCase = h('div', { class: 'kbd-case' }, kbd);
     const tools = h('div', { class: 'kb-tools' }, memK, ttsK);
     kbdBox = kbdCase;
@@ -377,7 +577,7 @@ const KEYS = (() => {
           if (zs !== zsig) { zsig = zs; for (const k of keys) if (k.seq != null) { k.e.classList.toggle('full', !!L[k.seq]); k.e.classList.toggle('cur', k.seq === cur); k.e.classList.toggle('pend', k.seq === pd && !!bl); } }
         }
         octV.textContent = noteName(base) + '–' + noteName(base + 24);
-        ton.sync(); arpSync(); { const T0 = TB.tonal.get(), t = 'TONALITÉ · ' + (T0.on ? N()[T0.root] + ' ' + TB.tonal.SCALES[T0.sc].n.toUpperCase() : 'COUPÉE'); if (tTitle.textContent !== t) tTitle.textContent = t; }
+        ton.sync(); arpSync(); if (modesBox) modesBox.sync(); { const T0 = TB.tonal.get(), t = 'TONALITÉ · ' + (T0.on ? N()[T0.root] + ' ' + TB.tonal.SCALES[T0.sc].n.toUpperCase() : 'COUPÉE'); if (tTitle.textContent !== t) tTitle.textContent = t; }
         if (KB.step >= L) KB.step = 0;
         curV.textContent = 'PAS ' + (KB.step + 1) + ' / ' + L;
         // touches : gamme, racine, enfoncées
@@ -410,5 +610,5 @@ const KEYS = (() => {
       enter() { lastSig = ''; }
     };
   }
-  return { build, tonalPop, tonalPanel, start, stop, baseOf, oct, KB, arpCible };
+  return { build, tonalPop, tonalPanel, start, stop, baseOf, oct, KB, arpCible, smartKeyNote };
 })();

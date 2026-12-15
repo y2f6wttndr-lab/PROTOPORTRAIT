@@ -17,7 +17,20 @@ const MODES = (() => {
   // ---------- séquence (piste choisie) ----------
   const stepT = () => TB.S.pat.t[ST.sel];
   function auditionStep(i, idx) {
-    if (!TB.ctx) return; const st = TB.S.pat.t[i].s[idx];
+    if (!TB.ctx) return; const st = TB.S.pat.t[i].s[idx], T = TB.S.pat.t[i];
+    // [SMART] un pas-figure se réécoute avec tous ses événements, pas seulement sa note de base.
+    if (Array.isArray(st.sm) && st.sm.length) {
+      const dur = 60 / TB.S.bpm / 4 * DIVS[T.div] / MULS[T.mul];
+      for (const e of st.sm) {
+        if (!e) continue;
+        const v = Math.max(0.05, Math.min(1, e.v == null ? 0.8 : +e.v)) * (st.acc ? 1 : 0.8);
+        setTimeout(() => {
+          if (TB.KIND[i] === 'drum') TB.hit(i, v, TB.tonal.stepNote(i, e.nt || 0));
+          else { const n = TB.tonal.stepNote(i, e.nt || 0); TB.noteOn(i, n, v); setTimeout(() => TB.noteOff(i, n), Math.max(90, dur * 850)); }
+        }, Math.max(0, +e.o || 0) * dur * 1000);
+      }
+      return;
+    }
     if (TB.KIND[i] === 'drum') TB.hit(i, st.acc ? 1 : 0.8, TB.tonal.stepNote(i, st.nt || 0));
     else { const n = TB.tonal.stepNote(i, st.nt || 0); TB.noteOn(i, n, 0.8); setTimeout(() => TB.noteOff(i, n), 260); }
   }
@@ -47,7 +60,7 @@ const MODES = (() => {
     l: () => 'PAS ' + (rowIdx(n) + 1),
     v: () => { const T = stepT(), k = rowIdx(n); return k < 64 ? noteText(ST.sel, T.s[k].nt || 0) + (T.s[k].on && k < T.len ? '' : ' ·') : '—'; },
     x: () => { const k = rowIdx(n); return k < 64 ? ((stepT().s[k].nt || 0) + 24) / 48 : 0.5; },
-    d: (s) => { const T = stepT(), k = rowIdx(n); if (k > 63) return; const st = T.s[k]; st.nt = clamp((st.nt || 0) + s, -24, 24);
+    d: (s) => { const T = stepT(), k = rowIdx(n); if (k > 63) return; const st = T.s[k]; st.nt = clamp((st.nt || 0) + s, -24, 24); delete st.sm;
       if (!st.on) { if (k >= T.len) { T.len = Math.min(64, Math.ceil((k + 1) / 8) * 8); TB.seq.resync(ST.sel); } st.on = 1; }
       ST.stepLast = k; if (!TB.playing) auditionStep(ST.sel, k); }
   }));

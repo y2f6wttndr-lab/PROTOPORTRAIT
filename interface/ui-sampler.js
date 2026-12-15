@@ -291,7 +291,7 @@ const SAMPLER = (() => {
         const sr = B.samples[S].buf.sampleRate, a0 = sl[0].z.s0, fin = Math.max(...sl.map((x) => x.z.e0));
         if (!linkedTo(b)) link(b, true); if ((TB.S.kit.v[i].p.map | 0) !== 1) TB.setParam(i, 'map', 1);
         const T = TB.S.pat.t[i], kv = TB.S.kit.v[i], dur = 60 / TB.S.bpm / 4 * CTRL.DIVS[T.div] / CTRL.MULS[T.mul];
-        let perdus = 0; for (const st of T.s) st.on = 0;
+        let perdus = 0; for (const st of T.s) { st.on = 0; delete st.sm; }
         for (const x of sl) {
           const k = Math.round((x.z.s0 - a0) / sr / dur); if (k >= T.s.length) { perdus++; continue; }
           Object.assign(T.s[k], { on: 1, acc: 0, rat: 1, pr: 0, odds: 0, nt: SMP.PADN + x.k - kv.root, gt: Math.max(0.25, Math.round((x.z.e0 - x.z.s0) / sr / dur * 4) / 4) });

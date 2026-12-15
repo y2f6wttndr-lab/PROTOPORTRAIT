@@ -656,7 +656,7 @@ const FREDONNE = (() => {
     const b = B(), bpm = TB.S.bpm || 120;
     const ecrire = (i, liste, nt) => {
       const T = TB.S.pat.t[i], dur = 60 / bpm / 4 * CTRL.DIVS[T.div] / CTRL.MULS[T.mul];
-      let perdus = 0; for (const st of T.s) st.on = 0;
+      let perdus = 0; for (const st of T.s) { st.on = 0; delete st.sm; }
       for (const n of liste) {
         const k = Math.round(n.t / dur); if (k >= T.s.length) { perdus++; continue; }
         Object.assign(T.s[k], { on: 1, acc: velOf(n) >= 0.85 ? 1 : 0, rat: 1, pr: 0, odds: 0, nt: nt(n), gt: Math.max(0.25, Math.round(dureeDe(n) / dur * 4) / 4) });

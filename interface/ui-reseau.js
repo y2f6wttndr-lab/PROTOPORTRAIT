@@ -135,7 +135,7 @@ const NET = (() => {
   function pas(r, on, acc) {
     const i = Math.max(0, Math.min(7, +r.arg | 0)), k = Math.max(0, Math.min(63, +r.arg2 | 0)), T = TB.S.pat.t[i], st = T.s[k];
     if (acc) { if (on !== false) { st.on = 1; st.acc = 1; } else st.acc = 0; }
-    else { if (on !== false && k >= T.len) { T.len = Math.min(64, Math.ceil((k + 1) / 8) * 8); TB.seq.resync(i); } st.on = on !== false ? 1 : 0; if (!st.on) st.acc = 0; }
+    else { if (on !== false && k >= T.len) { T.len = Math.min(64, Math.ceil((k + 1) / 8) * 8); TB.seq.resync(i); } st.on = on !== false ? 1 : 0; if (!st.on) st.acc = 0; delete st.sm; }
     CTRL.emit('pattern', i); CTRL.commitSoon(300);
   }
   CTRL.ext('pas', { fire: (r, on) => pas(r, on, false), label: (r) => 'PAS ' + ((+r.arg2 | 0) + 1) + ' DE T' + ((+r.arg | 0) + 1) });

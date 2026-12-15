@@ -362,7 +362,22 @@ const CTRL = (() => {
   // demi-tons pour un pas : relatif à la racine de la piste et à la transposition, SANS plafond (un plafond à ±24 transposait les notes hors plage)
   // piste de pads (TB.tonal.fixe) : la note écrite est le pad, sans la transposition
   const ntOf = (kv, note, i) => Math.round(kv.type === 'drum' ? note - 60 : note - kv.root - (i != null && TB.tonal.fixe && TB.tonal.fixe(i) ? 0 : TB.transpose.get()));
-  function record(i, note, vel, fromPad) {
+  // [SMART] une figure intelligente se range dans le pas : o = retard en pas, nt = note relative à la piste, v = vélocité 0..1.
+  function smartFigure(i, events, dur) {
+    const kv = TB.S.kit.v[i], T = TB.S.pat.t[i];
+    const d = dur || (60 / TB.S.bpm / 4 * (DIVS[T.div] || DIVS[0]) / (MULS[T.mul] || MULS[0]));
+    const out = [];
+    if (Array.isArray(events)) for (const e of events) {
+      if (!e || e.note == null) continue;
+      out.push({
+        o: Math.max(0, +e.timing || 0) / d,
+        nt: ntOf(kv, +e.note, i),
+        v: Math.max(0, Math.min(1, (e.velocity == null ? 127 : +e.velocity) / 127))
+      });
+    }
+    return out.length ? out : null;
+  }
+  function record(i, note, vel, fromPad, smartEvents) {
     if (!TB.ctx || !(ST.arm[i] || ST.rec || ST.recHold)) return;
     // [ARPÈGE] arpège allumé : la touche tenue ne s'écrit pas, ce sont les notes de l'arpège qui s'écrivent (recordArp)
     const arp = TB.KIND[i] !== 'drum' && TB.arp && TB.arp.get(i).on;
@@ -371,6 +386,7 @@ const CTRL = (() => {
       // ● armé : la note lance la lecture et s'écrit au premier pas
       TB.play(); if (arp) return; const T = TB.S.pat.t[i], st = T.s[0], kv = TB.S.kit.v[i], dur = 60 / TB.S.bpm / 4 * DIVS[T.div] / MULS[T.mul];
       st.on = 1; st.acc = vel > 0.86 ? 1 : 0; if (note != null) st.nt = ntOf(kv, note, i); if (kv.type !== 'drum') st.gt = 1;
+      const sm0 = smartEvents ? smartFigure(i, smartEvents, dur) : null; if (sm0) st.sm = sm0; else delete st.sm;
       emit('pattern', i); commitSoon(300); return { i, k: 0, t: TB.ctx.currentTime, dur, st };
     }
     if (arp) return;
@@ -382,6 +398,7 @@ const CTRL = (() => {
     st.on = 1; st.acc = vel > 0.86 ? 1 : 0;
     if (note != null) st.nt = ntOf(kv, note, i);
     if (kv.type !== 'drum') st.gt = 1;
+    const sm = smartEvents ? smartFigure(i, smartEvents, dur) : null; if (sm) st.sm = sm; else delete st.sm;
     emit('pattern', i); commitSoon(300);
     return { i, k, t: now, dur, st };
   }
@@ -406,12 +423,13 @@ const CTRL = (() => {
     // les octaves de l'arpège peuvent dépasser ±24 demi-tons : la note est ramenée par octaves dans la plage des pas
     let nt = e.n - kv.root - TB.transpose.get(); while (nt > 24) nt -= 12; while (nt < -24) nt += 12;
     st.on = 1; st.acc = (e.vel || 0.8) > 0.86 ? 1 : 0; st.nt = nt;
+    delete st.sm;   // [SMART] l'arpège réécrit le pas : il remplace une éventuelle figure intelligente
     const n = (e.g || dur) / dur; let g = 1, bd = 1e9;
     for (const x of GTS) { const d = Math.abs(Math.log(Math.max(0.05, n) / x)); if (d < bd) { bd = d; g = x; } }
     st.gt = g;
     emit('pattern', i); commitSoon(300);
   }
-  api.record = record; api.recordEnd = recordEnd; api.recordArp = recordArp;
+  api.record = record; api.recordEnd = recordEnd; api.recordArp = recordArp; api.smartFigure = smartFigure;
 
   // ---- sauvegarde de l'interface (le motif et les sons sont sauvés par le moteur) ----
   const KEY = 'tambour5.interface.v1';
@@ -501,5 +519,3 @@ const CTRL = (() => {
   };
   return api;
 })();
-
-

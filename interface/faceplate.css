@@ -95,12 +95,15 @@
 .fp-mx-song .fp-mx-c.on { background: #ffcf7c; border-color: #7a4c12; color: #1a0c02; }
 .fp-mx-song .fp-mx-c.cur { outline: 2px solid #7FD8FF; outline-offset: -2px; }
 .fp-mx { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); gap: 4px; }
-.fp-mx-c { min-width: 0; min-height: 0; border-radius: 4px; border: 1px solid #1c352b; background: #0a1712; padding: 0; }
+.fp-mx-c { position: relative; min-width: 0; min-height: 0; border-radius: 4px; border: 1px solid #1c352b; background: #0a1712; padding: 0; }
 .fp-mx-c.on { background: var(--c, #e8a33d); border-color: var(--c, #7a4c12); box-shadow: 0 0 6px var(--c, rgba(232,163,61,.4)); color: #140c05; }
 .fp-mx-c.acc { box-shadow: inset 0 0 0 3px rgba(255,255,255,.75), 0 0 6px var(--c, #e8a33d); }
 .fp-mx-c.out { opacity: .3; }
 .fp-mx-c.here { outline: 2px solid #fff; outline-offset: -2px; }
 .fp-mx-c.sel { outline: 2px solid #7FD8FF; outline-offset: -2px; }
+/* [SMART] mêmes marqueurs que la matrice 8×8 : S = figure intelligente, R + nombre = ratchet. */
+.fp-mx-c.sm::after { content: 'S'; position: absolute; right: 2px; top: 1px; font: 700 9px 'Share Tech Mono', monospace; color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000; pointer-events: none; }
+.fp-mx-c.rat::before { content: 'R' attr(data-rat); position: absolute; left: 2px; bottom: 1px; font: 700 8px 'Share Tech Mono', monospace; color: #fff; text-shadow: 0 0 2px #000, 0 0 3px #000; pointer-events: none; }
 /* ---------- clavier du portrait : les fonctions de l'écran CLAVIER, en colonne ---------- */
 .fp-kb { padding: 6px 8px 10px; overflow: hidden; }
 .fp-clav { display: flex; flex-direction: column; gap: 5px; height: 100%; min-height: 0; }

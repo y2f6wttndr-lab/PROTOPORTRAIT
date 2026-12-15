@@ -653,7 +653,7 @@ const REG = (() => {
     add('gen', 'PAGES', PAGES.LIST.map((id, k) => ['pg:' + id, '■' + (k + 1) + ' ' + PAGES.name(id)]).concat([['pg:-1', 'PAGE PRÉCÉDENTE'], ['pg:+1', 'PAGE SUIVANTE']]));
     add('gen', 'ENREGISTREMENT ET PAS', [['recv', 'ENREGISTREMENT À LA VOLÉE (TENIR)'], ['metro', 'MÉTRONOME'], ['trkfx:sel', 'EFFETS DE LA PISTE CHOISIE'], ['res:-1', 'RÉSOLUTION ◀'], ['res:+1', 'RÉSOLUTION ▶'], ['double', '×2']]);
     add('gen', 'SÉQUENCES ET TRANSPOSITION', [...Array(64)].map((_, k) => ['seqslot:' + k, 'SÉQUENCE ' + (k + 1)]).concat([['transp:-1', 'TRANSPOSER −1'], ['transp:+1', 'TRANSPOSER +1'], ['transp:-12', 'OCTAVE −'], ['transp:+12', 'OCTAVE +'], ['transp:0', 'TRANSPOSITION 0']]));
-    add('gen', 'MATRICE, CLAVIER ET BOUTONS', [['matmode:0', 'MATRICE MOTIF'], ['matmode:1', 'MATRICE SEQ'], ['matmode:2', 'MATRICE MÉMOIRE'], ['matmode:3', 'MATRICE CHAÎNE'], ['matmode:4', 'MATRICE COUCHES'], ['matmode:5', 'MATRICE PATTERN'], ['matmode:6', 'MATRICE SONG'],
+    add('gen', 'MATRICE, CLAVIER ET BOUTONS', [['matmode:0', 'MATRICE MOTIF'], ['matmode:1', 'MATRICE SEQ'], ['matmode:2', 'MATRICE MÉMOIRE'], ['matmode:3', 'MATRICE CHAÎNE'], ['matmode:4', 'MATRICE COUCHES'], ['matmode:5', 'MATRICE PATTERN'], ['matmode:6', 'MATRICE SONG'], ['matmode:7', 'MATRICE SMART KEY'],
       ['kboct:-1', 'CLAVIER OCTAVE −'], ['kboct:+1', 'CLAVIER OCTAVE +'], ['kbpin', 'CLAVIER ÉPINGLÉ'], ['fn1', 'PAGE A / PAGE B'], ['fn2', 'SHIFT · AFFICHAGE DES 8 BOUTONS']]);
     for (let i = 0; i < 8; i++) {
       const s = String(i);

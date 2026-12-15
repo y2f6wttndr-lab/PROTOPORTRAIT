@@ -386,15 +386,21 @@ function stepTrack(i,T,r){
   if(pass%Dd<N&&R()*100<pr){let vel=st.acc?1:.72;
    if(T.grv&&S.pat.grv>0){const g=S.pat.galgo==3?R():GROOVE[S.pat.galgo][pos%16];vel*=1-S.pat.grv*(1-g)*.8;}
    const rat=Math.max(1,st.rat|0||1);
-   if(KIND[i]=='drum'){const lk=al?Object.assign(al,st.lk||{}):st.lk;curLock[i]=lk;const dn=stepNote(i,S.kit.v[i],st.nt||0);for(let j=0;j<rat;j++)drumHit(i,t+j*dur/rat,vel*(j?.85:1),lk,dn);}
-   else{const kv=S.kit.v[i],n=stepNote(i,kv,st.nt||0);
-    // locks : valeurs envoyées au début du pas, puis rétablies au pas suivant
-    if(r.lk){for(const x in r.lk)post(i,{y:'p',k:x,v:getByPath(kv.p,x),t:t-.0005});r.lk=null;}
-    if(st.lk){for(const x in st.lk)post(i,{y:'p',k:x,v:st.lk[x],t:t-.0004});r.lk=st.lk;}
-    // [GATE] gd = durée du pas × longueur écrite du pas ; tenu, le GATE raccourcit la note (voir gateMul)
-    const gd=Math.max(.02,(st.gt||1)*dur*.92*gateMul());
-    for(let j=0;j<rat;j++){const tj=t+j*dur/rat;post(i,{y:'on',n,v:vel*(j?.85:1),t:tj});post(i,{y:'off',n,t:tj+(rat>1?dur/rat*.8:gd)});}
-    emit({t,type:'on',v:i,n});}}}
+    // [SMART] un pas « figure intelligente » rejoue les événements enregistrés (accords, roulements, flams…)
+    const sm=Array.isArray(st.sm)&&st.sm.length?st.sm:null;
+    if(KIND[i]=='drum'){const kv=S.kit.v[i],lk=al?Object.assign(al,st.lk||{}):st.lk;curLock[i]=lk;
+     if(sm){for(const e of sm){if(!e)continue;const dn=stepNote(i,kv,e.nt||0);drumHit(i,t+Math.max(0,+e.o||0)*dur,vel*Math.max(0,Math.min(1,e.v==null?1:+e.v)),lk,dn);}}
+     else{const dn=stepNote(i,kv,st.nt||0);for(let j=0;j<rat;j++)drumHit(i,t+j*dur/rat,vel*(j?.85:1),lk,dn);}}
+    else{const kv=S.kit.v[i];
+     // locks : valeurs envoyées au début du pas, puis rétablies au pas suivant
+     if(r.lk){for(const x in r.lk)post(i,{y:'p',k:x,v:getByPath(kv.p,x),t:t-.0005});r.lk=null;}
+     if(st.lk){for(const x in st.lk)post(i,{y:'p',k:x,v:st.lk[x],t:t-.0004});r.lk=st.lk;}
+     if(sm){for(const e of sm){if(!e)continue;const n=stepNote(i,kv,e.nt||0),tj=t+Math.max(0,+e.o||0)*dur;const gd=Math.max(.02,(e.g==null?(st.gt||1):e.g)*dur*.92*gateMul());post(i,{y:'on',n,v:vel*Math.max(0,Math.min(1,e.v==null?1:+e.v)),t:tj});post(i,{y:'off',n,t:tj+gd});emit({t:tj,type:'on',v:i,n});}}
+     else{const n=stepNote(i,kv,st.nt||0);
+      // [GATE] gd = durée du pas × longueur écrite du pas ; tenu, le GATE raccourcit la note (voir gateMul)
+      const gd=Math.max(.02,(st.gt||1)*dur*.92*gateMul());
+      for(let j=0;j<rat;j++){const tj=t+j*dur/rat;post(i,{y:'on',n,v:vel*(j?.85:1),t:tj});post(i,{y:'off',n,t:tj+(rat>1?dur/rat*.8:gd)});}
+      emit({t,type:'on',v:i,n});}}}}
  r.tick++;r.next+=dur;
  // [MOTIFS] fin du motif (aller-retour compris) : case suivante ; au bout de la chaîne, on repart de la première (r.cyc compte les tours, pour les odds)
  if(cn){const span=T.mode==2?Math.max(1,2*len-2):len;if(r.tick-r.cs>=span){r.cs=r.tick;r.cp++;if(r.cp>=cn){r.cp=0;r.cyc++;}}}}

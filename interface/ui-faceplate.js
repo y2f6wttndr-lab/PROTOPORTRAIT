@@ -152,11 +152,17 @@ const FACEPLATE = (() => {
       if (matMode === 'pattern') {
         const t = +b.dataset.t, TT = TB.S.pat.t[t], len = Math.max(1, TT.len | 0), st = TT.s[k] || {};
         b.classList.toggle('on', !!st.on && k < len); b.classList.toggle('out', k >= len);
+        b.classList.toggle('sm', !!(st.on && st.sm && st.sm.length) && k < len);
+        b.classList.toggle('rat', !!(st.on && (st.rat | 0) > 1) && k < len);
+        b.dataset.rat = String(Math.max(1, Math.min(4, st.rat | 0 || 1)));
         b.classList.toggle('sel', t === i); b.classList.toggle('here', TB.playing && ST.pos[t] === k);
         return;
       }
       const len = Math.max(1, T.len | 0), st = T.s[k] || {}, pos = TB.playing ? ST.pos[i] : -1;
       b.classList.toggle('on', !!st.on && k < len); b.classList.toggle('acc', !!(st.on && st.acc) && k < len);
+      b.classList.toggle('sm', !!(st.on && st.sm && st.sm.length) && k < len);
+      b.classList.toggle('rat', !!(st.on && (st.rat | 0) > 1) && k < len);
+      b.dataset.rat = String(Math.max(1, Math.min(4, st.rat | 0 || 1)));
       b.classList.toggle('out', k >= len); b.classList.toggle('here', k === pos); b.classList.toggle('sel', k === (ST.stepLast | 0));
     });
     const t = matMode === 'song' ? 'SONG · SÉQUENCE ' + ((TB.bank.slot | 0) + 1) + ' · ' + TB.bank.list.filter((x) => x).length + '/64'
@@ -206,20 +212,20 @@ const FACEPLATE = (() => {
       return;
     }
     if (matMode === 'pattern') {
-      const t = +c.dataset.t, st = TB.S.pat.t[t].s[k]; st.on = st.on ? 0 : 1; if (!st.on) st.acc = 0; ST.stepLast = k;
+      const t = +c.dataset.t, st = TB.S.pat.t[t].s[k]; st.on = st.on ? 0 : 1; if (!st.on) { st.acc = 0; delete st.sm; } ST.stepLast = k;
       if (t === (ST.sel | 0)) ST.stepRow = k >> 3;
       matPress = { dirty: true }; matSync(); return;
     }
     const st = TB.S.pat.t[ST.sel | 0].s[k];
     matPress = { v: st && st.on ? 0 : 1, k };
-    const s2 = TB.S.pat.t[ST.sel | 0].s[k]; s2.on = matPress.v; if (!matPress.v) s2.acc = 0; ST.stepLast = k; ST.stepRow = k >> 3;
+    const s2 = TB.S.pat.t[ST.sel | 0].s[k]; s2.on = matPress.v; if (!matPress.v) { s2.acc = 0; delete s2.sm; } ST.stepLast = k; ST.stepRow = k >> 3;
     matSync();
   }
   function matMove(e) {
     if (!matPress || matPress.v == null) return;
     const c = matAt(e); if (!c) return;
     const k = +c.dataset.k; if (k === matPress.k) return;
-    matPress.k = k; const s2 = TB.S.pat.t[ST.sel | 0].s[k]; s2.on = matPress.v; if (!matPress.v) s2.acc = 0; ST.stepLast = k; matSync();
+    matPress.k = k; const s2 = TB.S.pat.t[ST.sel | 0].s[k]; s2.on = matPress.v; if (!matPress.v) { s2.acc = 0; delete s2.sm; } ST.stepLast = k; matSync();
   }
   function matUp(e) {
     if (!matPress) return;
@@ -285,7 +291,7 @@ const FACEPLATE = (() => {
       const mv = (d) => { kb.step = (step + d + L) % L; sig = ''; draw(); };
       const bL = h('button', { class: 'sbtn' }, '◀'), bR = h('button', { class: 'sbtn' }, '▶'), bS = h('button', { class: 'sbtn' }, 'SILENCE');
       press(bL, { tap: () => mv(-1) }); press(bR, { tap: () => mv(1) });
-      press(bS, { tap: () => { const st = T.s[step]; st.on = 0; st.acc = 0; mv(1); TB.commit(); TB.save(); } });
+      press(bS, { tap: () => { const st = T.s[step]; st.on = 0; st.acc = 0; delete st.sm; mv(1); TB.commit(); TB.save(); } });
       const kv = TB.S.kit.v[i], strip = h('div', { class: 'kb-strip' });
       for (let c = 0; c < 16; c++) {
         const k = pg + c, st = T.s[k], inL = k < L;
