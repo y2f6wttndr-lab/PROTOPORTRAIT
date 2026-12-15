@@ -14,7 +14,7 @@ const UI = (() => {
   // du MIXEUR (T1–T8) et du DJ (pads 1–8).
   const NAV8 = ['⏪', '⏩', '«', '»', '▲', '▼', '◀', '▶'];
   const clamp = (x, a = 0, b = 1) => (x < a ? a : x > b ? b : x);
-  // version en un seul fichier : les images sont dans window.TB_IMAGES (nom → data:)
+  // version en un seul fichier : les images sont dans window.TB_IMAGES (nom → )
   // skin généré (outils/skin.py) : ses images remplacent celles du dossier img/ (window.TB_PACK, posé par SKIN)
   const src = (name) => (window.TB_IMAGES && window.TB_IMAGES[name]) || (window.TB_PACK && window.TB_PACK.has(name) ? window.TB_PACK.base + name : IMG + name);
   const U = { scale: 1, W: 1180, H: 820, app: null, screens: {}, q: [], dirty: true, kitRev: 0, beat: 0, IMG, COL, clamp, src };
@@ -236,24 +236,30 @@ const UI = (() => {
       tap: () => { ST.learnMode = !ST.learnMode; if (!ST.learnMode && MIDI.learning) MIDI.learnCancel(); },
       tip: 'MIDI LEARN : toucher un réglage (bouton, fader, potard) puis bouger le contrôle MIDI à lui affecter. Rappuyer pour quitter.'
     });
+    // [NAV] les sept flèches du SMC (⏩ « » ▲ ▼ ◀ ▶, plus ⏪ MODE) correspondent aux sept écrans de TAMBOUR :
+    //   ⏩ MIXEUR · « ÉDITION CLAVIER · » EFFETS · ▲ MORPHING · ▼ DJ · ◀ SAMPLEUR · ▶ = SHIFT (pendant l'appui).
+    // La table est exposée (PAGES.NAV7 / PAGES.nav7) : elle sert ici pour les touches écran de la ligne d'aide
+    // et dans pages.js quand une flèche arrive du SMC.
     // SHIFT : le modificateur de la rangée du bas du SMC-Mixer. Le bouton SHIFT du boîtier n'envoie AUCUN message
     // MIDI (voir midi.js) : cette touche le remplace à l'écran, et la flèche ▶ du SMC (note 99) fait la même chose.
-    // Appuyée, elle RESTE ALLUMÉE (bascule) : elle affiche les combinaisons, remplace les noms des six pages par les
-    // fonctions de la page, et change deux touches (▶ devient MÉTRONOME, ↶ devient RÉTABLIR) jusqu'à un nouvel appui.
-    const shk = key(34, 34, 'k_small', 'k_small_on', 'SHIFT', { cls: 'tr shiftk', aria: 'SHIFT : appuyer — reste allumé, appuyer encore pour sortir' });
+    // [SHIFT MOMENTANÉ] La touche ne reste plus allumée : elle s'allume UNIQUEMENT PENDANT L'APPUI et s'éteint
+    // au relâchement (comme un Shift de clavier). Tant qu'elle est tenue : ▶ = métronome, ↶ = rétablir,
+    // les flèches font les fonctions de la rangée S de la page, les onglets ne changent pas de page.
+    const shk = key(34, 34, 'k_small', 'k_small_on', 'SHIFT', { cls: 'tr shiftk', aria: 'SHIFT : tenir pour activer, relâcher pour sortir' });
     press(shk, {
-      tap: () => CTRL.fire('shift', 'toggle'),
+      down: () => CTRL.fire('shift', true),
+      up: () => CTRL.fire('shift', false),
       id: 'shift',
-      tip: 'SHIFT · APPUYER : reste allumé (▶ = métronome, ↶ = rétablir) ; appuyer encore pour sortir.\nLe SHIFT du SMC-Mixer n’envoie rien en MIDI : cette touche le remplace à l’écran, et la flèche ▶ du SMC (note 99) bascule aussi le SHIFT.'
+      tip: 'SHIFT · TENIR : la touche s’allume seulement pendant l’appui (▶ = métronome, ↶ = rétablir, les flèches = rangée S de la page). Relâcher pour sortir.\nLe SHIFT du SMC-Mixer n’envoie rien en MIDI : cette touche le remplace à l’écran, et la flèche ▶ du SMC (note 99) fait la même chose, le temps de l’appui.'
     });
-    // la liste des combinaisons, affichée tant que SHIFT est actif (même panneau que l'ancien menu SHIFT)
+    // la liste des combinaisons, affichée tant que SHIFT est tenu (même panneau que l'ancien menu SHIFT)
     const shHint = h('div', { class: 'shift-pop lcd', role: 'status', 'aria-hidden': 'true' },
-      h('div', { class: 'sh-t' }, 'SHIFT · ACTIF · APPUYER POUR SORTIR'),
+      h('div', { class: 'sh-t' }, 'SHIFT · TENU · RELÂCHER POUR SORTIR'),
       h('div', { class: 'sh-g' },
         h('b', {}, '▶'), h('span', {}, 'MÉTRONOME : ALLUMER OU ÉTEINDRE'),
         h('b', {}, '↶'), h('span', {}, 'RÉTABLIR CE QUI VIENT D’ÊTRE ANNULÉ'),
         h('b', {}, '⏪ ⏩ « » ▲ ▼ ◀ ▶'), h('span', {}, 'LES 8 FONCTIONS DE LA RANGÉE S DE LA PAGE (ÉDITION : SON · FX PISTE · FX GLOB. · STYLE · ALÉA · MOTIF · PRESET ◀ ▶)')),
-      h('div', { class: 'sh-n' }, h('span', {}, 'LE SHIFT DU SMC-MIXER N’ENVOIE RIEN EN MIDI : CETTE TOUCHE LE REMPLACE À L’ÉCRAN · LES TOUCHES S DU BOÎTIER GARDENT LEUR RÔLE')));
+      h('div', { class: 'sh-n' }, h('span', {}, 'SANS SHIFT, LES 7 FLÈCHES VONT AUX 7 ÉCRANS : ⏩ MIXEUR · « ÉDITION CLAVIER · » EFFETS · ▲ MORPHING · ▼ DJ · ◀ SAMPLEUR · ▶ = SHIFT (PENDANT L’APPUI) · LE SHIFT DU SMC N’ENVOIE RIEN EN MIDI')));
     // [BULLES] le panneau d'aide SHIFT n'est plus affiché : les fonctions sont sur les onglets quand SHIFT est actif.
     // U.app.append(shHint);
     // le panneau se pose juste au-dessus (barre en bas) ou au-dessous (barre en haut) de la touche SHIFT
@@ -322,10 +328,12 @@ const UI = (() => {
     // ligne d'aide : page, rôle des rangées, puis les boutons de navigation (touchables)
     const chip = (txt, fn, aria, id) => { const c = h('button', { class: 'lgc', 'aria-label': aria || txt }, txt); press(c, { tap: fn, id, tip: aria || null }); return c; };
     const pgTag = h('span', { class: 'lg-pg' }), rowsT = h('span', { class: 'lg-rows' });
-    const cUp = chip('▲', () => PAGES.navFire('up'), 'Piste précédente', 'sel:-1'), cDn = chip('▼', () => PAGES.navFire('dn'), 'Piste suivante', 'sel:+1');
+    // [NAV 7 FLÈCHES] les touches écran de la ligne d'aide imitent les flèches du SMC : sans SHIFT elles vont à
+    // leur écran (PAGES.nav → nav7), avec SHIFT tenu elles font la rangée S de la page. ▲▼ = MORPHING / DJ.
+    const cUp = chip('▲', () => PAGES.navFire('up'), 'Flèche ▲ du SMC · Écran MORPHING', 'sel:-1'), cDn = chip('▼', () => PAGES.navFire('dn'), 'Flèche ▼ du SMC · Écran DJ', 'sel:+1');
     const trk = h('span', { class: 'lg-trk' });
-    const cLe = chip('', () => PAGES.navFire('le'), 'Bouton ◀ du SMC'), cRi = chip('', () => PAGES.navFire('ri'), 'Bouton ▶ du SMC'), lrT = h('span', { class: 'lg-lr' });
-    const cFf = chip('', () => PAGES.navFire('ff'), 'Bouton ⏩ du SMC');
+    const cLe = chip('', () => PAGES.navFire('le'), 'Bouton ◀ du SMC · Écran SAMPLEUR'), cRi = chip('', () => PAGES.navFire('ri'), 'Bouton ▶ du SMC · SHIFT (pendant l’appui)'), lrT = h('span', { class: 'lg-lr' });
+    const cFf = chip('', () => PAGES.navFire('ff'), 'Bouton ⏩ du SMC · Écran MIXEUR');
     const cLearn = chip('LEARN', () => { ST.learnMode = !ST.learnMode; if (!ST.learnMode && MIDI.learning) MIDI.learnCancel(); }, 'Mode apprentissage MIDI : touchez un réglage ou un bouton, puis bougez le contrôle MIDI ; vos affectations faites sur le SMC ne valent que pour la page');
     // [AIDE] la barre d'aide est retirée : ses textes passent sous SHIFT, ses boutons dans les emplacements libres.
     // [RANGÉE TRANSPORT] SHIFT rejoint la rangée ▶ ∿● ● ↶ : les cinq touches sont de la même taille et se répartissent toute la ligne.

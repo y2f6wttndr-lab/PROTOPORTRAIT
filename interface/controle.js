@@ -236,7 +236,10 @@ const CTRL = (() => {
     switch (r.name) {
       case 'recv': ST.recHold = 1; if (typeof AUTO !== 'undefined' && AUTO.armLay) for (let k = 0; k < 8; k++) AUTO.armLay(k, ST.edLay | 0); if (!TB.playing) { TB.play(); } break;
       case 'metro': { const M = ST.metro; M.mode = M.mode ? 0 : (M.pref || 1); TB.metro.set(M); if (typeof UI !== 'undefined') UI.toast(M.mode ? 'MÉTRONOME ' + (M.mode === 2 ? 'PENDANT L’ENREGISTREMENT' : 'ALLUMÉ') : 'MÉTRONOME ÉTEINT'); break; }
-      case 'shift': ST.shift = on === 'toggle' ? (ST.shift ? 0 : 1) : 1; break;
+      // [SHIFT] la touche ne RESTE PLUS allumée : elle est allumée UNIQUEMENT PENDANT L'APPUI (momentané).
+      // « toggle » (touche écran relâchée en fin d'appui, ou flèche ▶ du SMC pressée) devient momentané ;
+      // un appui sans relâché (true) allume, le relâchement (false, plus haut) éteint.
+      case 'shift': ST.shift = (on === 'toggle' || on === true || on === 1) ? 1 : 0; break;
       case 'tab': if (typeof UI !== 'undefined') UI.show(r.arg); break;
       case 'edit': select(i); ST.fxMode = 0; ST.page = 0; if (ST.tab === 'reglages' && typeof UI !== 'undefined') UI.show('pistes'); break;
       case 'trkfx': { const was = ST.fxMode === 2 && ST.sel === i; select(i); ST.fxMode = was ? 0 : 2; ST.page = 0; if (!was && typeof UI !== 'undefined') UI.toast('EFFETS DE LA PISTE T' + (i + 1) + ' ' + TB.NAMES[i] + ' · LES 8 MOLETTES LES RÈGLENT'); break; }

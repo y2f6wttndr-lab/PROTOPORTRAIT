@@ -171,7 +171,7 @@ function segment(frames, minD, marks) {
   for (const p of parts) {
     const e = p.t + p.d;
     if (!marks || !marks.length) {
-      if (p.d >= minD) out.push({ t: p.t, d: p.d, raw: median(p.v) });
+      if (p.d >= minD) out.push({ t: p.t, d: p.d, raw: median(p.v), tt: p.tt });
       continue;
     }
     const cuts = [p.t];
@@ -183,7 +183,7 @@ function segment(frames, minD, marks) {
       const v = [];
       for (let j = 0; j < p.tt.length; j++) if (p.tt[j] >= a && p.tt[j] < b) v.push(p.v[j]);
       if (!v.length) continue;
-      const n = { t: a, d: b - a, raw: median(v) };
+      const n = { t: a, d: b - a, raw: median(v), tt: p.tt };
       if (sep) n.sep = 1;                   // ne pas recoller deux notes de même hauteur (voir quantize)
       out.push(n);
     }
@@ -302,6 +302,39 @@ function quantize(raw, opts) {
   return m;
 }
 
+/* [LEGATO] repérer les notes LONGUES qui changent de hauteur pendant qu'elles sonnent — le son « glisse »
+   d'une note à l'autre sans reprise de souffle : c'est exactement ce que le jeu LIÉ veut écrire.
+   À partir des segments bruts avant quantization (ceux qui portent encore toute la courbe de hauteur) :
+   deux segments qui se touchent (trou < joint), de hauteurs différentes et non détachés par une attaque
+   forment un coude ; si la durée totale dépasse longue, chaque morceau du coude est marqué lie = 1
+   (il tiendra jusqu'à la suivante au lieu de garder sa durée mesurée). Rend la liste corrigée. */
+function detectLegato(parts, o) {
+  o = o || {};
+  const joint = o.joint == null ? 0.05 : o.joint, longue = o.longue == null ? 0.35 : o.longue;
+  if (!parts || parts.length < 2) return parts || [];
+  const grp = [], used = new Set();
+  for (let i = 0; i < parts.length; i++) {
+    if (used.has(i)) continue;
+    const run = [i]; used.add(i);
+    for (let j = i + 1; j < parts.length; j++) {
+      const a = parts[run[run.length - 1]], b = parts[j];
+      const gap = b.t - (a.t + a.d);
+      if (gap > joint) break;
+      if (b.tt && b.tt.sep) break;                       // attaque franche entendue entre les deux : pas lié
+      if (Math.abs(median(b.v) - median(a.v)) < 0.7) break;  // même hauteur : rien à relier, juste une note tenue
+      run.push(j); used.add(j);
+    }
+    if (run.length > 1) {
+      const s = parts[run[0]], e = parts[run[run.length - 1]];
+      if ((e.t + e.d) - s.t >= longue) grp.push(run);
+    }
+  }
+  if (!grp.length) return parts;
+  const marks = new Map();
+  for (const run of grp) for (let k = 0; k < run.length - 1; k++) marks.set(run[k], parts[run[k + 1]].t);
+  return parts.map((p, i) => marks.has(i) ? Object.assign({}, p, { lie: 1, fin: marks.get(i) }) : p);
+}
+
 /* Fichier .mid (SMF format 0) à partir de notes {t, d, p} en secondes. Rend Uint8Array. */
 function encodeMidi(notes, bpm) {
   const ev = [], tr = [];
@@ -343,7 +376,11 @@ function transcribe(mono, sr, o) {
   // les attaques séparent les notes des rôles MÉLODIE et BASSE comme elles séparent les coups en batterie :
   // notes répétées et intervalles serrés ne dépendent plus d'un saut de hauteur (voir segment()).
   const marks = attacks(mono, sr, { minGap: 0.05 });
-  const raw = segment(track(mono, sr, o.lo || 70, o.hi || 1100), o.minD || 0.08, marks);
+  let raw = segment(track(mono, sr, o.lo || 70, o.hi || 1100), o.minD || 0.08, marks);
+  // [LEGATO] une note longue dont la hauteur change pendant qu'elle sonne est repérée ici, avant la grille :
+  // chaque morceau du coude porte lie = 1 (et fin, l'instant où la hauteur suivante commence). En jeu LIÉ,
+  // ces notes tiendront jusqu'à la suivante au lieu de garder leur durée mesurée ; ailleurs, rien ne change.
+  if (o.legato !== false) raw = detectLegato(raw, { joint: o.joint, longue: o.longue });
   const keys = raw.length ? detectKeys(raw) : [];
   let key = o.key, scale = o.scale;
   if (key == null) key = keys[0] ? keys[0].key : 0;
@@ -361,6 +398,7 @@ function transcribe(mono, sr, o) {
     }
     const z = { t: q.t, d: q.d, p: q.p, raw: r, doute: doute };
     if (q.sep) z.sep = 1;
+    if (n.lie) { z.lie = 1; z.fin = n.fin != null ? Math.max(q.t + q.d, n.fin) : q.t + q.d; }   // fin réelle du coude (avant grille)
     out.push(z);
   });
   return { notes: out, key: key, scale: scale, keys: keys };
@@ -479,7 +517,7 @@ const FM = {
   NAMES, SCALES, PPQ,
   nn, m2f, f2m, pc, median,
   toMono, decimate, yin, track, segment, snap,
-  detectKeys, quantize, encodeMidi,
+  detectKeys, quantize, encodeMidi, detectLegato,
   transcribe, onsets, attacks, hitFeatures, hitClass, drums, etalonner, niveau, normaliser
 };
 

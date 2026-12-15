@@ -10,7 +10,7 @@
  *           en batterie, CALIBRER enchaîne le test micro, une prise par son (grosse caisse BD, caisse claire SN,
  *           charleston HH) puis une prise de validation qui dit si les trois sons sont reconnus ; l'étalonnage à
  *           la main reste possible (une prise avec un seul son, puis « PRISE = GC »)
- * Prise : décompte d'une mesure, puis le micro enregistre (courbe en direct). Une prise faible est remise à niveau avant
+ * Prise : décompte d'une mesure (clics selon MÉTRO), puis le micro enregistre (courbe en direct). Une prise faible est remise à niveau avant
  * l'analyse ; une prise saturée est signalée (éloignez-vous ou baissez le gain). Pendant la prise au micro externe, iOS envoie
  * le son vers la sortie casque de cet appareil (il ne sait pas « micro externe + haut-parleur »).
  * Moteur : moteur/fredonne-midi.js (TB_FREDONNE). Commandes CTRL « fre:… » (MIDI learn, SMC). Licence : GPL-3.0 (voir CREDITS.md).
@@ -30,6 +30,8 @@ const FREDONNE = (() => {
   // [JEU] comment les notes se tiennent : NORMAL (la durée mesurée), LEGATO (chaque note va jusqu'à la suivante : les notes
   // se lient au lieu de rester séparées), STACCATO (notes piquées, un tiers de la durée, minimum 45 ms).
   const JEUX = [['normal', 'NORMAL'], ['legato', 'LEGATO'], ['staccato', 'STACCATO']];
+  // [MÉTRO] clic du décompte avant la prise : OUI (une mesure de clics, comme avant) / NON (silence). Réglable dans BRIEF.
+  const METROS = [['oui', 'OUI'], ['non', 'NON']];
   const INTERNE = /ipad|iphone|built-in|intégr|internal|micro de l/i;
   const MEME = (a, b) => String(a || '').trim().toUpperCase() === String(b || '').trim().toUpperCase();
   // le deviceId change au débranchement/rebranchement : on retrouve aussi l'entrée par son libellé (mémorisé).
@@ -49,6 +51,7 @@ const FREDONNE = (() => {
     if (typeof b.entreeNom !== 'string') b.entreeNom = '';
     if (!ONGLETS.some((o) => o[0] === b.onglet)) b.onglet = 'brief';
     if (!JEUX.some((j) => j[0] === b.jeu)) b.jeu = 'normal';
+    if (!METROS.some((m) => m[0] === b.metro)) b.metro = 'oui';
     b.boucle = b.boucle ? 1 : 0;
     return b;
   };
@@ -225,10 +228,9 @@ const FREDONNE = (() => {
     M.natif = null;   // l'affichage suivra l'entrée que micStart va réellement ouvrir
     M.preparation = true;
     try { await natifChoix({ on: true, auto, nom }); } finally { M.preparation = false; }
-    const debut = c.currentTime + 0.15, t0 = debut + 4 * spb(), sec = Math.min(30, duree());
-    for (let k = 0; k < 4; k++) clic(c, debut + k * spb(), k === 0);
+    const d = preparerPrise(c), t0 = d.t0, sec = d.sec;
     lierNiveau();
-    R.rec = { natif: 1, t0, sec, avant: photo(), nom, auto, annule: 0, erreur: '' };
+    R.rec = { natif: 1, t0, sec, sp: d.sp, avant: photo(), nom, auto, annule: 0, erreur: '' };
     R.courbe = []; R.niveau = 0; R.crete = 0; R.msg = 'DÉCOMPTE…'; R.alerte = '';
     if (!CAL.on) B().onglet = 'notes';
     R.rec.timer = setTimeout(async () => {
@@ -389,10 +391,27 @@ const FREDONNE = (() => {
   }
 
   // ---------- prise : décompte, enregistrement (worklet tb-rec du moteur), courbe en direct ----------
+  // [MÉTRO] on garde les clics déjà programmés pour pouvoir les COUPER si la prise s'arrête pendant le décompte.
+  let CLICS = [];
+  function arreterClics() {
+    for (const k of CLICS) { try { k.o.stop(); k.o.disconnect(); k.g.disconnect(); } catch (e) { /* déjà arrêté */ } }
+    CLICS = [];
+  }
   function clic(c, t, fort) {
     const o = c.createOscillator(), g = c.createGain();
     o.frequency.value = fort ? 1500 : 1000; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.5, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.05);
-    o.connect(g); g.connect(c.destination); o.start(t); o.stop(t + 0.06);
+    o.connect(g); g.connect(c.destination);
+    const entree = { o, g }; CLICS.push(entree);
+    o.onended = () => { CLICS = CLICS.filter((k) => k !== entree); try { o.disconnect(); g.disconnect(); } catch (e) { /* rien */ } };
+    o.start(t); o.stop(t + 0.06);
+  }
+  // Une mesure de décompte avant t0 ; le clic ne part que si MÉTRO est OUI (NON = décompte silencieux, compte à l'écran).
+  // sp est figé pour ce décompte : changer le tempo pendant le décompte ne décale ni les clics ni le départ de la prise.
+  function preparerPrise(c) {
+    const sp = spb(), debut = c.currentTime + 0.15, t0 = debut + 4 * sp, sec = Math.min(30, duree());
+    arreterClics();
+    if (B().metro !== 'non') for (let k = 0; k < 4; k++) clic(c, debut + k * sp, k === 0);
+    return { t0, sec, sp };
   }
   async function enregistrer() {
     if (R.rec || M.preparation) { if (R.rec) arreter(); return; }
@@ -413,15 +432,15 @@ const FREDONNE = (() => {
     catch (e) { if (!M.test) fermerMicro(); UI.toast('ENREGISTREUR INDISPONIBLE : LANCEZ LE SON D’ABORD'); return; }
     const z = c.createGain(); z.gain.value = 0;
     M.gain.connect(nd); nd.connect(z); z.connect(c.destination);
-    const debut = c.currentTime + 0.15, t0 = debut + 4 * spb(), sec = Math.min(30, duree());
-    for (let k = 0; k < 4; k++) clic(c, debut + k * spb(), k === 0);
-    R.rec = { nd, z, t0, sec, avant: photo() }; R.courbe = []; R.crete = 0; R.msg = 'DÉCOMPTE…'; R.alerte = '';   // ↶ revient à l'état d'avant la prise
+    const d = preparerPrise(c), t0 = d.t0, sec = d.sec;
+    R.rec = { nd, z, t0, sec, sp: d.sp, avant: photo() }; R.courbe = []; R.crete = 0; R.msg = 'DÉCOMPTE…'; R.alerte = '';   // ↶ revient à l'état d'avant la prise
     if (!CAL.on) B().onglet = 'notes';           // pendant le calibrage on reste sur MICRO (vumètre et consignes)
     nd.port.onmessage = (e) => { if (e.data && e.data.y === 'done') fin(e.data.L, c.sampleRate); };
     nd.port.postMessage({ y: 'go', t0, n: Math.round(sec * c.sampleRate) });
   }
   function arreter() {
     if (!R.rec) return;
+    arreterClics();
     if (R.rec.natif) {
       R.rec.annule = 1; clearTimeout(R.rec.timer); clearTimeout(R.rec.fin);
       finaliserNatif(); return;
@@ -429,6 +448,7 @@ const FREDONNE = (() => {
     R.rec.nd.port.postMessage({ y: 'end' });
   }
   function fin(L, sr, cible) {
+    arreterClics();
     const r = R.rec; R.rec = null;
     if (r) { try { if (M.gain) M.gain.disconnect(r.nd); r.nd.disconnect(); r.z.disconnect(); } catch (e) { /* déjà débranché */ } }
     if (!M.test) fermerMicro();
@@ -448,7 +468,7 @@ const FREDONNE = (() => {
   function enDirect() {
     const r = R.rec, c = TB.ctx; if (!r || !c) return;
     const t = c.currentTime - r.t0;
-    if (t < 0) { R.msg = 'DÉCOMPTE · ' + Math.max(1, 4 - Math.floor((t + 4 * spb()) / spb())); return; }
+    if (t < 0) { R.msg = 'DÉCOMPTE · ' + Math.max(1, Math.min(4, Math.ceil((r.t0 - c.currentTime) / (r.sp || spb())))); return; }
     R.msg = 'ENREGISTREMENT · ' + t.toFixed(1) + ' / ' + r.sec.toFixed(1) + ' S';
     if (r.natif || !M.buf) return;   // prise native : pas de courbe en direct (le niveau vient de micNiveau)
     if (batterie() || R.niveau < 0.003) { R.courbe.push({ t, m: null }); return; }
@@ -655,7 +675,7 @@ const FREDONNE = (() => {
     const b = B();
     return JSON.stringify({
       format: 'tambour5-fredonne', version: 1, date: new Date().toISOString(), bpm: TB.S.bpm || 120,
-      brief: { role: b.role, piste: b.piste, racine: b.racine, gamme: b.gamme, oct: b.oct, mesures: b.mesures },
+      brief: { role: b.role, piste: b.piste, racine: b.racine, gamme: b.gamme, oct: b.oct, mesures: b.mesures, metro: b.metro },
       key: R.key, scale: R.scale,
       notes: R.notes.map((n) => Object.assign({ t: +n.t.toFixed(4), d: +n.d.toFixed(4), p: n.p },
         n.cls != null ? { cls: n.cls } : {}, n.v != null ? { v: n.v } : {}, n.doute ? { doute: 1 } : {}))
@@ -687,6 +707,7 @@ const FREDONNE = (() => {
     if (GAMMES.some((g) => g[0] === br.gamme)) b.gamme = br.gamme;
     if (br.oct != null) b.oct = Math.max(-2, Math.min(2, +br.oct | 0));
     if (MESURES.includes(+br.mesures)) b.mesures = +br.mesures;
+    if (METROS.some((m) => m[0] === br.metro)) b.metro = br.metro;
     R.key = Math.max(0, Math.min(11, +j.key | 0)); R.scale = GAMMES.some((g) => g[0] === j.scale) ? j.scale : 'maj';
     R.notes = j.notes.map((n) => {
       const o = { t: Math.max(0, +n.t || 0), d: Math.max(0.05, +n.d || 0.1), p: Math.max(0, Math.min(127, Math.round(+n.p || 0))) };
@@ -741,6 +762,7 @@ const FREDONNE = (() => {
       else if (n === 'gamme') { if (GAMMES.some((x) => x[0] === a)) { b.gamme = a; if (!batterie()) reanalyser(); } }
       else if (n === 'oct') { b.oct = Math.max(-2, Math.min(2, b.oct + (+a || 0))); if (!batterie()) reanalyser(); }
       else if (n === 'mesures') { if (MESURES.includes(+a)) b.mesures = +a; }
+      else if (n === 'metro') { if (METROS.some((x) => x[0] === a)) b.metro = a; }
       else if (n === 'gain') { const g = +a; if (GAINS.includes(g)) { b.gain = g; if (M.gain) M.gain.gain.value = g; } }
       else if (n === 'entree') entreeSuivante();
       else if (n === 'tester') tester();
@@ -766,6 +788,7 @@ const FREDONNE = (() => {
       if (n === 'gamme') return 'FREDONNE · GAMME ' + ((GAMMES.find((x) => x[0] === a) || [0, a])[1]);
       if (n === 'oct') return 'FREDONNE · OCTAVE ' + (+a > 0 ? '+' : '−');
       if (n === 'mesures') return 'FREDONNE · ' + a + ' MESURE(S)';
+      if (n === 'metro') return 'FREDONNE · MÉTRO ' + ((METROS.find((x) => x[0] === a) || [0, a])[1]);
       if (n === 'gain') return 'FREDONNE · GAIN ×' + a;
       if (n === 'etalon') return 'FREDONNE · ' + (a === 'oubli' ? 'OUBLIER LES SONS APPRIS' : 'PRISE = ' + (FRAPPES[+a | 0] || FRAPPES[0]).l);
       if (n === 'sel') return 'FREDONNE · ' + (a === 'doute' ? 'NOTE DOUTEUSE SUIVANTE' : +a > 0 ? 'NOTE SUIVANTE' : 'NOTE PRÉCÉDENTE');
@@ -846,9 +869,11 @@ const FREDONNE = (() => {
     const octT = h('span', { class: 'fre-val' });
     const oct = KIT.boutons([{ n: '−', aria: 'OCTAVE −', id: 'fre:oct:-1', tap: () => CTRL.fire('fre:oct:-1') }, { n: '+', aria: 'OCTAVE +', id: 'fre:oct:+1', tap: () => CTRL.fire('fre:oct:+1') }]);
     const mesures = KIT.puces(MESURES.map((m) => ({ n: String(m), v: m, id: 'fre:mesures:' + m })), () => B().mesures, (v) => CTRL.fire('fre:mesures:' + v));
+    // [MÉTRO] clic du décompte avant la prise : OUI (une mesure de clics) / NON (silence, compte à l'écran)
+    const metros = KIT.puces(METROS.map(([v, n]) => ({ n, v, id: 'fre:metro:' + v, aria: 'MÉTRO DU DÉCOMPTE ' + n })), () => B().metro, (v) => CTRL.fire('fre:metro:' + v));
     const bMel = [ligne(lab('PISTE'), pistes.el, sonT, son.el), ligne(lab('RACINE'), racT, racine.el, lab('OCTAVE'), octT, oct.el), ligne(lab('GAMME'), gammes.el)];
     const bBat = [ligne(lab('PISTES'), h('span', { class: 'fre-val fre-large' }, 'GROSSE CAISSE T1 · CAISSE CLAIRE T3 · CHARLESTON T4'))];
-    const pBrief = h('div', { class: 'fre-p' }, ligne(lab('RÔLE'), roles.el), ...bMel, ...bBat, ligne(lab('MESURES'), mesures.el));
+    const pBrief = h('div', { class: 'fre-p' }, ligne(lab('RÔLE'), roles.el), ...bMel, ...bBat, ligne(lab('MESURES'), mesures.el), ligne(lab('MÉTRO'), metros.el));
     // NOTES
     const cv = h('canvas', { class: 'fre-cv' });
     const corr = KIT.boutons([
@@ -904,7 +929,7 @@ const FREDONNE = (() => {
       R.sel = best; jouerUne(R.notes[best]);
     }, id: 'fre:sel:+1' });
     let C = null, sig = '';
-    const all = [actions, onglets, roles, pistes, son, racine, gammes, oct, mesures, corr, frappes, kb, entree, gains, calB, etal, velB, boucleB, transpB, jeux];
+    const all = [actions, onglets, roles, pistes, son, racine, gammes, oct, mesures, metros, corr, frappes, kb, entree, gains, calB, etal, velB, boucleB, transpB, jeux];
     entrees();
     return {
       el,

@@ -321,6 +321,25 @@ const PAGES = (() => {
   const faderId = (page, n) => { const F = (D[page] || D.mix).fader; return F ? F.id(n) : 'lvl:' + n; };
   function ring(page, n) { const V = (D[page] || D.mix).vpot; if (V.ring) { const r = V.ring(n); if (r != null) return clamp(r, 0, 1); } const id = V.id && V.id(n); return id && CTRL.meta(id) ? CTRL.get01(id) : null; }
   // boutons du bas : mode, bl/br (page), up/dn (piste), le/ri/ff (selon la page)
+  // [NAV 7 FLÈCHES] SANS SHIFT, les sept flèches du SMC correspondent aux sept écrans de TAMBOUR :
+  //   ⏩ MIXEUR · « ÉDITION CLAVIER · » EFFETS · ▲ MORPHING · ▼ DJ · ◀ SAMPLEUR · ▶ = SHIFT (le temps de l'appui).
+  //   ⏪ MODE garde son rôle (choisir une page avec les carrés ■1–■6). Avec SHIFT tenu, les flèches retrouvent
+  //   leur navigation de page / rangée S (voir SHIFT_S plus bas). Table exposée : PAGES.NAV7 / PAGES.nav7.
+  const NAV7 = { ff: 'mix', bl: 'edit', br: 'fx', up: 'morph', dn: 'dj', le: 'sampler' };
+  function nav7(nm) {
+    const id = NAV7[nm]; if (!id) return;
+    if (id === 'dj') {
+      if (!TB.dj || !TB.dj.on) { toast('MODULE DJ COUPÉ : RÉGLAGES › DÉVELOPPEUR'); return; }
+      // comme la touche DJ de la barre : un aller-retour, l'écran d'avant revient si on y était déjà
+      if (typeof UI !== 'undefined' && UI.show) { if (ST.tab === 'dj') { const Pd = D[cur()]; UI.show(Pd && Pd.sc ? Pd.sc : 'pistes', { garderPage: true }); } else UI.show('dj'); }
+      return;
+    }
+    if (id === 'sampler') {
+      if (typeof UI !== 'undefined' && UI.show) { if (ST.tab === 'sampler' || ST.tab === 'pads') { const Pd = D[cur()]; UI.show(Pd && Pd.sc ? Pd.sc : 'pistes', { garderPage: true }); } else UI.show('sampler'); }
+      return;
+    }
+    go(id);   // MIXEUR · ÉDITION CLAVIER · EFFETS · MORPHING : la page change et son écran suit (go → UI.show)
+  }
   // [SHIFT] seconde couche de fonctions : les 8 flèches après ⏺ (⏪ ⏩ « » ▲ ▼ ◀ ▶) font les 8 fonctions
   // de la rangée S de la page en cours (en ÉDITION : SON, FX PISTE, FX GLOB., STYLE, ALÉA, MOTIF, PRESET ◀ ▶).
   // Sans SHIFT, elles gardent leur rôle de navigation. Les touches S du boîtier, elles, ne changent pas.
@@ -334,7 +353,8 @@ const PAGES = (() => {
     }
     if (!on) { if (c && c.up) c.up(); return; }
     if (nm === 'mode') { modeToggle(dk, pick); return; }
-    if (nm === 'up' || nm === 'dn') { fire(nm === 'up' ? 'sel:-1' : 'sel:+1'); return; }
+    // [NAV 7 FLÈCHES] sans SHIFT : ⏩ « » ▲ ▼ ◀ ▶ vont à leur écran (MIXEUR · ÉDITION CLAVIER · EFFETS · MORPHING · DJ · SAMPLEUR)
+    if (NAV7[nm] != null) { nav7(nm); return; }
     if (nm === 'bl' || nm === 'br') { if (modeOn(dk)) msel.delete(dk); pick(LIST[(LIST.indexOf(page) + (nm === 'br' ? 1 : -1) + LIST.length) % LIST.length]); return; }
     if (c && c.a) { c.a(); CTRL.emit('state', 'nav'); }
   }
@@ -363,7 +383,7 @@ const PAGES = (() => {
   const vlabel = (page, n) => { const V = (D[page || cur()] || D.mix).vpot; return V.l ? String(V.l(n)) : ''; };
   function navFire(nm) { nav(cur(), nm, true, 'ecran', (id) => go(id)); }
   return {
-    LIST, ROWS, BASE, D, go, init, fromScreen, recadrer, cur, info, rowDef, label, vlabel, navFire,
+    LIST, ROWS, BASE, D, go, init, fromScreen, recadrer, cur, info, rowDef, label, vlabel, navFire, NAV7, nav7,
     button, vpot, push, faderId, ring, nav, leds, navLed, modeOn, anyMode: () => { for (const k of [...msel.keys()]) modeOn(k); return msel.size > 0; },
     name: (id) => (D[id] ? D[id].n : ''), stripKnob: (page, n) => { const p = page || cur(); return p === 'mix' ? mixB().id(n) : p === 'morph' ? 'lvl:' + n : 'cut:' + n; },
     stripKnobLabel: (page) => { const p = page || cur(); return p === 'mix' ? mixB().n : p === 'morph' ? 'NIVEAU' : 'FILTRE'; }

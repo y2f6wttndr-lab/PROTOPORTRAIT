@@ -454,7 +454,8 @@ const MIDI = (() => {
       else if (nm === 'rec') { if (ev.on) CTRL.fire('rec'); }
       // [SHIFT] le bouton SHIFT du boîtier n'envoie rien en MIDI : la flèche ▶ du SMC (note 99, « ri »)
       // est affectée au SHIFT de TAMBOUR (même action que la touche SHIFT de la barre) et perd sa navigation.
-      else if (nm === 'ri') { if (ev.on) CTRL.fire('shift', 'toggle'); }
+      // [SHIFT MOMENTANÉ] comme la touche écran : allumé PENDANT L'APPUI uniquement, éteint au relâchement.
+      else if (nm === 'ri') { CTRL.fire('shift', !!ev.on); }
       else PAGES.nav(page, nm, ev.on, d.key, pickFor(d));
       return true;
     }
