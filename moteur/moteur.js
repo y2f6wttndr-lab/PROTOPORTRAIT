@@ -341,6 +341,10 @@ function syncNode(i){if(!ctx||O||!LIVE||G!==LIVE)return;const kv=S.kit.v[i],wk=!
 // (le moteur affiche quand même BATTERIE sur une piste où ce son est déjà chargé, pour ne pas laisser un choix vide)
 function typesOf(i){const L=(i<4||S.kit.v[i].type==='drum')?[{id:'drum',n:TNAMES.drum}]:[];['voix','fm','animal','nappe'].forEach(id=>L.push({id,n:TNAMES[id]}));
  for(const id in MODS)L.push({id,n:MODS[id].n});return L;}
+// [MÉMOIRE] un son candidat est validé en entier avant toute affectation : `voice.set` ne laisse jamais la piste à moitié changée
+function voiceOK(o,type){if(!o||typeof o!=='object'||Array.isArray(o))return false;if(typeof o.type!=='string'||!o.type)return false;
+ if(type&&o.type!==type)return false;if(!o.p||typeof o.p!=='object'||Array.isArray(o.p))return false;
+ if(o.fx!=null&&(typeof o.fx!=='object'||Array.isArray(o.fx)))return false;if(o.mix!=null&&(typeof o.mix!=='object'||Array.isArray(o.mix)))return false;return true;}
 function setType(i,type){const kv=S.kit.v[i];if(kv.type===type||!typesOf(i).some(x=>x.id===type))return false;
  let nk;const lvl=kv.type=='drum'?{drive:kv.p.drive||0,send:kv.p.send||0,level:kv.p.level==null?.7:kv.p.level}:clone(kv.mix||{drive:0,send:0,level:.7});
  if(type=='drum'){nk=drumDef(['fold','complex','reso','nhat'][i%4],0,0);Object.assign(nk.p,{drive:lvl.drive,send:lvl.send,level:lvl.level});}
@@ -412,14 +416,16 @@ function primeEntry(e){if(!e||!e.kit||!ctx||O)return;for(let v=0;v<NV;v++){const
  const P={algo:kv.algo,mode:kv.mode,nt:st.nt||0,q:S.quant};for(const k of RK)P[k]=clamp(kv.p[k]);try{getBuf(v,P,true);}catch(x){}}}
 function clearSlot(k){bankFix();S.bank[k]=null;if(S.slot===k)S.slot=-1;if(pend===k)pend=-1;emit({type:'slot',k});}
 function blankFrom(p){const n=newPat();n.ton=clone(p.ton||n.ton);n.tr=p.tr|0;n.shuf=p.shuf;n.grv=p.grv;n.galgo=p.galgo;n.t.forEach((T,i)=>{const o=p.t[i];T.len=o.len;T.div=o.div;T.mul=o.mul;T.mode=o.mode;T.grv=o.grv;});return n;}
-function swapPat(k){bankFix();if(S.slot>=0)S.bank[S.slot]=bankEntry();const src=S.bank[k]||(S.bankNew==1?blankFrom(S.pat):S.pat),np=clone(src),kit=np.kit,meta=np._copy;delete np.kit;delete np._copy;
+function swapPat(k){bankFix();if(!(k>=0&&k<64))return;if(S.slot>=0)S.bank[S.slot]=bankEntry();const src=S.bank[k]||(S.bankNew==1?blankFrom(S.pat):S.pat),np=clone(src),kit=np.kit,meta=np._copy;delete np.kit;delete np._copy;
  if(!meta)np.t.forEach((T,i)=>{T.mute=S.pat.t[i].mute;});S.pat=np;
  if(meta)patMetaApply(meta);
  if(kit&&S.bankKit!==0){S.kit=fixKit(kit);syncKinds();pushAllParams();applyParams();emit({type:'kit',v:-1});}
  if(!S.bank[k])S.bank[k]=bankEntry();S.slot=k;
  if(meta){actApply();postClk();}
- H.u=[];H.r=[];H.cur=hsnap();emit({type:'slot',k,swap:1});}
-function loadSlot(k,go){bankFix();if(playing){pend=k;primeEntry(S.bank[k]);emit({type:'slot',k,pend:1});return;}swapPat(k);if(go)play();}
+ // [ANNULER] le changement de séquence devient une étape d'historique : ↶ revient au motif d'avant SANS vider
+ // l'historique des pads (H.u), contrairement à l'ancien H.u=[] / H.r=[].
+ commit();emit({type:'slot',k,swap:1});}
+function loadSlot(k,go){bankFix();if(!(k>=0&&k<64))return;if(playing){pend=k;primeEntry(S.bank[k]);emit({type:'slot',k,pend:1});return;}swapPat(k);if(go)play();}
 /* TAMBOUR·5 — moteur · Transport : programmation (sched), lecture, arrêt, horloge des effets, tempo.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
@@ -1135,9 +1141,31 @@ function toJSON(){bankFix();return JSON.stringify({format:'tambour5',version:1,b
 function load(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||!j.kit||!j.pat)throw new Error('Fichier invalide');S.bpm=j.bpm||120;S.quant=j.quant||0;S.kit=fixKit(j.kit);S.pat=j.pat;S.bank=j.bank||null;S.slot=j.slot==null?-1:j.slot;S.bankNew=j.bankNew|0;S.bankKit=j.bankKit===0?0:1;S.launch=j.launch==null?2:j.launch|0;S.lay=Array.isArray(j.lay)?j.lay:null;S.act=Array.isArray(j.act)?j.act:null;if(LIVE)actApply();if(Array.isArray(j.djfx)&&j.djfx.length===16){S.djfx=j.djfx;DJFX.slot=j.djfx.slice();}
  // [CHOIX] l'affectation des 16 barres d'effets de jeu (ROLL compris) suit le projet ; un ancien projet repart à l'ordre par défaut
  PFX.slot=pfxSlotFix(Array.isArray(j.pfxl)?j.pfxl:null);
- bankFix();pend=-1;if(j.midi)S.midi=Object.assign(S.midi,j.midi);pushAllParams();applyParams();commit();}
-function save(){try{localStorage.setItem(KEY,toJSON());return true;}catch(e){return false;}}
-function restoreLocal(){try{const s=localStorage.getItem(KEY);if(s){load(s);return true;}}catch(e){}return false;}
+ bankFix();
+ // [MÉMOIRE] un song importé peut viser un emplacement inexistant ou contenir un slot corrompu :
+ // on borne S.slot et on retire les emplacements invalides plutôt que de laisser un état intermédiaire.
+ const corr=[];const si=Number.isFinite(+S.slot)?Math.trunc(+S.slot):-1,sok=clamp(si,-1,63);
+ if(sok!==S.slot){corr.push('slot '+S.slot+' → '+sok);S.slot=sok;}
+ for(let k=0;k<64;k++){const e=S.bank[k];if(e!=null&&(typeof e!=='object'||!Array.isArray(e.t))){corr.push('séquence '+(k+1)+' invalide retirée');S.bank[k]=null;}}
+ if(corr.length&&typeof console!=='undefined')console.warn('[TAMBOUR] chargement corrigé : '+corr.join(', '));
+ pend=-1;if(j.midi)S.midi=Object.assign(S.midi,j.midi);pushAllParams();applyParams();commit();}
+// [STOCKAGE] le projet est sauvé dans IndexedDB (store « projet ») : plus de limite de ~5 Mo du localStorage.
+// Le localStorage reste écrit en secours (et lu pour reprendre les anciennes sauvegardes) ; les écritures
+// IndexedDB sont regroupées : une seule copie en attente, la plus récente.
+let saveWarnAt=0,projetDernier=null,projetEnCours=false;
+function warnSave(msg){const n=Date.now();if(n-saveWarnAt<8000)return;saveWarnAt=n;emit({type:'saveerr',msg:msg||'ÉCHEC SAUVEGARDE — EXPORTEZ LE PROJET'});}
+function queueProjet(txt){projetDernier=txt;if(projetEnCours)return;projetEnCours=true;
+ (async()=>{while(projetDernier!=null){const t=projetDernier;projetDernier=null;try{await projetPut(t);}catch(e){warnSave();}}projetEnCours=false;})();}
+function save(){let txt;try{txt=toJSON();}catch(e){warnSave('EXPORT IMPOSSIBLE : '+e.message);return false;}
+ let local=true;try{localStorage.setItem(KEY,txt);}catch(e){local=false;}
+ if(typeof indexedDB==='undefined'){if(!local)warnSave();return local;}
+ queueProjet(txt);return true;}
+async function restoreLocal(){let txt=null,migrer=false;
+ try{txt=await projetGet();}catch(e){}
+ if(!txt){try{txt=localStorage.getItem(KEY);if(txt)migrer=true;}catch(e){}}
+ if(!txt)return false;
+ load(txt);if(migrer)try{queueProjet(txt);}catch(e){}
+ return true;}
 /* TAMBOUR·5 — moteur · Boucles audio : enregistrer 1 à 4 mesures du live, banque de boucles (IndexedDB), chargement dans une platine DJ.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  */
@@ -1172,7 +1200,7 @@ async function loopDone(Lr,Rr){LOOP.st=3;const M=LOOP.meta,n=M.len,b=ctx.createB
 // ---- banque (IndexedDB) ----
 let IDB=null;
 function idb(){if(IDB)return IDB;IDB=new Promise((ok,ko)=>{if(typeof indexedDB==='undefined'){ko(new Error('Stockage indisponible'));return;}
- const r=indexedDB.open('tambour5',2);r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains('boucles'))db.createObjectStore('boucles',{keyPath:'id',autoIncrement:true});if(!db.objectStoreNames.contains('lib'))db.createObjectStore('lib',{keyPath:'id'});};
+ const r=indexedDB.open('tambour5',3);r.onupgradeneeded=()=>{const db=r.result;if(!db.objectStoreNames.contains('boucles'))db.createObjectStore('boucles',{keyPath:'id',autoIncrement:true});if(!db.objectStoreNames.contains('lib'))db.createObjectStore('lib',{keyPath:'id'});if(!db.objectStoreNames.contains('projet'))db.createObjectStore('projet',{keyPath:'id'});};
  r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error);});return IDB;}
 function idbTx(mode,fn,store){const sn=store||'boucles';return idb().then(db=>new Promise((ok,ko)=>{const t=db.transaction(sn,mode),st=t.objectStore(sn),q=fn(st);t.oncomplete=()=>ok(q&&q.result);t.onerror=()=>ko(t.error);}));}
 const idbPut=rec=>idbTx('readwrite',st=>st.add(rec));
@@ -1663,10 +1691,21 @@ function libLoad(kind,name){return libGet(kind,name).then(x=>{if(!x)throw new Er
 // documents libres (par ex. la bibliothèque des SONS de l'interface) : id « doc/<nom> »
 function docGet(k){return idbTx('readonly',st=>st.get('doc/'+k),'lib').then(x=>x?x.data:null);}
 function docPut(k,data){return idbTx('readwrite',st=>st.put({id:'doc/'+k,kind:'doc',name:k,date:Date.now(),data}),'lib');}
+// [STOCKAGE] projet en cours : un seul document « courant » dans le magasin « projet »
+function projetGet(){return idbTx('readonly',st=>st.get('courant'),'projet').then(r=>r&&typeof r.txt==='string'?r.txt:null);}
+function projetPut(txt){return idbTx('readwrite',st=>st.put({id:'courant',date:Date.now(),txt}),'projet');}
 function libExport(){return libAll().then(items=>JSON.stringify({format:'tambour5-lib',version:1,date:Date.now(),items}));}
-function libImport(str){const j=typeof str=='string'?JSON.parse(str):str;if(!j||j.format!=='tambour5-lib'||!Array.isArray(j.items))return Promise.reject(new Error('Fichier de bibliothèque invalide'));
- const it=j.items.filter(x=>x&&(LIB_KINDS.includes(x.kind)||x.kind==='doc')&&x.name&&x.data);
- return idbTx('readwrite',st=>{for(const x of it)st.put({id:x.kind+'/'+x.name,kind:x.kind,name:x.name,date:x.date||Date.now(),bpm:x.bpm,data:x.data});return null;},'lib').then(()=>it.length);}
+// [BIBLIOTHÈQUE] import validé élément par élément : {format, items:[{kind, name, data}]}.
+// Les éléments invalides sont ignorés et comptés ; le résolveur rend { n, ignores }.
+function libImport(str){let j;try{j=typeof str=='string'?JSON.parse(str):str;}catch(e){return Promise.reject(new Error('Fichier de bibliothèque illisible'));}
+ if(!j||j.format!=='tambour5-lib'||!Array.isArray(j.items))return Promise.reject(new Error('Fichier de bibliothèque invalide'));
+ const ok=[],mauvais=[];for(const x of j.items){
+  if(!x||typeof x!=='object'||!(LIB_KINDS.includes(x.kind)||x.kind==='doc')||typeof x.name!=='string'||!x.name.trim()||!x.data||typeof x.data!=='object'||Array.isArray(x.data)){mauvais.push(x&&x.name?String(x.name):'?');continue;}
+  ok.push(x);}
+ if(!ok.length)return Promise.reject(new Error('Aucun élément valide'+(mauvais.length?' ('+mauvais.length+' ignoré'+(mauvais.length>1?'s':'')+')':'')));
+ return idbTx('readwrite',st=>{for(const x of ok)st.put({id:x.kind+'/'+x.name,kind:x.kind,name:x.name,date:x.date||Date.now(),bpm:x.bpm,data:x.data});return null;},'lib').then(()=>{
+  if(mauvais.length&&typeof console!=='undefined')console.warn('[TAMBOUR] bibliothèque : '+mauvais.length+' élément(s) invalide(s) ignoré(s)',mauvais);
+  return{n:ok.length,ignores:mauvais.length};});}
 /* TAMBOUR·5 — moteur · Effets DJ modulaires STRAWBERRY / VANILLA.
  * Morceau du moteur : assemblé avec les autres dans www/moteur/moteur.js par « node outils/assembler.js » (voir sources/moteur/LISEZMOI.md).
  * Deux blocs de 8 cases (0–7 STRAWBERRY, 8–15 VANILLA). Chaque case reçoit un des effets de jeu (PFXN, 17 dont ROLL), chacun au plus une fois ;
@@ -1869,7 +1908,13 @@ ext:{follow:extFollow,pulse:extPulse,start:extStart,cont:extCont,stop:extStop,sp
  latency:{get:latPref,set:setLatPref},qualite:{get:()=>QN[QUAL],idx:()=>QUAL,set:(n)=>setQual(typeof n==='number'?n:QN.indexOf(n))},eco:{get on(){return ECO},set:setEco,get load(){return LOAD.v},get src(){return LOAD.src}},
  transpose:{get:TR,by:d=>act(()=>transpose(d)),reset:()=>act(()=>transpose(-TR()))},
  bank:{get list(){bankFix();return S.bank},get slot(){return S.slot},get pending(){return pend},store:k=>{storeSlot(k);save();},load:(k,go)=>{loadSlot(k,go);save();},clear:k=>{clearSlot(k);save();},get withKit(){return S.bankKit!==0},setWithKit:b=>{S.bankKit=b?1:0;save();},nextBar:()=>playing?nextBar():null},
- voice:{get:i=>clone(S.kit.v[i]),set:(i,o)=>act(()=>{const kv=S.kit.v[i];if(!o||(o.type!==kv.type&&!typesOf(i).some(x=>x.id===o.type)))return false;S.kit.v[i]=clone(o);S.kit.v[i].fx=Object.assign(fxDef(),o.fx||{});syncKinds();pushParams(i);applyParams();emit({type:'kit',v:i});return true;})},
+ voice:{get:i=>clone(S.kit.v[i]),validate:voiceOK,set:(i,o,after)=>act(()=>{const kv=S.kit.v[i];
+   if(!voiceOK(o)||(o.type!==kv.type&&!typesOf(i).some(x=>x.id===o.type)))return false;
+   let nk;try{nk=clone(o);}catch(e){return false;}
+   S.kit.v[i]=nk;S.kit.v[i].fx=Object.assign(fxDef(),nk.fx||{});syncKinds();pushParams(i);applyParams();
+   // [MÉMOIRE] rappel atomique : le motif et le preset sont appliqués dans le même commit que le son
+   if(typeof after==='function')try{after();}catch(e){}
+   emit({type:'kit',v:i});return true;})},
  types:typesOf,setType:(i,t)=>act(()=>setType(i,t)),modules:MODS,
  setAutoHook:f=>{auHook=f;},setMuteHook:f=>{muHook=f;},
  metro:{set:o=>{if(o.mode!=null)METRO.mode=o.mode|0;if(o.vol!=null)METRO.vol=clamp(o.vol);},get:()=>({mode:METRO.mode,vol:METRO.vol}),rec:b=>{recFlag=b?1:0;},test:()=>click(ctx?ctx.currentTime+.02:0,true)},RK,FXDEF,

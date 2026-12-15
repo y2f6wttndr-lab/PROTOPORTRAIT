@@ -1135,7 +1135,7 @@ const PISTES = (() => {
     }
     const row = h('div', { class: 'pop-row' });
     // [PISTE] enregistrer d'un coup le son ET le motif de cette piste (rappelés ensemble depuis MÉMOIRE › SONS)
-    colR.append(h('div', { class: 'pop-row' }, pbtn('ENREGISTRER SON + MOTIF', () => { const s = ST.sel | 0; const nm = MEM.freeName ? MEM.freeName(s) : 'T' + (s + 1); MEM.saveSound(s, nm, true); toast('SON + MOTIF ENREGISTRÉS : ' + nm + ' · T' + (s + 1)); })));
+    colR.append(h('div', { class: 'pop-row' }, pbtn('ENREGISTRER SON + MOTIF', () => { const s = ST.sel | 0; const nm = MEM.freeName ? MEM.freeName(s) : 'T' + (s + 1); if (MEM.saveSound(s, nm, true)) toast('SON + MOTIF ENREGISTRÉS : ' + nm + ' · T' + (s + 1)); })));
     row.append(pbtn('SON DANS LE STYLE', () => { CTRL.fire('rstyle:' + i); UI.kitRev++; }), pbtn('TOUT ALÉATOIRE', () => { CTRL.fire('rfull:' + i); UI.kitRev++; }),
       pbtn('◀ PRESET', () => { CTRL.fire('preset:' + i + ':-1'); UI.kitRev++; }), pbtn('PRESET ▶', () => { CTRL.fire('preset:' + i + ':+1'); UI.kitRev++; }));
     colR.append(row);

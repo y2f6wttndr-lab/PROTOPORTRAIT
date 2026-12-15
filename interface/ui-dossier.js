@@ -24,7 +24,7 @@ const STORE = (() => {
       const d = DIR[it.kind]; if (!d) continue; await put(d + '/' + safe(it.name) + '.json', JSON.stringify({ format: 'tambour5-lib', version: 1, items: [it] })); n++;
     }
     try { for (const b of await TB.boucles.list()) { const r = await TB.boucles.get(b.id); const wav = r && (r.wav || r.data); if (wav) { await put('BOUCLES/' + safe(b.name) + '.wav', b64(wav instanceof Blob ? await wav.arrayBuffer() : wav), true); n++; } } } catch (e) { /* pas de boucles */ }
-    await put('PROJETS/projet-en-cours.json', CTRL.projectJSON()); n++;
+    await put('PROJETS/projet-en-cours.json', await CTRL.projectJSON()); n++;
     return n;
   }
   async function importAll() {
@@ -35,8 +35,8 @@ const STORE = (() => {
         const name = typeof f === 'string' ? f : f.name; if (!/\.json$/i.test(name)) continue;
         try {
           const j = JSON.parse((await FS().readFile({ path: ROOT + '/' + d + '/' + name, directory: D, encoding: 'utf8' })).data);
-          if (j.format === 'tambour5-lib') n += await TB.lib.import(j);
-          else if (j.format === 'tambour5-projet' || j.format === 'tambour5') { await TB.lib.import({ format: 'tambour5-lib', items: [{ kind: 'song', name: safe(name.replace(/\.json$/i, '')).toUpperCase(), data: j.moteur || j }] }); n++; }
+          if (j.format === 'tambour5-lib') { const r = await TB.lib.import(j); n += r.n || 0; }
+          else if (j.format === 'tambour5-projet' || j.format === 'tambour5') { const r = await TB.lib.import({ format: 'tambour5-lib', items: [{ kind: 'song', name: safe(name.replace(/\.json$/i, '')).toUpperCase(), data: j.moteur || j }] }); n += r.n || 0; }
         } catch (e) { console.warn('fichier illisible', name, e); }
       }
     }

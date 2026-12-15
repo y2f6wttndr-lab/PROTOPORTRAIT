@@ -426,6 +426,7 @@ const UI = (() => {
     else if (e.type === 'arpv') arpMod(e);
     else if (e.type === 'kit') U.kitRev++;
     else if (e.type === 'pfx') U.dirty = true;
+    else if (e.type === 'saveerr') { U.dirty = true; console.warn(e.msg); toast(e.msg); }
     if (U.q.length > 4000) U.q.splice(0, U.q.length - 2000);
   }
   function frame(now) {
@@ -617,7 +618,7 @@ const UI = (() => {
     if (!NP || !NP.devInfo) return;
     NP.devInfo().then((d) => { if (d && d.economieEnergie) setTimeout(() => toast('MODE ÉCONOMIE D’ÉNERGIE ALLUMÉ : LE SON PEUT CRAQUER'), 1500); }).catch(() => {});
   }
-  function boot() {
+  async function boot() {
     U.app = document.getElementById('app');
     CTRL.loadUI(); ST.tips = 0;
     // [DÉMARRAGE] les tranches repartent par défaut en FADERS ET BOUTONS : la vue n'est plus imposée par l'ancienne
@@ -631,7 +632,7 @@ const UI = (() => {
     try {
       if (/(^|[#&])portrait\b/i.test(location.hash) || /[?&]p4=oui\b/i.test(location.search)) { ST.p4mode = 'oui'; CTRL.saveSoon(); }
     } catch (e) { /* rien */ }
-    try { TB.restoreLocal(); } catch (e) { console.warn(e); }
+    try { await TB.restoreLocal(); } catch (e) { console.warn(e); }
     // [SOURDINE] la sourdine n'est plus automatisable : on retire des anciennes sauvegardes les courbes mute:i
     try { if (typeof AUTO !== 'undefined' && AUTO.stripMute && AUTO.stripMute()) TB.save(); } catch (e) { console.warn(e); }
     try { if (typeof AUTO !== 'undefined' && AUTO.resetManual) AUTO.resetManual(); } catch (e) { console.warn(e); }

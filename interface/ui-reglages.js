@@ -550,15 +550,18 @@ const REG = (() => {
       live.push(bk.frame);
       return [
         line('CETTE TABLETTE', btn('SAUVER MAINTENANT', () => { TB.save(); CTRL.saveUI(); toast('PROJET SAUVÉ DANS LE NAVIGATEUR'); }),
-          btn('RECHARGER LA SAUVEGARDE', () => { if (TB.restoreLocal()) { if (typeof AUTO !== 'undefined' && AUTO.stripMute && AUTO.stripMute()) TB.save(); if (typeof AUTO !== 'undefined' && AUTO.resetManual) AUTO.resetManual(); CTRL.syncFromPattern(); toast('SAUVEGARDE RECHARGÉE'); } else toast('AUCUNE SAUVEGARDE'); })),
+          btn('RECHARGER LA SAUVEGARDE', async () => { if (await TB.restoreLocal()) { if (typeof AUTO !== 'undefined' && AUTO.stripMute && AUTO.stripMute()) TB.save(); if (typeof AUTO !== 'undefined' && AUTO.resetManual) AUTO.resetManual(); CTRL.syncFromPattern(); toast('SAUVEGARDE RECHARGÉE'); } else toast('AUCUNE SAUVEGARDE'); })),
         h('p', { class: 'rpara' }, 'Chaque modification est sauvée automatiquement dans le navigateur. Exportez un fichier pour garder une copie ou passer d’un appareil à l’autre.' +
           (window.top !== window.self ? ' Dans l’aperçu Claude, les téléchargements sont bloqués : exportez depuis la version installée (dossier ou tambour5.html).' : '')),
         line('NOM DU PROJET', (() => { const nb = btn(ST.projet || 'SANS NOM', () => pop(nb, (p) => {
             const inp = h('input', { class: 'txt', type: 'text', value: ST.projet || '', placeholder: 'NOM DU PROJET', maxlength: 40 });
             p.append(h('div', { class: 'pop-t' }, 'NOM DU PROJET'), inp, h('div', { class: 'pop-row' }, pbtn('OK', () => { ST.projet = (inp.value || '').trim().toUpperCase().slice(0, 40) || 'SANS NOM'; CTRL.saveSoon(); UI.closePop(); open('memoire'); }), pbtn('ANNULER', UI.closePop)));
             setTimeout(() => inp.focus(), 0); })); return nb; })(), h('span', { class: 'rnote' }, 'affiché dans l’écran d’édition et dans le fichier exporté')),
-        line('FICHIER PROJET', btn('EXPORTER (.json)', () => download(new Blob([CTRL.projectJSON()], { type: 'application/json' }), ((ST.projet || 'projet').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'projet') + '.json')),
-          btn('IMPORTER', () => pickFile('.json,application/json', (t) => { try { CTRL.loadProject(t); toast('PROJET CHARGÉ'); } catch (e) { toast('FICHIER ILLISIBLE : ' + e.message); } }))),
+        line('FICHIER PROJET', btn('EXPORTER (.json)', async () => {
+            try { download(new Blob([await CTRL.projectJSON()], { type: 'application/json' }), ((ST.projet || 'projet').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'projet') + '.json'); }
+            catch (e) { console.error(e); toast('EXPORT IMPOSSIBLE : ' + e.message); }
+          }),
+          btn('IMPORTER', () => pickFile('.json,application/json', async (t) => { try { await CTRL.loadProject(t); toast('PROJET CHARGÉ'); } catch (e) { console.error(e); toast('FICHIER ILLISIBLE : ' + e.message); } }))),
         line('DOSSIER TAMBOUR', fold, typeof STORE !== 'undefined' && STORE.available ? btn('TOUT RANGER DANS LE DOSSIER', async () => { const n = await STORE.exportAll(); toast(n + ' FICHIERS RANGÉS DANS TAMBOUR'); }) : null,
           typeof STORE !== 'undefined' && STORE.available ? btn('REPRENDRE CE QUI A ÉTÉ DÉPOSÉ', async () => { const n = await STORE.importAll(); toast(n + ' ÉLÉMENTS REPRIS DU DOSSIER'); }) : null),
         line('EXPORT AUDIO', seg([1, 2, 4, 8, 16].map((n) => ({ n: n + (n > 1 ? ' MESURES' : ' MESURE'), v: n })), bars.v, (v) => { bars.v = v; }),

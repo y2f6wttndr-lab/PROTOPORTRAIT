@@ -16,9 +16,10 @@ const MEM = (() => {
   // [STOCKAGE] les SONS sont rangés dans le grand stockage du navigateur (IndexedDB, document « sons ») ; l'ancien rangement
   // (localStorage) n'est plus qu'une reprise : lu une fois, recopié, puis libéré. En mémoire, la bibliothèque reste synchrone.
   let big = false;
+  function ecrireLocal() { try { localStorage.setItem(KEY, JSON.stringify(lib)); return true; } catch (e) { toast('LIB NON PERSISTÉE (QUOTA)'); return false; } }
   function store() {
-    if (big) { TB.lib.doc.put('sons', lib).catch(() => { big = false; store(); }); return true; }
-    try { localStorage.setItem(KEY, JSON.stringify(lib)); return true; } catch (e) { toast('MÉMOIRE DU NAVIGATEUR PLEINE : EXPORTEZ LE PROJET'); return false; }
+    if (big) { TB.lib.doc.put('sons', lib).catch(() => { big = false; if (!ecrireLocal()) toast('LIB NON PERSISTÉE (QUOTA)'); }); return true; }
+    return ecrireLocal();
   }
   async function boot() {
     try { const d = await TB.lib.doc.get('sons'); const old = load();
@@ -32,13 +33,54 @@ const MEM = (() => {
   // withMotif : le motif de la piste (pas, longueur, Div, Mult, sens) est rangé avec le son, dans _motif ; recharger le son rappelle aussi le motif
   function saveSound(i, name, withMotif) {
     const kv = TB.voice.get(i), t = kv.type; load();
-    if (withMotif) { const T = TB.S.pat.t[i]; kv._motif = { s: JSON.parse(JSON.stringify(T.s)), len: T.len, div: T.div, mul: T.mul, mode: T.mode }; }
-    (lib[t] || (lib[t] = {}))[name] = kv; store();
+    if (withMotif) { try { const T = TB.S.pat.t[i]; kv._motif = { s: JSON.parse(JSON.stringify(T.s)), len: T.len, div: T.div, mul: T.mul, mode: T.mode }; } catch (e) { toast('MOTIF NON ENREGISTRÉ'); return false; } }
+    (lib[t] || (lib[t] = {}))[name] = kv; return store();
   }
-  function loadSound(i, name) { const kv = TB.S.kit.v[i], o0 = (load()[kv.type] || {})[name]; if (!o0) return false; const o = Object.assign({}, o0), m = o._motif; delete o._motif; const ok = TB.voice.set(i, o);
-    if (ok && m) { const T = TB.S.pat.t[i]; T.s = JSON.parse(JSON.stringify(m.s)); T.len = m.len; T.div = m.div; T.mul = m.mul; T.mode = m.mode; TB.seq.resync(i); TB.commit(); } if (ok) { TB.S.kit.v[i].preset = name; TB.save(); CTRL.emit('all'); } return ok; }
-  function delSound(type, name) { load(); if (lib[type]) { delete lib[type][name]; store(); } }
-  function merge(o) { if (!o || typeof o !== 'object') return; load(); for (const t in o) { if (!TYPES[t]) continue; lib[t] = Object.assign(lib[t] || {}, o[t]); } store(); }
+  // [MÉMOIRE] le motif est déchiffré AVANT toute mutation : une donnée corrompue laisse la voix et le preset intacts.
+  // `sansMotif` recharge le son seul (fusion de bibliothèque). Le son, son preset et son motif passent dans le même commit.
+  function loadSound(i, name, sansMotif) {
+    const kv = TB.S.kit.v[i], o0 = (load()[kv.type] || {})[name]; if (!o0) return false;
+    let o, m;
+    try { o = JSON.parse(JSON.stringify(o0)); } catch (e) { toast('SON CORROMPU : ' + name); return false; }
+    m = o._motif; delete o._motif;
+    if (m != null && !sansMotif) {
+      if (typeof m !== 'object' || !Array.isArray(m.s)) { toast('MOTIF CORROMPU : ' + name); return false; }
+      try { m = { s: JSON.parse(JSON.stringify(m.s)), len: m.len, div: m.div, mul: m.mul, mode: m.mode }; } catch (e) { toast('MOTIF CORROMPU : ' + name); return false; }
+    }
+    o.preset = name;
+    const ok = TB.voice.set(i, o, () => {
+      if (!m || sansMotif) return;
+      const T = TB.S.pat.t[i]; T.s = JSON.parse(JSON.stringify(m.s)); T.len = m.len; T.div = m.div; T.mul = m.mul; T.mode = m.mode; TB.seq.resync(i);
+    });
+    if (ok) { TB.save(); CTRL.emit('all'); }
+    return ok;
+  }
+  function delSound(type, name) { load(); if (!lib[type]) return false; delete lib[type][name]; return store(); }
+  // [MÉMOIRE] type validé par le moteur (les modules ajoutent des types que la table TYPES d'affichage ne connaît pas)
+  function typeOK(t) { if (Object.prototype.hasOwnProperty.call(TYPES, t)) return true; try { return typeof TB.types === 'function' && TB.types(0).some((x) => x.id === t); } catch (e) { return false; } }
+  // [MÉMOIRE] fusion (projet) : seules les entrées valides sont gardées ; les pistes dont le son vient d'être
+  // remplacé sont rechargées du son (pas du motif) pour que ce qui est affiché corresponde à ce qui joue.
+  function merge(o) {
+    if (!o || typeof o !== 'object') return { n: 0, ignores: 0, pistes: 0, stocke: false };
+    load(); const noms = {}; let n = 0, ignores = 0;
+    for (const t in o) {
+      if (!typeOK(t)) { ignores++; continue; }
+      const src = o[t]; if (!src || typeof src !== 'object' || Array.isArray(src)) { ignores++; continue; }
+      for (const nm in src) {
+        const kv = src[nm]; if (!TB.voice.validate(kv, t)) { ignores++; continue; }
+        let copie; try { copie = JSON.parse(JSON.stringify(kv)); } catch (e) { ignores++; continue; }
+        (lib[t] || (lib[t] = {}))[nm] = copie; n++; (noms[t] || (noms[t] = new Set())).add(nm);
+      }
+    }
+    const stocke = store(); let pistes = 0;
+    for (let i = 0; i < 8; i++) {
+      const kv = TB.S.kit.v[i], nm = kv.preset;
+      if (nm && noms[kv.type] && noms[kv.type].has(nm) && loadSound(i, nm, true)) pistes++;
+    }
+    if (pistes) CTRL.emit('all');
+    toast(n + ' SONS IMPORTÉS' + (ignores ? ' · ' + ignores + ' IGNORÉ' + (ignores > 1 ? 'S' : '') : '') + (pistes ? ' · ' + pistes + ' PISTE' + (pistes > 1 ? 'S' : '') + ' MISE' + (pistes > 1 ? 'S' : '') + ' À JOUR' : ''));
+    return { n, ignores, pistes, stocke };
+  }
   function freeName(i) {
     const kv = TB.S.kit.v[i], base = kv.preset || (kv.style ? kv.style.toUpperCase() : TB.NAMES[i]);
     const ex = new Set(names(kv.type)); let n = 1, nm = String(base).toUpperCase().slice(0, 18);
@@ -100,7 +142,7 @@ const MEM = (() => {
         if (kind === 'song') body.append(h('div', { class: 'pop-s' }, 'TOUTE LA BIBLIOTHÈQUE (KITS, PATTERNS, SONGS) EN UN FICHIER'), h('div', { class: 'pop-row' },
           pbtn('EXPORTER', async () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await TB.lib.export()], { type: 'application/json' })); a.download = 'tambour5-bibliotheque.json'; document.body.append(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 2000); }),
           pbtn('IMPORTER', () => { const f = document.createElement('input'); f.type = 'file'; f.accept = '.json,application/json';
-            f.onchange = () => { const x = f.files && f.files[0]; if (!x) return; x.text().then((t) => TB.lib.import(t)).then(async (n) => { lib = null; await boot(); toast(n + ' ÉLÉMENTS AJOUTÉS'); fill(); }).catch((e) => toast('IMPORT IMPOSSIBLE : ' + e.message)); }; f.click(); })),
+            f.onchange = () => { const x = f.files && f.files[0]; if (!x) return; x.text().then((t) => TB.lib.import(t)).then(async (r) => { lib = null; await boot(); toast(r.n + ' ÉLÉMENTS AJOUTÉS' + (r.ignores ? ' · ' + r.ignores + ' IGNORÉ' + (r.ignores > 1 ? 'S' : '') : '')); fill(); }).catch((e) => toast('IMPORT IMPOSSIBLE : ' + e.message)); }; f.click(); })),
           h('div', { class: 'mem-n' }, 'Charger un song remplace le projet en cours (↶ pour revenir). Les boucles audio restent dans BOUCLES.'));
       }
       // ---- ambiances (presets intelligents, voir sources/moteur/22-ambiances.js) ----
@@ -144,8 +186,9 @@ const MEM = (() => {
         inp.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter') doSave(); });
         const doSave = () => {
           const nm = (inp.value || '').trim().toUpperCase().slice(0, 24); if (!nm) { toast('DONNEZ UN NOM AU SON'); return; }
-          const ex = names(kv.type).includes(nm); saveSound(i, nm); TB.S.kit.v[i].preset = nm; TB.save();
-          toast((ex ? 'SON REMPLACÉ : ' : 'SON ENREGISTRÉ : ') + nm); draw();
+          const ex = names(kv.type).includes(nm), ok = saveSound(i, nm);
+          if (ok) { TB.S.kit.v[i].preset = nm; TB.save(); toast((ex ? 'SON REMPLACÉ : ' : 'SON ENREGISTRÉ : ') + nm); }
+          draw();
         };
         body.append(h('div', { class: 'pop-s' }, 'ENREGISTRER LE SON DE T' + (i + 1) + ' ' + TB.NAMES[i] + ' (' + TYPES[kv.type] + ')'),
           h('div', { class: 'pop-row' }, inp, pbtn('ENREGISTRER', doSave)));
@@ -155,7 +198,7 @@ const MEM = (() => {
         else {
           const grid = h('div', { class: 'mem-grid' });
           for (const nm of list.sort()) grid.append(pbtn(nm + ((lib[kv.type] || {})[nm] && lib[kv.type][nm]._motif ? ' + MOTIF' : ''), () => {
-            if (delMode) { delSound(kv.type, nm); toast('SON SUPPRIMÉ : ' + nm); draw(); return; }
+            if (delMode) { if (delSound(kv.type, nm)) toast('SON SUPPRIMÉ : ' + nm); draw(); return; }
             if (loadSound(i, nm)) { CTRL.audition(i); toast('T' + (i + 1) + ' ← ' + nm + ((lib[kv.type] || {})[nm]._motif ? ' (SON + MOTIF)' : '')); draw(); }
           }, (delMode ? 'warn ' : '') + (kv.preset === nm ? 'on' : '')));
           body.append(grid, h('div', { class: 'pop-row' }, pbtn(delMode ? 'TERMINER' : 'SUPPRIMER…', () => { delMode = !delMode; draw(); }, delMode ? 'on' : '')));

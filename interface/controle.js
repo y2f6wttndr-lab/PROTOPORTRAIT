@@ -457,11 +457,38 @@ const CTRL = (() => {
     r.setProperty('--amb', c[0]); r.setProperty('--amb-rgb', c[1]);
     if (typeof CRT !== 'undefined') CRT.apply();   // style de l'écran (CRT 80, 8 BITS)
   };
-  api.projectJSON = () => JSON.stringify({ format: 'tambour5-projet', version: 1, nom: ST.projet, moteur: JSON.parse(TB.toJSON()),
-    interface: { styles: ST.styles, chars: ST.chars, maps: typeof MIDI !== 'undefined' ? MIDI.exportMaps() : [], sons: typeof MEM !== 'undefined' ? MEM.lib() : null } }, null, 1);
-  api.loadProject = (str) => {
-    const j = JSON.parse(str);
-    if (j.format === 'tambour5-projet') { if (j.nom) ST.projet = j.nom; TB.load(j.moteur); if (j.interface) { if (j.interface.styles) ST.styles = j.interface.styles; if (j.interface.sons && typeof MEM !== 'undefined') MEM.merge(j.interface.sons); if (j.interface.chars) ST.chars = j.interface.chars; if (j.interface.maps && typeof MIDI !== 'undefined') MIDI.importMaps(j.interface.maps); } }
+  // [EXPORT PROJET v2] le fichier emporte aussi la bibliothèque (KITS, PATTERNS, SONGS), en plus de la bibliothèque
+  // des SONS déjà rangée dans `interface.sons`. Asynchrone : lecture IndexedDB de la bibliothèque.
+  api.projectJSON = async () => {
+    let lib = null;
+    if (typeof TB !== 'undefined' && TB.lib && TB.lib.export) lib = JSON.parse(await TB.lib.export());
+    return JSON.stringify({ format: 'tambour5-projet', version: 2, nom: ST.projet, moteur: JSON.parse(TB.toJSON()), lib,
+      interface: { styles: ST.styles, chars: ST.chars, maps: typeof MIDI !== 'undefined' ? MIDI.exportMaps() : [], sons: typeof MEM !== 'undefined' ? MEM.lib() : null } }, null, 1);
+  };
+  api.loadProject = async (str) => {
+    let j; try { j = JSON.parse(str); } catch (e) { throw new Error('Fichier JSON illisible'); }
+    if (!j || typeof j !== 'object') throw new Error('Fichier de projet invalide');
+    if (j.format === 'tambour5-projet') {
+      // [VALIDATION] seules les clés connues sont lues ; les autres sont ignorées avec un avertissement.
+      const OK = ['format', 'version', 'nom', 'moteur', 'interface', 'lib'];
+      for (const k in j) if (!OK.includes(k)) console.warn('[TAMBOUR] champ de projet ignoré : ' + k);
+      if (!j.moteur || typeof j.moteur !== 'object') throw new Error('Projet sans moteur');
+      if (j.nom) ST.projet = j.nom;
+      TB.load(j.moteur);
+      if (j.lib && typeof TB !== 'undefined') {
+        let L = j.lib; if (typeof L === 'string') { try { L = JSON.parse(L); } catch (e) { L = null; } }
+        if (L && L.format === 'tambour5-lib' && Array.isArray(L.items) && TB.lib && TB.lib.import) {
+          const r = await TB.lib.import(L);
+          if (r && r.ignores) console.warn('[TAMBOUR] bibliothèque importée : ' + r.ignores + ' élément(s) ignoré(s)');
+        } else if (L && typeof MEM !== 'undefined') MEM.merge(L);   // bibliothèque des sons au format de ui-memoire
+      }
+      if (j.interface) {
+        if (j.interface.styles) ST.styles = j.interface.styles;
+        if (j.interface.sons && typeof MEM !== 'undefined') MEM.merge(j.interface.sons);
+        if (j.interface.chars) ST.chars = j.interface.chars;
+        if (j.interface.maps && typeof MIDI !== 'undefined') MIDI.importMaps(j.interface.maps);
+      }
+    }
     else TB.load(j);
     if (typeof AUTO !== 'undefined' && AUTO.resetManual) AUTO.resetManual();
     syncFromPattern(); saveUI();

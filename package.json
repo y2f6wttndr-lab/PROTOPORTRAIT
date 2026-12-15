@@ -6,6 +6,7 @@
   "license": "GPL-3.0-only",
   "scripts": {
     "verifier": "node outils/verifier.js",
+    "test": "node outils/tester-memoire.js",
     "ipa": "bash scripts/build-ipa.sh",
     "servir": "node scripts/servir.js 8080",
     "unique": "python3 outils/fichier-unique.py"
