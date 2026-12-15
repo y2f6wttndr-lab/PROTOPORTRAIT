@@ -114,10 +114,18 @@ const PISTES = (() => {
     press(xyB, { tap: () => { ST.knobXY = !ST.knobXY; CTRL.saveSoon(); } });
     const knobs = [...Array(8)].map((_, k) => amberKnob(k));
     const projT = h('span', { class: 'lcdt ed-proj' }, '');
+    // [PROJET] la ligne d'infos quitte le graphe pour la ligne du haut, entre XY et MOTIF ; elle défile si elle est trop longue
+    const projTxt = h('span', { class: 'ed-projline-t' });
+    const projInfo = h('div', { class: 'ed-projline', 'aria-label': 'Projet et informations du motif' }, projTxt);
+    // compteur de mesures depuis le début de la lecture, à droite de MOTIF
+    const measT = h('span', { class: 'lcdt ed-meas', 'aria-label': 'Compteur de bars' }, 'BAR 1');
+    let projSig = '', measOn = false, measBeats = 0, measNum = 1, measLastBeat = 0;
     const edPages = h('div', { class: 'ed-pages' }, tfx, fx, pageL, pageT, pageR, xyB), head = h('div', { class: 'ed-head' }, chip, projT, edPages);
-    const edImg = h('div', { class: 'ed-img' }, scope, env, envT, info), gh = h('div', { class: 'ed-gh' }, patT, h('div', { class: 'ed-gh-tools' }, patX2, patL));
+    const gh = h('div', { class: 'ed-gh' }, h('div', { class: 'ed-gh-left' }, patT, measT), h('div', { class: 'ed-gh-tools' }, patX2, patL));
+    const ghRow = h('div', { class: 'ed-ghrow' }, projInfo, gh);
+    const edImg = h('div', { class: 'ed-img' }, scope, env, envT, info);
     const left = h('div', { class: 'ed-left' }, head, edImg);
-    const mid = h('div', { class: 'ed-grid' }, gh, pat);
+    const mid = h('div', { class: 'ed-grid' }, ghRow, pat);
     // [MIXEUR] l'en-tête MOTIF suit la largeur de la matrice carrée : bouton à gauche au-dessus d'elle.
     if (typeof ResizeObserver !== 'undefined') {
       let gw = -1;
@@ -319,7 +327,7 @@ const PISTES = (() => {
         sortir(UI.screens && UI.screens.effets, p4fxBox, 'p4-embed-fx');
         sortir(UI.screens && UI.screens.sampler, p4padsBox, 'p4-embed-pads');
         edPages.append(tfx, fx, pageL, pageT, pageR, xyB); head.append(chip, projT, edPages);
-        left.append(head, edImg); mid.append(gh, pat); grid.append(...knobs, kaoss);
+        left.append(head, edImg); ghRow.append(gh); mid.append(ghRow, pat); grid.append(...knobs, kaoss);
         p4.remove(); inner.append(left, mid, grid);
       }
       sig = ''; envSig = ''; patSig = '';
@@ -1179,7 +1187,29 @@ const PISTES = (() => {
         drawEnv(); drawPat();
         { const kv2 = TB.S.kit.v[ST.sel], G = TB.motif.get(ST.sel), sl = TB.bank.slot, pd = TB.bank.pending;
           const t = String(kv2.preset || kv2.style || TB.NAMES[ST.sel]).toUpperCase() + (ST.edLay ? ' · COUCHE ' + (ST.edLay + 1) : '') + ' · ' + Math.round(TB.S.bpm * 10) / 10 + ' BPM · PATTERN ' + (sl >= 0 ? sl + 1 : '–') + (pd >= 0 ? ' → ' + (pd + 1) : '') + ' · MÉM. ' + ((G.slot | 0) + 1) + (G.chainOn ? ' · CHAÎNE ' + (G.pos + 1) : '') + ' · SONG ' + TB.bank.list.filter((x) => x).length + '/64';
-          const tt = 'PROJET ' + (ST.projet || 'SANS NOM') + ' · ' + t; if (info.textContent !== tt) info.textContent = tt; }
+          const tt = 'PROJET ' + (ST.projet || 'SANS NOM') + ' · ' + t;
+          if (info.textContent !== tt) info.textContent = tt;
+          if (projTxt.textContent !== tt) { projTxt.textContent = tt; projInfo.classList.remove('scroll'); }
+          const pSig = tt + '|' + projInfo.clientWidth;
+          if (pSig !== projSig) {
+            projSig = pSig;
+            const over = Math.max(0, projTxt.scrollWidth - projInfo.clientWidth);
+            if (over > 1) {
+              projInfo.style.setProperty('--proj-over', Math.round(over) + 'px');
+              projInfo.style.setProperty('--proj-dur', Math.max(4, Math.min(24, over / 18)).toFixed(1) + 's');
+              projInfo.classList.remove('scroll'); void projTxt.offsetWidth; projInfo.classList.add('scroll');
+            } else projInfo.classList.remove('scroll');
+          } }
+        // compteur de mesures : se remet à 1 au départ de la lecture, puis avance à chaque mesure (4 temps)
+        { const on = !!TB.playing;
+          if (!on) { if (measOn) { measOn = false; measBeats = 0; measNum = 1; } }
+          else if (!measOn) { measOn = true; measBeats = 0; measNum = 1; measLastBeat = UI.beat || 0; }
+          else if (UI.beat && UI.beat !== measLastBeat) {
+            measLastBeat = UI.beat;
+            if (measBeats > 0 && measBeats % 4 === 0) measNum++;
+            measBeats++;
+          }
+          const mt = 'BAR ' + measNum; if (measT.textContent !== mt) measT.textContent = mt; }
       }
     };
     return el;
@@ -1291,7 +1321,7 @@ const PISTES = (() => {
     const fimg = img('3d/fader-platine.webp', '', 'fplate'), cap = img('3d/fader-chapeau.webp', '', 'fcap'), gh = h('div', { class: 'fghost' });
     const fz = h('div', { class: 'fzone', role: 'slider', 'aria-label': 'Niveau T' + (i + 1), style: '--led:' + COL[i] }, led, fimg, spill, gh, cap);
     const fid = () => PAGES.faderId(PAGES.cur(), i), knid = () => PAGES.stripKnob(null, i);
-    drag(fz, fid, { range: 106, axis: 'y' });
+    drag(fz, fid, { range: 108, axis: 'y' });
     const kE = key(30, 38, 'k_small', 'k_small_on', '■', { cls: 'smck' }), kM = key(30, 38, 'k_small', 'k_small_on', 'M', { cls: 'smck' }), kS = key(30, 38, 'k_small', 'k_small_on', 'S', { cls: 'smck' }), kR = key(30, 38, 'k_small', 'k_small_on', 'R', { cls: 'smck' });
     chanKey(kE, 'SEL', i); chanKey(kM, 'M', i); chanKey(kS, 'S', i); chanKey(kR, 'R', i);
     const spark = h('canvas', { width: 116, height: 28, class: 'spark' }), lv = h('span', { class: 'otx' });
@@ -1314,8 +1344,8 @@ const PISTES = (() => {
         const f = fid(), kid = knid(), mo = f.startsWith('morph'), x = CTRL.get01(f), c = CTRL.get01(kid), g = MIDI.ghost(f), kt = CTRL.text(kid), s = f + x.toFixed(4) + kid + c.toFixed(4) + g + kt;
         if (s !== last) {
           // course du chapeau : centre de y 30 (haut) à y 136 (bas), chapeau 40 px : 10 px de marge en haut et en bas dans la plaque
-          last = s; cap.style.top = (10 + (1 - x) * 106).toFixed(1) + 'px';
-          gh.style.display = g == null ? 'none' : 'block'; if (g != null) gh.style.top = (30 + (1 - g) * 106).toFixed(1) + 'px';
+          last = s; cap.style.top = (24 + (1 - x) * 108).toFixed(1) + 'px';
+          gh.style.display = g == null ? 'none' : 'block'; if (g != null) gh.style.top = (39 + (1 - g) * 108).toFixed(1) + 'px';
           lv.textContent = mo ? 'MORPH ' + CTRL.text('morph:' + i) : Math.round(x * 100) + ' %';
           rot.style.transform = 'rotate(' + (-135 + 270 * c).toFixed(1) + 'deg)'; kv.textContent = kt; kl.textContent = PAGES.stripKnobLabel(pg);
         }

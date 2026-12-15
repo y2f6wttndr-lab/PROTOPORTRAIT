@@ -126,6 +126,10 @@ const REG = (() => {
       out.push(line('SKIN', list), h('p', { class: 'rpara' }, S0.d + ' Retenu par cet appareil. Un rôle perso peut avoir son skin (RÉGLAGES › RÔLE).'));
       const nm = h('input', { class: 'mem-in', type: 'text', maxlength: '28', value: S0.n + ' (COPIE)', 'aria-label': 'Nom du skin copié' }); nm.addEventListener('keydown', (e) => e.stopPropagation());
       out.push(line('COPIER', nm, btn('COPIER CE SKIN', () => { const C = SKIN.copy(SKIN.cur(), nm.value); SKIN.apply(C.id); open('skin'); })));
+      // [MÉTAL] cinq apparences pour la platine, le chapeau et les touches M / S / R / ■ des tranches
+      if (typeof METAL !== 'undefined') out.push(line('MÉTAL DES FADERS',
+        seg(METAL.list.map((m) => ({ n: m.n, v: m.id })), METAL.cur(), (v) => { METAL.set(v); open('skin'); }),
+        h('span', { class: 'rnote' }, 'platine, chapeau et touches M / S / R / ■ des tranches · gardé sur cet appareil')));
       if (SKIN.isMine(S0.id)) {
         SKIN.VARS.forEach(([v, l]) => { const c = h('input', { type: 'color', value: /^#[0-9a-f]{6}$/i.test((S0.vars || {})[v] || '') ? S0.vars[v] : '#888888', 'aria-label': l, class: 'sk-col' });
           c.addEventListener('input', () => SKIN.edit(S0.id, { vars: { [v]: c.value } })); out.push(line(l, c)); });

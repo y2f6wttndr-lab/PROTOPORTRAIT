@@ -281,7 +281,8 @@ const UI = (() => {
     const play = tr('tr_play', '▶', 'Lecture / arrêt'),
       vol = tr('tr_loop', '∿●', 'Enregistrement à la volée : tenir pour enregistrer les gestes, relâcher pour les réentendre', 'rec vol'),
       rec = tr('tr_rec', '●', 'Enregistrement (armé : ▶ ou une note le lance)', 'rec'),
-      und = tr('tr_stop', '↶', 'Annuler');
+      und = tr('tr_stop', '↶', 'Annuler'),
+      red = tr('tr_stop', '↷', 'Rétablir', 'redok');
     // [RANGÉE TRANSPORT] SHIFT prend exactement la même taille que les touches ▶ ∿● ● ↶ (même largeur, même image de fond)
     shk.style.width = '34px'; shk.style.height = '34px';
     shk.firstChild.style.cssText = `left:-10px;top:-10px;width:${34 + 20}px;height:${34 + 20}px`;
@@ -293,6 +294,7 @@ const UI = (() => {
     press(vol, { down: () => CTRL.fire('recv', true), up: () => CTRL.fire('recv', false), id: 'recv' });
     press(rec, { tap: () => CTRL.fire('rec'), id: 'rec' });
     press(und, { tap: () => CTRL.fire(ST.shift ? 'redo' : 'undo'), id: 'undo' });
+    press(red, { tap: () => CTRL.fire('redo'), id: 'redo' });
     // F1 = PAGE A / PAGE B · F2 = SHIFT : change ce que montrent les 8 boutons RGB (T1–T8)
     const fn1 = key(40, 40, 'k_small', 'k_small_on', 'A/B', { cls: 'tr p4only', aria: 'PAGE A / PAGE B (pistes 1–4 / 5–8)' });
     const fn2 = key(40, 40, 'k_small', 'k_small_on', 'SHIFT', { cls: 'tr p4only', aria: 'SHIFT : change l’affichage des 8 boutons RGB' });
@@ -337,7 +339,7 @@ const UI = (() => {
     const cLearn = chip('LEARN', () => { ST.learnMode = !ST.learnMode; if (!ST.learnMode && MIDI.learning) MIDI.learnCancel(); }, 'Mode apprentissage MIDI : touchez un réglage ou un bouton, puis bougez le contrôle MIDI ; vos affectations faites sur le SMC ne valent que pour la page');
     // [AIDE] la barre d'aide est retirée : ses textes passent sous SHIFT, ses boutons dans les emplacements libres.
     // [RANGÉE TRANSPORT] SHIFT rejoint la rangée ▶ ∿● ● ↶ : les cinq touches sont de la même taille et se répartissent toute la ligne.
-    const libres = h('div', { class: 'libres transport trrow', 'aria-label': 'Transport' }, play, vol, rec, und, shk);
+    const libres = h('div', { class: 'libres transport trrow', 'aria-label': 'Transport' }, play, vol, rec, und, red, shk);
     const legend = h('div', { class: 'legend lcd' }, pgTag, rowsT, h('div', { class: 'lg-nav' }, cUp, trk, cDn, cLe, lrT, cRi, cFf, cLearn), h('div', { class: 'glare' }));
     top.append(h('div', { class: 'r1' }, libres,
       h('div', { class: 'pgtabs', role: 'tablist', 'aria-label': 'Pages (les mêmes sur le SMC : ⏪ puis un carré)' }, ...tabs, learnK),

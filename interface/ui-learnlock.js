@@ -96,7 +96,7 @@ const LEARNLOCK = (() => {
       'djplay:0', 'djplay:1', 'djcue:0', 'djcue:1', 'djsync:0', 'djsync:1', 'djfollow:0', 'djfollow:1', 'djinv']
       .forEach((id) => add('dj', 'DJ', id.split(':').slice(1).join(' ').toUpperCase() || id, id));
     for (let k = 0; k < 16; k++) { add('dj', 'DJ · PADS', 'PAD ' + (k + 1), 'djpad:0:' + k); add('dj', 'DJ · PADS', 'PAD B' + (k + 1), 'djpad:1:' + k); }
-    ['bpm', 'shuf', 'grv', 'metro', 'transp', 'playstop', 'rec', 'undo', 'recv'].forEach((id) => add('global', 'GLOBAL', id.toUpperCase(), id));
+    ['bpm', 'shuf', 'grv', 'metro', 'transp', 'playstop', 'rec', 'undo', 'redo', 'recv'].forEach((id) => add('global', 'GLOBAL', id.toUpperCase(), id));
     for (let k = 0; k < 64; k++) add('global', 'SÉQUENCES', 'SÉQUENCE ' + (k + 1), 'seqslot:' + k);
     for (let i = 0; i < 8; i++) {
       ['mute', 'solo', 'arm', 'trig'].forEach((a) => add('act', 'PISTES', 'T' + (i + 1) + ' · ' + a.toUpperCase(), a + ':' + i));

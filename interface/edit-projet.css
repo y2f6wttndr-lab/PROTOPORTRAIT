@@ -1,0 +1,33 @@
+/* TAMBOUR·5 — écran d'édition : la ligne PROJET / son / tempo / pattern quitte le graphe et passe sur la ligne du haut,
+ * entre XY (fin de colonne gauche) et MOTIF (début de la matrice). Elle défile horizontalement quand elle dépasse.
+ * Un compteur de mesures (MES. 1, 2, …) est posé à droite de MOTIF.
+ * Licence : GPL-3.0 (voir CREDITS.md). */
+
+/* en paysage, le graphe ne porte plus la ligne d'infos */
+html:not(.p4) .scr.pistes .ed-info { display: none !important; }
+html:not(.p4) .scr.pistes .edit.sans-onde .ed-head .ed-proj { display: none !important; }
+
+/* ligne d'en-tête de la matrice : [PROJET …] [MOTIF] [MES. 1] … [×2] [16 PAS] */
+.ed-ghrow { display: flex; align-items: center; gap: 8px; height: 20px; min-width: 0; flex: none; width: 100%; }
+.ed-gh-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+html:not(.p4) .scr.pistes .ed-grid .ed-ghrow > .ed-gh { flex: none; align-self: center; }
+
+.ed-projline {
+  flex: 1 1 auto; min-width: 0; height: 20px; line-height: 20px; overflow: hidden; white-space: nowrap; text-align: left;
+  pointer-events: none; font: 400 12px var(--lcd); color: var(--amb); text-shadow: 0 0 6px rgba(255, 150, 40, .6);
+}
+.ed-projline-t { display: inline-block; white-space: nowrap; will-change: transform; }
+.ed-projline.scroll .ed-projline-t { animation: ed-projline-scroll var(--proj-dur, 8s) linear infinite alternate; }
+@keyframes ed-projline-scroll {
+  from { transform: translateX(0); }
+  to { transform: translateX(calc(-1 * var(--proj-over, 0px))); }
+}
+
+.ed-meas {
+  display: inline-flex; align-items: center; height: 18px; box-sizing: border-box; padding: 0 6px;
+  border: 1px solid rgba(var(--amb-rgb), .45); border-radius: 2px; white-space: nowrap;
+  font: 400 12px var(--lcd); color: var(--amb); text-shadow: 0 0 5px rgba(255, 170, 60, .7);
+}
+
+/* en portrait 4 PISTES, la matrice et sa ligne de tête sont cachées : rien à déplacer */
+html.p4 .ed-ghrow, html.p4 .ed-projline { display: none !important; }
