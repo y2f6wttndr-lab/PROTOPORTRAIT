@@ -459,8 +459,9 @@ const KEYS = (() => {
     let vArp = null;
     let aSig = '';
     const arpSync = () => {
-      const i = ST.sel, syn = TB.S.kit.v[i].type !== 'drum', C = syn ? TB.arp.get(i) : null, run = syn && TB.arp.running(i);
-      const t = 'ARPÈGE' + (C && C.on ? ' · PISTE ' + (i + 1) + (run ? ' ●' : '') : ''); if (vArp && vArp.textContent !== t) vArp.textContent = t;
+      const i = ST.sel, syn = TB.S.kit.v[i].type !== 'drum', C = syn ? TB.arp.get(i) : null;
+      // libellé fixe : seul le voyant change, pour que la barre de menus ne bouge pas quand l'arpège tourne
+      if (vArp) vArp.classList.toggle('arp-on', !!(C && C.on));
       const sig = i + '|' + (C ? JSON.stringify(C) : '-'); if (sig === aSig) return; aSig = sig; aBody.textContent = '';
       if (!C) { aBody.append(h('div', { class: 'tn-note' }, 'L’ARPÈGE JOUE SUR TOUTES LES PISTES SYNTHÉ (1 À 8) : CHOISISSEZ UNE PISTE SYNTHÉ OU ÉCHANTILLON.')); return; }
       const set = (o) => { TB.arp.set(i, o); TB.save(); };
@@ -497,25 +498,28 @@ const KEYS = (() => {
       if (z) {
         for (let w = 0; w < ZW; w++) {
           const k = 12 * Math.floor(w / 7) + WPC[w % 7];
-          const e = h('div', { class: 'kw zq', style: `left:${X(w).toFixed(2)}px;width:${(ww - 3).toFixed(2)}px` }, h('i', { class: 'zled' }), h('b', {}, String(base + k + 1)), h('span', {}, ''));
+          const hue = (((k % 12) + 12) % 12) * 30;
+          const e = h('div', { class: 'kw zq', style: `left:${X(w).toFixed(2)}px;width:${(ww - 3).toFixed(2)}px;--kb-c:hsl(${hue},100%,55%)` }, h('i', { class: 'zled' }), h('b', {}, String(base + k + 1)), h('span', {}, ''));
           kbd.append(e); keys.push({ e, seq: base + k, black: false, x0: X(w), x1: X(w) + ww });
         }
         for (let w = 0; w < ZW; w++) {
           const b = BPC[w % 7]; if (b < 0) continue; const k = 12 * Math.floor(w / 7) + b; if (k > 15) continue;
-          const x = X(w) + ww - bw / 2, e = h('div', { class: 'kb zq', style: `left:${x.toFixed(2)}px;width:${bw.toFixed(2)}px` }, h('i', { class: 'zled' }), h('b', {}, String(base + k + 1)));
+          const hue = (((k % 12) + 12) % 12) * 30, x = X(w) + ww - bw / 2, e = h('div', { class: 'kb zq', style: `left:${x.toFixed(2)}px;width:${bw.toFixed(2)}px;--kb-c:hsl(${hue},100%,55%)` }, h('i', { class: 'zled' }), h('b', {}, String(base + k + 1)));
           kbd.append(e); keys.push({ e, seq: base + k, black: true, x0: x, x1: x + bw });
         }
         kbd.append(h('div', { class: 'kb-split', style: `left:${(X(ZW) - gap).toFixed(2)}px;width:${gap}px` }));
       }
       const o = z ? ZW : 0;
       for (let w = 0; w < NW; w++) {
-        const e = h('div', { class: 'kw', style: `left:${X(o + w).toFixed(2)}px;width:${(ww - 3).toFixed(2)}px` }, h('i', { class: 'dot' }), h('span', {}, ''));
-        kbd.append(e); keys.push({ e, w, black: false, off: 12 * Math.floor(w / 7) + WPC[w % 7], x0: X(o + w), x1: X(o + w) + ww });
+        const off = 12 * Math.floor(w / 7) + WPC[w % 7], hue = (((off % 12) + 12) % 12) * 30;
+        const e = h('div', { class: 'kw', style: `left:${X(o + w).toFixed(2)}px;width:${(ww - 3).toFixed(2)}px;--kb-c:hsl(${hue},100%,55%)` }, h('i', { class: 'dot' }), h('span', {}, ''));
+        kbd.append(e); keys.push({ e, w, black: false, off, x0: X(o + w), x1: X(o + w) + ww });
       }
       for (let w = 0; w < NW - 1; w++) {
         const b = BPC[w % 7]; if (b < 0) continue;
-        const x = X(o + w) + ww - bw / 2, e = h('div', { class: 'kb', style: `left:${x.toFixed(2)}px;width:${bw.toFixed(2)}px` }, h('i', { class: 'dot' }));
-        kbd.append(e); keys.push({ e, w, black: true, off: 12 * Math.floor(w / 7) + b, x0: x, x1: x + bw });
+        const off = 12 * Math.floor(w / 7) + b, hue = (((off % 12) + 12) % 12) * 30, x = X(o + w) + ww - bw / 2;
+        const e = h('div', { class: 'kb', style: `left:${x.toFixed(2)}px;width:${bw.toFixed(2)}px;--kb-c:hsl(${hue},100%,55%)` }, h('i', { class: 'dot' }));
+        kbd.append(e); keys.push({ e, w, black: true, off, x0: x, x1: x + bw });
       }
       kbd.append(h('div', { class: 'kb-felt' }));
       kbd.classList.toggle('zone', z);
@@ -612,6 +616,7 @@ const KEYS = (() => {
       KB.view = id;
       panes.forEach((p) => { p.el.classList.toggle('on', p.id === id); p.tab.classList.toggle('on', p.id === id); p.tab.setAttribute('aria-selected', p.id === id ? 'true' : 'false'); });
       if (id === 'arpege') arpSync();
+      deck.scrollTop = 0;   // chaque menu s'ouvre en haut, sans rester sur un défilement hérité du précédent
     };
     const views = panes.map((p) => {
       p.el.classList.add('kb-pane', 'kb-pane-' + p.id);

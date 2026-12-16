@@ -1480,3 +1480,75 @@ html:not(.p4) .scr.pistes.pg-clav > .bottom > .kb-bas { display: flex; }
 .scr.clav .kb-head .kb-tl b { font-size: 10px; }
 .scr.clav .kb-head .kb-tl i { font-size: 7px; max-width: 54px; letter-spacing: .01em; }
 .scr.clav .kb-head .kb-oct { flex: 0 0 72px; min-width: 72px; padding: 7px 3px; font-size: 12px; }
+
+/* ===== [CLAVIER RGB] le clavier de la page CLAVIER prend les couleurs RGB du clavier d'essai =====
+   Chaque touche porte --kb-c (teinte de sa note) : une LED au bas de la touche, et un halo coloré qui monte
+   quand elle est jouée. Les marques de gamme (pastilles .dot) restent au-dessus du halo. */
+.kb-felt { height: 3px; top: -3px; z-index: 4; background: linear-gradient(90deg, #ff5b5b, #ffd24a 22%, #4dff8f 44%, #43c8ff 66%, #b06bff 84%, #ff5b9b); box-shadow: 0 1px 3px rgba(0,0,0,.6); }
+.kw { background: linear-gradient(180deg, #f5f5f1 0%, #e7e7e2 62%, #cbcbc4 100%); box-shadow: inset 0 -7px 9px rgba(0,0,0,.08), inset 1px 0 0 rgba(255,255,255,.9), inset -1px 0 0 rgba(0,0,0,.14), 0 2px 2px rgba(0,0,0,.45); }
+.kw.on { background: linear-gradient(180deg, #fafaf7 0%, #ecece7 62%, #d0d0c8 100%); box-shadow: inset 0 -2px 0 #c2c2ba, inset 0 8px 12px rgba(0,0,0,.08), 0 1px 1px rgba(0,0,0,.4); }
+.kb { background: linear-gradient(180deg, #3c3c3c 0%, #1b1b1b 62%, #060606 100%); }
+.kb.on { background: linear-gradient(180deg, #2a2a2a, #151515 92%, #080808 100%); box-shadow: inset 0 -2px 0 #101010, 0 1px 2px rgba(0,0,0,.5); }
+.kw.zq { background: linear-gradient(180deg, #f1f1ed 0%, #e0e0db 62%, #c5c5be 100%); box-shadow: inset 0 -7px 9px rgba(0,0,0,.08), inset 1px 0 0 rgba(255,255,255,.9), inset -1px 0 0 rgba(0,0,0,.14), 0 2px 2px rgba(0,0,0,.45); }
+.kb.zq { background: linear-gradient(180deg, #383838 0%, #191919 62%, #050505 100%); }
+.kw.zq.on { background: linear-gradient(180deg, #f8f8f4 0%, #e8e8e3 62%, #ccccc4 100%); box-shadow: inset 0 -2px 0 #bebeb6, inset 0 8px 12px rgba(0,0,0,.08); }
+.kb.zq.on { background: linear-gradient(180deg, #262626, #131313 92%, #080808 100%); }
+.kw.out { background: linear-gradient(180deg, #dededa 0%, #cfcfca 62%, #b8b8b2 100%); }
+.kb.out { background: linear-gradient(180deg, #292929 0%, #161616 62%, #080808 100%); }
+.kw.zq b { color: #3f3f3a; }
+.kb.zq b { color: #e7e7e2; }
+.kw span, .kb span { z-index: 3; }
+.kw span { color: #4a4a45; }
+.kb span { color: #e8e8e2; }
+.kw .dot, .kb .dot, .zq .zled, .kw.zq b, .kb.zq b { z-index: 4; }
+.kw::before, .kb::before {
+  content: ''; position: absolute; left: 34%; right: 34%; bottom: 5px; height: 3px; z-index: 2; border-radius: 2px; pointer-events: none;
+  background: var(--kb-c, #fff); box-shadow: 0 0 6px var(--kb-c, #fff); opacity: .72;
+}
+.kb::before { left: 30%; right: 30%; bottom: 5px; height: 2px; }
+.kw.root::before, .kb.root::before { left: 22%; right: 22%; opacity: 1; box-shadow: 0 0 10px var(--kb-c, #fff), 0 0 18px var(--kb-c, #fff); }
+.kw.out::before, .kb.out::before { opacity: .18; box-shadow: none; }
+.kw.on::after, .kb.on::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; height: 72%; pointer-events: none; border-radius: 0 0 6px 6px;
+  background: linear-gradient(0deg, var(--note-glow, var(--kb-c, #fff)) 0%, transparent 100%);
+  box-shadow: 0 0 18px var(--note-glow, var(--kb-c, #fff));
+  opacity: .9;
+}
+.kb.on::after { height: 88%; border-radius: 0 0 4px 4px; opacity: .85; }
+body.leger .kw.on::after, body.leger .kb.on::after { box-shadow: none; }
+
+/* voyant d'arpège dans la barre de menus : sa place est toujours réservée, les onglets ne bougent pas */
+.kb-view::before { content: ''; display: inline-block; width: 5px; height: 5px; margin-right: 4px; vertical-align: 1px; border-radius: 50%; background: transparent; }
+.kb-view.arp-on::before { background: #ff6b5e; box-shadow: 0 0 6px #ff6b5e; }
+
+/* ===== [MENUS PLEIN ÉCRAN] le contenu occupe toute la hauteur du bandeau =====
+   Fini le grand vide sous les réglages : les rangées s'écartent régulièrement pour remplir la surface,
+   et un léger fond de dalle donne une vraie zone d'interface (sans réintroduire les trois cadres). */
+.kb-deck { display: flex; flex-direction: column; border-radius: 6px;
+  background: radial-gradient(ellipse at 18% 0, rgba(var(--amb-rgb), .065), transparent 58%), linear-gradient(180deg, rgba(var(--amb-rgb), .025), rgba(0,0,0,0) 82%); }
+.kb-deck .kb-pane.on { flex: 1 1 auto; min-height: 0; }
+.kb-deck .kb-pane.kb-pane-accords.on,
+.kb-deck .kb-pane.kb-pane-enreg.on,
+.kb-deck .kb-pane.kb-pane-arpege.on,
+.kb-deck .kb-pane.kb-pane-modes.on { display: flex; flex-direction: column; justify-content: space-between; gap: 5px; }
+.kb-deck .tonal { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 2px; }
+.kb-deck .rec-body, .kb-deck .arp-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; }
+.kb-deck .kb-pane-modes.on > .seg.wrap { flex: none; }
+.kb-deck .kb-pane-modes.on .sm-sub { flex: 1 1 auto; justify-content: space-evenly; }
+.kb-deck .kb-pane-modes.on .sm-params { flex: none; }
+/* les rangées de choix remplissent la largeur, et les intitulés deviennent de vrais badges de réglage */
+.kb-deck .kb-pane-modes.on > .seg.wrap { flex: 1 1 100%; width: 100%; }
+.kb-deck .kb-pane-modes.on > .seg.wrap button { flex: 1 1 0; }
+.kb-deck .kb-pane-modes .sm-sub > .seg.wrap { flex: 1 1 auto; width: 100%; align-self: stretch; }
+.kb-deck .kb-pane-modes .sm-sub > .seg.wrap button { flex: 1 1 0; }
+.kb-deck .kb-pane-modes .sm-sub .tn-k.sm { align-self: flex-start; padding: 2px 7px; border-radius: 3px; background: rgba(var(--amb-rgb), .1); color: var(--amb); }
+/* les libellés de réglage deviennent de vrais repères d'interface (filet + fond), pas du texte nu */
+.kb-deck .tn-k { box-sizing: border-box; width: 98px; padding-left: 5px; line-height: 1.15; border-left: 2px solid rgba(var(--amb-rgb), .55); border-radius: 2px;
+  color: var(--amb); background: rgba(var(--amb-rgb), .06); }
+.kb-deck .tn-k.sm { width: auto; margin-left: 10px; }
+.kb-deck .sm-slider label { padding-left: 5px; border-left: 2px solid rgba(var(--amb-rgb), .55); color: var(--amb); line-height: 1.2; }
+/* onglets de menus : de vrais boutons, pas de simples intitulés soulignés */
+.kb-views .kb-view { align-self: center; height: 26px; padding: 0 10px; border: 1px solid rgba(var(--amb-rgb), .26); border-radius: 4px; background: rgba(var(--amb-rgb), .06); }
+.kb-views .kb-view:not(.on)::after { display: none; }
+.kb-views .kb-view:not(.on):hover { border-color: rgba(var(--amb-rgb), .6); }
+.kb-views .kb-view.on { border-color: var(--amb); }
