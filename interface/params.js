@@ -148,7 +148,9 @@ const PARAMS = (() => {
     // seuil du même geste coupe ce qui reste sous le niveau sur le bus des effets. Barre en bas = note entière, en haut = 8 %.
     { n: 'GATE', t: 'up', f: (x) => 'NOTE ' + Math.round((1 - 0.92 * Math.max(0, Math.min(1, x))) * 100) + ' %' },
     // [DJ] ROLL : répétition calée sur le tempo (1/4 → 1/64), dans la liste des effets des cases STRAWBERRY / VANILLA
-    { n: 'ROLL', t: 'st', L: ['1/4', '1/8', '1/16', '1/32', '1/64'] }];
+    { n: 'ROLL', t: 'st', L: ['1/4', '1/8', '1/16', '1/32', '1/64'] },
+    // [DJ] SLICE : Beat Slicer — 8 tranches calées sur la grille (1/4 → 1/64 de temps)
+    { n: 'SLICE', t: 'st', L: ['1/4', '1/8', '1/16', '1/32', '1/64'] }];
   const pfxText = (k, x) => { const d = PFX[k]; return d.t === 'st' ? d.L[Math.min(d.L.length - 1, Math.floor(x * d.L.length))] : d.f(x); };
   // ---- résolutions du pas (quantisation) : durée d'un pas de la piste = 1/16 × DIV / MUL ----
   const RESL = [{ n: '1/64', div: 0, mul: 3 }, { n: '1/32', div: 0, mul: 1 }, { n: '1/24', div: 3, mul: 1 }, { n: '1/16', div: 0, mul: 0 }, { n: '1/12', div: 3, mul: 0 }, { n: '1/8', div: 1, mul: 0 }, { n: '1/4', div: 2, mul: 0 }];

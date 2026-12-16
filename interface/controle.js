@@ -192,7 +192,7 @@ const CTRL = (() => {
     // [COURBE] action du bouton HAMSTER de l'écran DJ, apprenable comme les autres
     if (r.name === 'djinv') return 'INVERSER LE CROSSFADER';
     if (/^dj/.test(r.name)) { const D = ' ' + 'AB'[+r.arg | 0];
-      if (r.name === 'djpad') return 'PAD ' + ((+r.arg2 | 0) + 1) + D; if (r.name === 'djmode') return 'MODE DES PADS ' + ['HOT CUE', 'BOUCLE', 'ROLL', 'PATTERNS', 'CLAVIER', 'FX', 'COUCHES'][+r.arg2 | 0] + D;
+      if (r.name === 'djpad') return 'PAD ' + ((+r.arg2 | 0) + 1) + D; if (r.name === 'djmode') return 'MODE DES PADS ' + ['HOT CUE', 'BOUCLE', 'ROLL', 'PATTERNS', 'CLAVIER', 'FX', 'COUCHES', 'SCRATCH'][+r.arg2 | 0] + D;
       // [GRILLE] les commandes de la grille intelligente de chaque platine (noms CTRL de la règle 8)
       if (r.name === 'djtap') return 'TAP LE TEMPO' + D;
       if (r.name === 'djbpm') { const db = parseFloat(r.arg2) || 0; return 'TEMPO ' + (db > 0 ? '+' : '') + String(db).replace('.', ',') + ' BPM' + D; }
@@ -202,7 +202,9 @@ const CTRL = (() => {
       if (r.name === 'djquant') return 'QUANTISATION ' + ((TB.dj && TB.dj.QN) ? (TB.dj.QN[+r.arg2 | 0] || '') : (+r.arg2 | 0)) + D;
       if (r.name === 'djhalf') return 'TEMPO ×½ (DEMI-TEMPS)' + D;
       if (r.name === 'djdouble') return 'TEMPO ×2 (DOUBLE TEMPS)' + D;
-      if (r.name === 'djgrid') return 'GRILLE : DÉBUT, TEMPS FORT, QUANTISATION' + D;
+      if (r.name === 'djstretch') return ((+r.arg2 | 0) ? 'HAUTEUR CONSERVÉE (TIME STRETCH)' : 'PITCH (VITESSE = HAUTEUR)') + D;
+      if (r.name === 'djsttoggle') return 'TIME STRETCH (MARCHE / ARRÊT)' + D;
+      if (r.name === 'djgrid') return 'GRILLE : MODE ÉDITION SUR LA FORME D’ONDE' + D;
       if (r.name === 'djgridreset') return 'GRILLE DE L’ANALYSE' + D;
       // [MAÎTRE / ESCLAVE] le tour de contrôle du SYNC : maître, suivi, départ, points
       if (r.name === 'djmaster') return 'MAÎTRE : ' + ['TAMBOUR', 'PLATINE A', 'PLATINE B'][(+r.arg | 0) + 1];
@@ -277,7 +279,10 @@ const CTRL = (() => {
       case 'djplay': TB.dj.play(+r.arg | 0); break;
       case 'djinv': TB.dj.ham(); if (typeof UI !== 'undefined') UI.toast(TB.dj.hamster ? 'CROSSFADER INVERSÉ (HAMSTER)' : 'CROSSFADER NORMAL'); break;
       case 'djcue': TB.dj.cue(+r.arg | 0); break;
-      case 'djsync': TB.dj.sync(+r.arg | 0); break;
+      case 'djsync': { const k = +r.arg | 0, d = TB.dj.deck(k);
+        if (d.src >= 2) { if (typeof UI !== 'undefined') UI.toast('SYNC : CETTE SOURCE N’A RIEN À CALER'); }
+        else if (!(d.bpm > 0)) { if (typeof UI !== 'undefined') UI.toast('SYNC INDISPONIBLE · BPM INCONNU · TAP OU SAISIE'); }
+        else TB.dj.sync(k); break; }
       // [MAÎTRE / ESCLAVE] maître (TAMBOUR / A / B), retour au début, pose du point de cue
       case 'djmaster': TB.dj.master(Math.max(-1, Math.min(1, +r.arg | 0))); break;
       case 'djhome': TB.dj.home(+r.arg | 0); break;
@@ -294,6 +299,8 @@ const CTRL = (() => {
       case 'djstart': { const k = +r.arg | 0; TB.dj.startMarker(k); if (typeof UI !== 'undefined') UI.toast('PLATINE ' + 'AB'[k] + ' · DÉBUT DE MESURE AU POINT DE LECTURE'); break; }
       case 'djbar': TB.dj.bar(+r.arg | 0, (+r.arg2 | 0) < 0 ? -1 : 1); break;
       case 'djquant': { const k = +r.arg | 0, q = Math.max(0, Math.min(4, +r.arg2 | 0)); TB.dj.setQuant(k, q); if (typeof UI !== 'undefined') UI.toast('PLATINE ' + 'AB'[k] + ' · QUANTISATION ' + TB.dj.QN[q]); break; }
+      case 'djstretch': { const k = +r.arg | 0, m = (+r.arg2 | 0) ? 1 : 0; TB.dj.stretch(k, m); if (typeof UI !== 'undefined') UI.toast('PLATINE ' + 'AB'[k] + (m ? ' · HAUTEUR CONSERVÉE (TIME STRETCH)' : ' · PITCH (VITESSE = HAUTEUR)')); break; }
+      case 'djsttoggle': { const k = +r.arg | 0, m = TB.dj.deck(k).stretch ? 0 : 1; TB.dj.stretch(k, m); if (typeof UI !== 'undefined') UI.toast('PLATINE ' + 'AB'[k] + (m ? ' · TIME STRETCH ACTIVÉ (HAUTEUR CONSERVÉE)' : ' · TIME STRETCH COUPÉ (PITCH)')); break; }
       case 'djhalf': TB.dj.tempoX(+r.arg | 0, 0.5); break;
       case 'djdouble': TB.dj.tempoX(+r.arg | 0, 2); break;
       case 'djgrid': if (typeof DJUI !== 'undefined' && DJUI.gridMenu) DJUI.gridMenu(+r.arg | 0); break;

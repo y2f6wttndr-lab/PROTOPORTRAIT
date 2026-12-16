@@ -1084,7 +1084,7 @@ registerProcessor('tb-ins',TBIns);
  * et de sortie (×1,6), en courbe douce ; HUMAIN = glissé du doigt plus long, légère dérive des effets continus, bords adoucis,
  * répétitions du STUTTER qui s'estompent, CUTTER qui respire (durée et profondeur variables) ; GROOVE = la grille suit le shuffle du séquenceur. */
 const VOW=[[730,1090,2440],[530,1840,2480],[270,2290,3010],[570,840,2410],[300,870,2240]];
-const PFXCONT=[1,1,1,0,1,0,1,1,1,1,0,1,1,0,0,1,1],PFXTAIL=[0,0,1,0,0,0,0,0,0,0,0,0,0,1,1,0,0];
+const PFXCONT=[1,1,1,0,1,0,1,1,1,1,0,1,1,0,0,1,1,1],PFXTAIL=[0,0,1,0,0,0,0,0,0,0,0,0,0,1,1,0,0,0];
 const LN2=Math.log(2),lch=(u)=>{const a=u<0?-u:u;return a+Math.log1p(Math.exp(-2*a))-LN2;};   // primitive de tanh (anti-repliement)
 // réverb : réseau de 8 lignes (matrice de Householder), 4 passe-tout de diffusion, amortissement par ligne
 class FDN{constructor(){const s=SR/44100,L=[1031,1327,1523,1801,2069,2297,2503,2777],AP=[142,107,379,277];
@@ -1099,17 +1099,17 @@ class FDN{constructor(){const s=SR/44100,L=[1031,1327,1523,1801,2069,2297,2503,2
   this.ol=(y[0]+y[1]-y[2]-y[3]+y[4]+y[5]-y[6]-y[7])*.42;this.or=(y[0]-y[1]+y[2]-y[3]-y[4]+y[5]-y[6]+y[7])*.42;}
   // [stabilité] réinitialisation SANS allocation (un incident dans le fil audio ne doit rien construire)
   clear(){for(const d of this.d)d.fill(0);this.i.fill(0);this.lp.fill(0);this.g.fill(0);this.y.fill(0);for(const a of this.ap){a.b.fill(0);a.i=0;}this.ol=0;this.or=0;}}
-const PX_ST=[8,4,2,1,.5,.25],PX_RL=[4,2,1,.5,.25],PX_CUT=[16,8,4,2,1,.5,.25],PX_TKG=[1,.65,.4],PX_DUB=[.5,.75,1,1.5,2],PX_TD=[.25,.5,.75,1,1.5,2];
+const PX_ST=[8,4,2,1,.5,.25],PX_RL=[4,2,1,.5,.25],PX_CUT=[16,8,4,2,1,.5,.25],PX_TKG=[1,.65,.4],PX_DUB=[.5,.75,1,1.5,2],PX_TD=[.25,.5,.75,1,1.5,2],PX_SL=[.25,.125,.0625,.03125,.015625];
 class TBPfx extends AudioWorkletProcessor{
- constructor(o){super();const op=(o&&o.processorOptions)||{};this.on=new Float32Array(17);this.x=new Float32Array(17).fill(.5);this.xs=new Float32Array(17).fill(.5);this.a=new Float32Array(17);this.live=new Float32Array(17);this.qz=new Float32Array(17);
+  constructor(o){super();const op=(o&&o.processorOptions)||{};this.on=new Float32Array(18);this.x=new Float32Array(18).fill(.5);this.xs=new Float32Array(18).fill(.5);this.a=new Float32Array(18);this.live=new Float32Array(18);this.qz=new Float32Array(18);
   this.bpm=op.bpm||120;this.t0=op.t0||0;this.run=op.run|0;this.n=0;this.da=1/(.008*SR);
-  this.cf={mix:.8,att:.35,hum:.5,sw:1,shuf:0};if(op.cf)Object.assign(this.cf,op.cf);this.dr=new Float32Array(17);this.drv=new Float32Array(17);this.ct=0;
-  if(op.on)for(let k=0;k<17;k++){this.on[k]=op.on[k]?1:0;this.a[k]=this.on[k];}if(op.x)for(let k=0;k<17;k++)this.x[k]=this.xs[k]=op.x[k];
+   this.cf={mix:.8,att:.35,hum:.5,sw:1,shuf:0};if(op.cf)Object.assign(this.cf,op.cf);this.dr=new Float32Array(18);this.drv=new Float32Array(18);this.ct=0;
+   if(op.on)for(let k=0;k<18;k++){this.on[k]=op.on[k]?1:0;this.a[k]=this.on[k];}if(op.x)for(let k=0;k<18;k++)if(op.x[k]!=null)this.x[k]=this.xs[k]=op.x[k];
   const H=1<<18;this.H=H;this.sh=[new Float32Array(H),new Float32Array(H)];this.rh=[new Float32Array(H),new Float32Array(H)];
   this.cr={ph:0,l:0,r:0};this.ps=[new Dly(8192),new Dly(8192)];this.pp=0;
   this.fdn=new FDN();this.pre=new Dly(4096);
   this.st={s0:0,L:1,k:-1};this.rl={s0:0,L:1,k:-1};this.rs={s0:0,L:1};this.fl=[new SVF(),new SVF()];this.fl2=[new SVF(),new SVF()];this.dy={e:0};this.cb=[new Dly(2048),new Dly(2048)];this.rg=0;this.cg=1;
-  this.dir={u:[0,0],t:[0,0]};this.gt={env:0,o:0,h:0,g:1};
+   this.dir={u:[0,0],t:[0,0]};this.gt={env:0,o:0,h:0,g:1};this.sl={k:-1,on:0,L:0,s0:0};
   this.tk=[[new SVF(),new SVF(),new SVF()],[new SVF(),new SVF(),new SVF()]];this.vf=[new Dly(2048),new Dly(2048)];this.vph=0;this.vfb=[0,0];
   this.db=[new Dly(1<<17),new Dly(1<<17)];this.dt=0;this.dlp=[0,0];this.dhp=[0,0];this.tdl=[new Dly(1<<17),new Dly(1<<17)];this.tdt=0;
   this.port.onmessage=(e)=>{const m=e.data;
@@ -1126,7 +1126,7 @@ class TBPfx extends AudioWorkletProcessor{
  // une queue s'arrête après un silence plus long que son plus grand retard (sinon on la couperait entre deux échos)
  quiet(k,tg,a,q,n,lim){if(tg===0&&a===0&&q){this.qz[k]+=n;if(this.qz[k]>lim)this.live[k]=0;}else this.qz[k]=0;}
  // un effet qui démarre part de la position du doigt (pas de balayage depuis l'ancienne valeur)
- engage(k){if(!this.run)this.t0=currentTime;if(this.a[k]===0)this.xs[k]=this.x[k];if(k==3)this.st.k=-1;if(k==16)this.rl.k=-1;if(k==5)this.rs.s0=-1;if(k==15){this.gt.o=0;this.gt.g=1;this.gt.env=0;}}
+  engage(k){if(!this.run)this.t0=currentTime;if(this.a[k]===0)this.xs[k]=this.x[k];if(k==3)this.st.k=-1;if(k==16)this.rl.k=-1;if(k==17)this.sl.on=0;if(k==5)this.rs.s0=-1;if(k==15){this.gt.o=0;this.gt.g=1;this.gt.env=0;}}
  process(ins,outs){const I=ins[0],O=outs[0],L=O[0],R=O[1]||O[0],n=L.length,H=this.H,M=H-1;
   const iL=I&&I[0]?I[0]:null,iR=I&&I[1]?I[1]:iL;
   if(iL)for(let i=0;i<n;i++){L[i]=iL[i];R[i]=iR[i];}else{L.fill(0);if(O[1])R.fill(0);}
@@ -1134,7 +1134,7 @@ class TBPfx extends AudioWorkletProcessor{
   const ta=.008+cf.att*.25,du=1/(ta*SR),dd=1/(ta*1.6*SR),xa=1-Math.exp(-n/((.02+hum*.1)*SR));
   // dérive lente des réglages continus (HUMAIN) : marche au hasard filtrée, ±1,5 % au plus
   this.ct+=n;const dc=1-Math.exp(-n/(.6*SR));
-  for(let k=0;k<17;k++){
+  for(let k=0;k<18;k++){
    let a=this.a[k];const tg=this.on[k],tail=PFXTAIL[k];
    // arrêté et sans queue : aucun calcul (STUTTER et REVERSE gardent leur historique)
    if(a===0&&tg===0&&k!=3&&k!=5&&!(tail&&this.live[k]>0))continue;
@@ -1227,7 +1227,17 @@ class TBPfx extends AudioWorkletProcessor{
      if(fresh||S.L!==Ls){S.s0=s0;S.L=Ls;S.k=idx;}
      const F=Math.min(96,S.L>>3),dk=.86;
      for(let i=0;i<n;i++){const s=s0+i,w=A[i];if(s<S.s0+S.L)continue;const d=s-S.s0,rep=Math.floor(d/S.L),off=d-rep*S.L,src=S.s0+off;let g=Math.max(.2,Math.pow(dk,rep));if(off<F)g*=off/F;else if(off>S.L-F)g*=(S.L-off)/F;
-      const y0=T[0][src&M]*g,y1=T[1][src&M]*g;L[i]+=(y0-L[i])*w;R[i]+=(y1-R[i])*w;}break;}
+       const y0=T[0][src&M]*g,y1=T[1][src&M]*g;L[i]+=(y0-L[i])*w;R[i]+=(y1-R[i])*w;}break;}
+    case 17:{// SLICE : Beat Slicer — boucle fixe de 8 tranches calées sur la grille (1/4 → 1/64 de temps)
+     const T=this.sh;for(let i=0;i<n;i++){T[0][(s0+i)&M]=L[i];T[1][(s0+i)&M]=R[i];}
+     if(a===0&&tg===0)break;
+     const idx=Math.min(4,Math.floor(x*5)),maxL=Math.floor((H-256)/8),Ls=Math.max(64,Math.min(maxL,Math.round(PX_SL[idx]*60/this.bpm*SR))),cyc=Ls*8,S=this.sl;
+     const fresh=tg>0&&!S.on;S.on=tg;
+     if(fresh||S.L!==Ls){const u=PX_SL[idx]*4,g=this.g16(s0),al=Math.round(g/u)*u,delta=(al-g)*15/this.bpm*SR;
+      S.s0=Math.round(s0+delta);S.L=Ls;S.k=idx;}
+     const F=Math.min(48,Ls>>4);
+     for(let i=0;i<n;i++){const s=s0+i,el=s-S.s0;if(el<0)continue;const off=((el%cyc)+cyc)%cyc,src=S.s0-cyc+off,inS=off%Ls;let g=1;if(inS<F)g=inS/F;else if(inS>Ls-F)g=(Ls-inS)/F;
+      const y0=T[0][src&M]*g,y1=T[1][src&M]*g,w=A[i];L[i]+=(y0-L[i])*w;R[i]+=(y1-R[i])*w;}break;}
    }
   }
   this.n+=n;
@@ -1354,17 +1364,19 @@ class TBDeck extends AudioWorkletProcessor{
   // horloge du transport TAMBOUR : temps de grille = (currentTime − refT0) × refBpm/60. phC : correction de phase courante (fraction de
   // vitesse). tcs : vitesse vinyle lissée (test de stabilité, une main sur le disque ne doit pas être combattue).
   this.bpm=0;this.b0=0;this.mult=1;this.syncOn=0;this.refBpm=0;this.refT0=0;this.refRun=0;this.phC=0;this.tcs=0;this.dq=0;
+  // [TIME STRETCH] grains lus à vitesse 1 (hauteur conservée) pendant que le transport avance à la vitesse demandée
+  this.stretch=0;this.gN=1024;this.g0={c:0,r:0};this.g1={c:0,r:0};
   this.port.onmessage=(e)=>{const m=e.data;
-   if(m.y==='load'){this.L=m.L;this.R=m.R||m.L;this.n=this.L.length;this.sr=m.sr;this.pos=0;this.lp=null;this.end=0;}
+   if(m.y==='load'){this.L=m.L;this.R=m.R||m.L;this.n=this.L.length;this.sr=m.sr;this.pos=0;this.lp=null;this.end=0;this.gReset(0);}
    // o.jump : départ à la vitesse de jeu tout de suite (départ calé du SYNC) au lieu de la montée en régime de 120 ms
-   else if(m.y==='set'){Object.assign(this,m.o);if(this.jump&&this.play)this.mot=this.rate;this.jump=0;}
+   else if(m.y==='set'){const st=this.stretch;Object.assign(this,m.o);if(st!==this.stretch)this.gReset(this.pos);if(this.jump&&this.play)this.mot=this.rate;this.jump=0;}
    // [SYNC] grille du morceau et horloge du transport TAMBOUR (mult : 2 = deux temps de platine par temps de TAMBOUR, 0.5 = l'inverse)
    else if(m.y==='grid'){this.bpm=+m.bpm||0;this.b0=Math.max(0,+m.b0||0);const mu=+m.mult;this.mult=mu===.5||mu===2?mu:1;}
    else if(m.y==='clk'){this.refRun=m.run?1:0;this.refBpm=+m.bpm||0;this.refT0=+m.t0||0;}
    else if(m.y==='sync')this.syncOn=m.on?1:0;                                  // pas de remise à zéro brutale : la correction glisse vers 0
-   else if(m.y==='seek'){this.pos=clamp(m.p,0,Math.max(0,this.n-2));this.end=0;this.phC=0;}
-   else if(m.y==='shift'){this.pos=clamp(this.pos+m.d,0,Math.max(0,this.n-2));this.phC=0;}
-   else if(m.y==='loop')this.lp=m.a==null?null:{a:m.a,b:m.b};
+   else if(m.y==='seek'){this.pos=clamp(m.p,0,Math.max(0,this.n-2));this.end=0;this.phC=0;this.gReset(this.pos);}
+   else if(m.y==='shift'){this.pos=clamp(this.pos+m.d,0,Math.max(0,this.n-2));this.phC=0;this.gReset(this.pos);}
+   else if(m.y==='loop'){this.lp=m.a==null?null:{a:m.a,b:m.b};this.gReset(this.pos);}
    else if(m.y==='tcreset'){this.tcReset();this.phC=0;}                        // tête de lecture réinitialisée : la PLL repart de zéro
    // timecode lu ailleurs (module natif de l'iPad) : la vitesse arrive toute faite, ~100 fois par seconde
    else if(m.y==='ext'){this.ext=m.on?1:0;if(m.on){this.xv=+m.v||0;this.xhz=+m.hz||0;this.xlev=+m.lev||0;this.xq=m.q|0;this.xt=currentTime;}else this.tc=0;}};}
@@ -1372,6 +1384,13 @@ class TBDeck extends AudioWorkletProcessor{
  tcReset(){this.ph=0;this.tc=0;this.hz=0;this.hl=0;this.hr=0;this.el=1e-6;this.er=1e-6;this.xc=0;this.qs=.5;this.ref=1e-6;this.lev=0;this.q=0;
   this.ix=0;this.zs=0;this.zt=0;this.zp=0;this.arm=0;this.mv=0;this.hold=Math.round(SR*.04);this.ext=0;this.xv=0;this.xt=0;
   this.bo=0;this.obs=0;this.bm=0;this.bc=0;this.still=SR;}
+  // [TIME STRETCH] remet les grains sur la position de lecture (saut, boucle, changement de mode)
+  gReset(p){const G=this.gN;this.g0.c=0;this.g0.r=p||0;this.g1.c=G>>1;this.g1.r=p||0;}
+  // lecture interpolée d'un échantillon à une position flottante, en respectant la boucle
+  gRead(X,q,lp,n){if(lp){const lb=Math.min(lp.b,n-2),len=lb-lp.a;if(len>2){if(q>=lb)q-=len*Math.ceil((q-lb+1e-9)/len);else if(q<lp.a)q+=len*Math.ceil((lp.a-q)/len);}}
+   if(q<0||q>n-2)return 0;const i0=q|0,f=q-i0;return X[i0]+(X[i0+1<n?i0+1:i0]-X[i0])*f;}
+  // aligne le départ d'un grain sur la phase du grain sortant (WSOLA simplifié, ±128 échantillons)
+  gAlign(X,q,ref,lp,n){let best=q,bv=-1e30;for(let d=-128;d<=128;d++){const c=q+d;let s=0;for(let k=0;k<64;k++)s+=this.gRead(X,c+k,lp,n)*this.gRead(X,ref+k,lp,n);if(s>bv){bv=s;best=c;}}return best;}
  // [VINYLE] démarrage instantané (ist) : un plateau à courroie met jusqu'à une seconde à prendre sa vitesse. Le disque part de l'arrêt
  // (arrêté depuis 150 ms) : on observe 15 ms ; s'il accélère comme un moteur (moins de 6 fois sa vitesse par seconde), le morceau part
  // tout de suite à la vitesse de jeu habituelle (lr), puis suit le disque dès qu'il l'a rattrapée. Une main va bien plus vite qu'un moteur,
@@ -1429,16 +1448,26 @@ class TBDeck extends AudioWorkletProcessor{
    else{this.mot+=ka*((this.play?this.rate:0)-this.mot);sp=this.mot*this.corr;}
    // [PLL] la correction de phase multiplie la vitesse (valeur du bloc, constante sur les 128 échantillons) : la tête ne saute pas
    sp*=pMul;
-   let y0=0,y1=0;
-   if(L&&n>3){let p=this.pos;
-    // boucle : la tête revient au début (en avant) ou à la fin (en arrière)
-    const lp=this.lp;if(lp){const lb=Math.min(lp.b,n-2),len=lb-lp.a;if(len>2){if(sp>0&&p>=lb)p-=len*Math.ceil((p-lb+1e-9)/len);else if(sp<0&&p<lp.a&&p>lp.a-len)p+=len;}}
-    if(p<0)p=0;if(p>n-2){p=n-2;if(!vin&&this.play&&!this.end){this.end=1;this.play=0;this.port.postMessage({y:'end'});}}
-    const i=p|0,f=p-i,g=Math.min(1,Math.abs(sp)*40);
-    if(g>0){const a0=i>0?i-1:0,a2=i+1<n?i+1:i,a3=i+2<n?i+2:a2;
-     let xm=L[a0],x0=L[i],x1=L[a2],x2=L[a3],c=(x1-xm)*.5,v=x0-x1,ww=c+v,a=ww+v+(x2-x0)*.5,b=ww+a;y0=(((a*f-b)*f+c)*f+x0)*g;
-     xm=R[a0];x0=R[i];x1=R[a2];x2=R[a3];c=(x1-xm)*.5;v=x0-x1;ww=c+v;a=ww+v+(x2-x0)*.5;b=ww+a;y1=(((a*f-b)*f+c)*f+x0)*g;}
-    this.pos=p+sp*rs;}
+    let y0=0,y1=0;
+    if(L&&n>3){let p=this.pos;
+     // boucle : la tête revient au début (en avant) ou à la fin (en arrière)
+     const lp=this.lp;if(lp){const lb=Math.min(lp.b,n-2),len=lb-lp.a;if(len>2){if(sp>0&&p>=lb)p-=len*Math.ceil((p-lb+1e-9)/len);else if(sp<0&&p<lp.a&&p>lp.a-len)p+=len;}}
+     if(p<0)p=0;if(p>n-2){p=n-2;if(!vin&&this.play&&!this.end){this.end=1;this.play=0;this.port.postMessage({y:'end'});}}
+     // [TIME STRETCH] deux grains Hann entrelacés, lus à vitesse 1 : la vitesse du transport change, pas la hauteur
+     if(this.stretch&&!vin&&this.play&&sp>.02){const G=this.gN,g0=this.g0,g1=this.g1,tp=6.283185307179586;
+      let c0=g0.c,r0=g0.r,c1=g1.c,r1=g1.r;
+      if(c0>=G){c0=0;r0=this.gAlign(L,p,r1,lp,n);}
+      if(c1>=G){c1=0;r1=this.gAlign(L,p,r0,lp,n);}
+      const w0=.5-.5*Math.cos(tp*c0/G),w1=.5-.5*Math.cos(tp*c1/G);
+      y0=(this.gRead(L,r0,lp,n)*w0+this.gRead(L,r1,lp,n)*w1)*this.vol;
+      y1=(this.gRead(R,r0,lp,n)*w0+this.gRead(R,r1,lp,n)*w1)*this.vol;
+      g0.c=c0+1;g0.r=r0+1;g1.c=c1+1;g1.r=r1+1;
+      this.pos=p+sp*rs;oL[j]=y0;oR[j]=y1;this.sp=sp;continue;}
+     const i=p|0,f=p-i,g=Math.min(1,Math.abs(sp)*40);
+     if(g>0){const a0=i>0?i-1:0,a2=i+1<n?i+1:i,a3=i+2<n?i+2:a2;
+      let xm=L[a0],x0=L[i],x1=L[a2],x2=L[a3],c=(x1-xm)*.5,v=x0-x1,ww=c+v,a=ww+v+(x2-x0)*.5,b=ww+a;y0=(((a*f-b)*f+c)*f+x0)*g;
+      xm=R[a0];x0=R[i];x1=R[a2];x2=R[a3];c=(x1-xm)*.5;v=x0-x1;ww=c+v;a=ww+v+(x2-x0)*.5;b=ww+a;y1=(((a*f-b)*f+c)*f+x0)*g;}
+     this.pos=p+sp*rs;}
    oL[j]=y0*this.vol;oR[j]=y1*this.vol;this.sp=sp;}
   if(++this.k>=8){this.k=0;this.port.postMessage({y:'st',pos:this.pos,sp:this.sp,tc:this.tc,hz:this.hz,lev:this.lev,ref:this.ref,q:this.q,t:currentTime,dq:this.dq,phc:this.phC});}
   return true;}}

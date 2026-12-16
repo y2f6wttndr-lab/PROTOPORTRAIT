@@ -2,7 +2,7 @@
  * ENVOI : chaque piste (T1–T8) et les retours delay/réverb (RET) passent par les effets de jeu ou vont en direct (toucher = basculer).
  * Pages STRAWBERRY (CRUSH, PITCH, REVERB, STUTTER, FILTER, REVERSE, DIRTY, COMPRESSOR)
  *    et VANILLA (COMB, RING, CUTTER, TALKBOX, VIBROFLANGE, DUB, TEMPO DELAY, GATE) : 8 barres.
- *   APPUI LONG sur le nom d'une barre = choisir son effet parmi les 17 du moteur, ROLL compris (TB.pfx.place, voir
+ *   APPUI LONG sur le nom d'une barre = choisir son effet parmi les 18 du moteur, ROLL et SLICE compris (TB.pfx.place, voir
  *   moteur/moteur.js : table case → effet gardée avec le projet) ; l'effet déjà sur une autre barre s'échange avec elle.
  *   Poser le doigt sur une barre lance l'effet, la hauteur du doigt le règle, lever le doigt l'arrête (sauf HOLD).
  *   Plusieurs doigts = plusieurs effets à la fois. STUTTER, CUTTER, DUB, TEMPO DELAY se calent sur le tempo ;
@@ -22,8 +22,8 @@ const EFFETS = (() => {
   const PAD = 14, D = Math.PI / 180;
   const bars = [];
 
-  // [CHOIX] l'effet d'une barre se choisit par APPUI LONG sur son nom, en bas de la barre : liste des 17 effets du moteur,
-  // ROLL compris (jusqu'ici ROLL n'était choisissable que dans les cases FX DJ du mode DÉVELOPPEUR). Si l'effet choisi est
+  // [CHOIX] l'effet d'une barre se choisit par APPUI LONG sur son nom, en bas de la barre : liste des 18 effets du moteur,
+  // ROLL et SLICE compris. Si l'effet choisi est
   // déjà sur une autre barre, les deux barres s'échangent ; sinon il remplace celui de la barre. La table case → effet est
   // tenue par le moteur (TB.pfx.slot) et voyage avec le projet. Les barres concernées s'arrêtent : pas de son par surprise.
   function choisir(k, e) {
