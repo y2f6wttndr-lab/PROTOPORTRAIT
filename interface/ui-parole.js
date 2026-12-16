@@ -31,7 +31,8 @@ const PAROLE = (() => {
   const kv = () => TB.S.kit.v[B().piste];
   const estTts = () => kv().type === 'tts';
   const texte = () => String((estTts() && kv().p.text) || '');
-  const lang = () => (estTts() && kv().p.lang ? 1 : 0);
+  // lire la langue comme un entier : un « 0 » éventuellement stocké en texte ne doit pas passer pour l'anglais
+  const lang = () => { if (!estTts()) return 0; const l = kv().p.lang; return l === 1 || l === '1' || l === true ? 1 : 0; };
   const langNom = () => (lang() ? 'EN US' : 'FR');
   const presets = () => {
     try { const l = TB.preset.list('tts'); return l && l.length ? l : VOIX_BASE; } catch (e) { return VOIX_BASE; }
@@ -69,7 +70,8 @@ const PAROLE = (() => {
   function langue(v) {
     if (!assurer()) return; const i = B().piste, l = v ? 1 : 0;
     const cur = B().voix || kv().preset || '', jumeau = JUMEAU[cur];
-    if (jumeau && (presetLang()[jumeau] ? 1 : 0) === l && presets().includes(jumeau)) { voix(jumeau); return; }
+    if (jumeau && (presetLang()[jumeau] ? 1 : 0) === l && presets().includes(jumeau)) voix(jumeau);
+    // la langue est toujours réappliquée : un preset sans jumeau, ou une voix à soi, ne peut pas rester en anglais
     TB.setParam(i, 'lang', l); TB.commit(); TB.save();
   }
   function garder() {
@@ -114,6 +116,7 @@ const PAROLE = (() => {
   function ouvrirVoix() {
     if (!assurer()) return;
     const i = B().piste, cur = B().voix || kv().preset || '', info = presetLang(), noms = presets();
+    const hote = host;   // l'écran TTS d'origine : la liste des voix le rouvre quand elle se referme
     UI.pop(null, (p) => {
       p.append(UI.h('div', { class: 'pop-t' }, 'VOIX · T' + (i + 1) + ' · ' + langNom()));
       const groupe = (titre, liste) => {
@@ -135,7 +138,7 @@ const PAROLE = (() => {
         p.append(g);
       }
       p.append(UI.h('div', { class: 'voix-aide' }, 'LES VOIX DU MOTEUR SE JOUENT AU CLAVIER, AU SÉQUENCEUR ET S’ENREGISTRENT SUR UN PAD.'));
-    });
+    }, { cls: 'voix-pop', onClose: () => { if (hote && hote.reouvrir) hote.reouvrir(); } });
   }
 
   // durée de la phrase : chaque voyelle dure selon le DÉBIT (80 à 400 ms), chaque consonne un peu
@@ -196,7 +199,7 @@ const PAROLE = (() => {
       else if (n === 'espace') ecrire(texte() + ' ');
       else if (n === 'retour') ecrire(texte().slice(0, -1));
       else if (n === 'vider') ecrire('');
-      else if (n === 'piste') B().piste = Math.max(4, Math.min(7, +a | 0));
+      else if (n === 'piste') { B().piste = Math.max(4, Math.min(7, +a | 0)); B().voix = ''; }
       else if (n === 'onglet') B().onglet = a === 'regl' ? 'regl' : 'texte';
       else if (n === 'voix') voix(decodeURIComponent(a || ''));
       else if (n === 'choisir') ouvrirVoix();
@@ -247,7 +250,10 @@ const PAROLE = (() => {
     az.append(KIT.boutons([{ n: 'ESPACE', id: 'parole:espace', tap: () => CTRL.fire('parole:espace') }, { n: '⌫', aria: 'EFFACER UNE LETTRE', id: 'parole:retour', tap: () => CTRL.fire('parole:retour') },
       { n: 'TOUT EFFACER', id: 'parole:vider', tap: () => CTRL.fire('parole:vider') }], { cls: 'par-rang' }).el);
     const lignes = REGL.map(([k, n]) => KIT.ligne(() => (estTts() ? 'p:' + B().piste + ':' + k : null), n));
-    const pTexte = h('div', { class: 'fre-p' }, inp, h('div', { class: 'fre-aide' }, 'CLAVIER DU SYSTÈME · TOUCHEZ LE CHAMP POUR TAPER')), pRegl = h('div', { class: 'fre-p par-regl' }, ...lignes.map((l) => l.el));
+    const pTexte = h('div', { class: 'fre-p' }, inp,
+      h('div', { class: 'fre-aide' }, o && o.az ? 'CLAVIER DE L’ÉCRAN · LE CLAVIER DU SYSTÈME MARCHE AUSSI' : 'CLAVIER DU SYSTÈME · TOUCHEZ LE CHAMP POUR TAPER'),
+      o && o.az ? az : null),
+      pRegl = h('div', { class: 'fre-p par-regl' }, ...lignes.map((l) => l.el));
     const el = h('div', { class: 'ech-v ech-v8 par fre' }, actions.el, etat,
       h('div', { class: 'fre-l' }, lab('PISTE'), pistes.el),
       h('div', { class: 'fre-l' }, lab('VOIX'), voixNom, langP.el, choix.el, voixAct.el), onglets.el, pTexte, pRegl);
@@ -261,14 +267,40 @@ const PAROLE = (() => {
       sync() {
         const i = B().piste, p = host && host.pad && host.pad(), regl = B().onglet === 'regl';
         if (sig !== String(regl)) { sig = String(regl); KIT.cls(pTexte, 'cache', regl); KIT.cls(pRegl, 'cache', !regl); }
-        KIT.txt(etat, (estTts() ? 'T' + (i + 1) + ' PARLE' : 'T' + (i + 1) + ' : ' + TB.NAMES[i] + ' (PASSERA EN TEXT TO SPEECH)') + (p ? ' · LA PHRASE IRA SUR LE PAD ' + p.nom + ' (CHOISI À DROITE OU EN BANQUE)' : ''));
+        KIT.txt(etat, (estTts() ? 'T' + (i + 1) + ' PARLE' : 'T' + (i + 1) + ' : ' + TB.NAMES[i] + ' (PASSERA EN TEXT TO SPEECH)') + (p ? ' · LA PHRASE IRA SUR LE PAD ' + p.nom + (host && host.fixe ? '' : ' (CHOISI À DROITE OU EN BANQUE)') : ''));
         KIT.txt(voixNom, nomVoix());
-        if (document.activeElement !== inp && inp.value !== texte()) inp.value = texte();
+        // le champ suit toujours le texte de la piste, y compris quand on tape avec le clavier AZERTY de l'écran
+        if (inp.value !== texte()) inp.value = texte();
         pistes.sync(); choix.sync(); langP.sync(); actions.sync(); voixAct.sync(); onglets.sync(); for (const l of lignes) l.sync();
       },
       exit() { if (document.activeElement === inp) inp.blur(); }
     };
   }
 
-  return { vue };
+  // ---------- l'écran TTS en menu plein écran (bouton TTS du CLAVIER ou du boîtier) ----------
+  // La vue est entretenue par une boucle de sync tant que le menu est ouvert : sans elle, le nom de la voix,
+  // la langue active et la piste ne se mettaient pas à jour après un choix. La liste des voix referme ce menu
+  // puis le rouvre (onClose de UI.pop) pour ne pas perdre le contexte.
+  function ouvrirPopup(anchor) {
+    function ouvrir() {
+      let m = null;   // propre à cette ouverture : les anciennes boucles voient leur propre élément et s'arrêtent
+      UI.pop(anchor, (p) => {
+        p.append(UI.h('div', { class: 'pop-t tts-titre' }, 'TEXTE-PAROLE · TTS'));
+        m = vue({ pad: () => ({ B: 0, k: 0, nom: 'A1' }), fixe: true, az: true, reouvrir: ouvrir });
+        m.el.classList.add('on'); p.append(m.el); if (m.sync) m.sync();
+        const boucle = () => { if (!m.el.isConnected) return; m.sync(); requestAnimationFrame(boucle); };
+        requestAnimationFrame(boucle);
+        setTimeout(() => {
+          const q = p.querySelector('.par-txt'); if (!q) return;
+          try {
+            // au doigt, le clavier AZERTY de l'écran suffit : ne pas ouvrir le clavier système par-dessus
+            if (window.matchMedia && window.matchMedia('(pointer: fine)').matches) q.focus({ preventScroll: true }); else q.blur();
+          } catch (e) {}
+        }, 150);
+      }, { cls: 'tts-pop' });
+    }
+    ouvrir();
+  }
+
+  return { vue, pop: ouvrirPopup };
 })();

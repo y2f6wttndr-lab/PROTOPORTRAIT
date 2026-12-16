@@ -319,13 +319,7 @@ const KEYS = (() => {
     ttsK.classList.add('kb-actbtn');
     press(ttsK, { tap: () => {
       if (typeof PAROLE === 'undefined') { toast('TEXTE-PAROLE ABSENT'); return; }
-      UI.pop(ttsK, (p) => {
-        p.classList.add('wide', 'xwide');
-        p.append(h('div', { class: 'pop-t' }, 'TEXTE-PAROLE · TTS'));
-        const m = PAROLE.vue({ pad: () => ({ B: 0, k: 0, nom: 'A1' }) });
-        m.el.classList.add('on'); p.append(m.el); if (m.sync) m.sync();
-        setTimeout(() => { const q = p.querySelector('.par-txt'); if (q) { try { q.focus({ preventScroll: true }); } catch (e) {} } }, 150);
-      });
+      PAROLE.pop(ttsK);
     }, tip: 'TTS : ÉCRIRE UNE PHRASE, CHOISIR LA VOIX, ÉCOUTER, ENREGISTRER SUR LE PAD' });
     press(snapK, { tap: () => { KB.snap = KB.snap ? 0 : 1; if (KB.snap && !tonOn()) toast('ACCORDAGE COUPÉ · CHOISISSEZ UNE GAMME À GAUCHE'); } });
     const head = h('div', { class: 'kb-head' }, h('span', { class: 'sec-t' }, 'PISTE'), ...tk, h('div', { class: 'vsep' }),
@@ -555,7 +549,7 @@ const KEYS = (() => {
           h('div', { class: 'pop-row' }, pbtn('JOUER', () => { CTRL.fire('seqslot:' + k); UI.closePop(); }),
             pbtn('ENREGISTRER LA SÉQUENCE EN COURS ICI', () => { TB.bank.store(k); toast('SÉQUENCE EN COURS → ' + (k + 1)); UI.closePop(); }),
             full ? pbtn('VIDER', () => { TB.bank.clear(k); toast('EMPLACEMENT ' + (k + 1) + ' VIDÉ'); UI.closePop(); }, 'warn') : null));
-      });
+      }, { cls: 'clavier-pop' });
     }
     const curKey = new Map();
     kbd.addEventListener('pointerdown', (e) => {

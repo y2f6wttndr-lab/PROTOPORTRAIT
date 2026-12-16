@@ -271,7 +271,7 @@ const PISTES = (() => {
     function setClavView(v) {
       p4cview = v;
       if (v === 'tts' && !p4tts && typeof PAROLE !== 'undefined') {
-        p4tts = PAROLE.vue({ pad: () => ({ B: 0, k: 0, nom: 'A1' }) }); p4tts.el.classList.add('on'); p4panels.append(p4tts.el);
+        p4tts = PAROLE.vue({ pad: () => ({ B: 0, k: 0, nom: 'A1' }), fixe: true }); p4tts.el.classList.add('on'); p4panels.append(p4tts.el);
         // le clavier AZERTY du bas marche aussi ; le champ reste saisissable au clavier iPad,
         // mais on ne l'ouvre pas automatiquement en arrivant sur la vue (il masquerait ÉCOUTER)
         const inp = p4tts.el.querySelector('input.par-txt');

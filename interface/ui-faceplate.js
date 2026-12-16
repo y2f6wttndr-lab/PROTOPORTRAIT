@@ -348,12 +348,7 @@ const FACEPLATE = (() => {
     const tts = h('button', { class: 'fp-tk fp-tk-w' }, 'TTS');
     press(tts, { tap: () => {
       if (typeof PAROLE === 'undefined') { UI.toast('TEXTE-PAROLE ABSENT'); return; }
-      UI.pop(tts, (p) => {
-        p.classList.add('wide', 'xwide');
-        p.append(h('div', { class: 'pop-t' }, 'TEXTE-PAROLE · TTS'));
-        const m = PAROLE.vue({ pad: () => ({ B: 0, k: 0, nom: 'A1' }) });
-        m.el.classList.add('on'); p.append(m.el); if (m.sync) m.sync();
-      });
+      PAROLE.pop(tts);
     } });
     const pin = h('button', { class: 'fp-tk fp-tk-w' }, 'ÉPINGLER');
     press(pin, { tap: () => { CTRL.fire('kbpin'); if (ST.kbPin) UI.toast('CLAVIER ÉPINGLÉ · LE BANDEAU S’AFFICHE EN PAYSAGE (PAS EN PORTRAIT)'); } });

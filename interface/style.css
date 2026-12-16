@@ -1647,3 +1647,117 @@ body.leger .kw.on::after, body.leger .kb.on::after { box-shadow: none; }
 
 /* 7. équilibre écran : le clavier laisse assez de hauteur aux menus */
 html:not(.p4) .scr.pistes.pg-clav > .bottom { flex: 0 0 300px; height: 300px; }
+
+/* ===== [MÉMOIRE / TTS] menus sombres, pleins écran, sans papier millimétré =====
+   Même grammaire que l'écran CLAVIER : fond noir chaud, libellés ambre, boutons cernés et actif crème.
+   Les classes mem-pop, tts-pop et voix-pop sont posées sur la racine du menu par UI.pop (3e paramètre). */
+.pop.mem-pop, .pop.tts-pop, .pop.voix-pop {
+  background: radial-gradient(900px 380px at 50% -10%, rgba(255, 170, 60, .06), transparent 62%), linear-gradient(180deg, #090807 0%, #0c0a08 55%, #070605 100%);
+  color: #FFE7BE;
+  box-shadow: inset 0 0 0 1px rgba(242, 194, 122, .16), inset 0 0 70px rgba(0, 0, 0, .92);
+}
+.pop.mem-pop .pop-body, .pop.tts-pop .pop-body, .pop.voix-pop .pop-body { padding: 16px 18px 16px; }
+.pop.mem-pop .pop-x, .pop.tts-pop .pop-x, .pop.voix-pop .pop-x {
+  border: 1px solid rgba(242, 194, 122, .5); background: rgba(0, 0, 0, .28); color: #F2C27A; border-radius: 5px;
+}
+.pop.mem-pop .pop-x:active, .pop.tts-pop .pop-x:active, .pop.voix-pop .pop-x:active { background: #F2C27A; color: #170F06; }
+.pop.mem-pop .pop-t, .pop.tts-pop .pop-t, .pop.voix-pop .pop-t { color: #F2C27A; font: 800 15px var(--lbl); letter-spacing: .1em; }
+.pop.mem-pop .pop-s { color: rgba(242, 194, 122, .82); font: 700 12px var(--lbl); letter-spacing: .1em; }
+.pop.mem-pop .pop-v { color: #FFE7BE; font: 600 13.5px var(--lbl); }
+.pop.mem-pop .mem-n { color: rgba(242, 194, 122, .68); font: 500 12.5px/1.4 var(--lbl); }
+
+/* menus MÉMOIRE : onglets, boutons, champs, grilles */
+.pop.mem-pop .mem-head { align-items: center; gap: 8px 10px; padding-right: 56px; }
+.pop.mem-pop .mem-head .pop-t { margin-right: auto; font-size: 18px; }
+.pop.mem-pop .seg { display: flex; flex-wrap: wrap; gap: 5px; }
+.pop.mem-pop .seg .sbtn {
+  min-height: 34px; padding: 4px 10px; border: 1px solid rgba(242, 194, 122, .48); border-radius: 5px; background: rgba(0, 0, 0, .22);
+  color: #F2C27A; font: 700 12.5px var(--lbl); letter-spacing: .04em; box-shadow: none; text-shadow: none;
+}
+.pop.mem-pop .seg .sbtn:hover { border-color: rgba(242, 194, 122, .85); background: rgba(242, 194, 122, .08); }
+.pop.mem-pop .seg .sbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .38); }
+.pop.mem-pop .pbtn {
+  border: 1px solid rgba(242, 194, 122, .48); border-radius: 5px; background: rgba(0, 0, 0, .22); color: #F2C27A;
+  box-shadow: none; font-weight: 700; letter-spacing: .04em; text-shadow: none;
+}
+.pop.mem-pop .pbtn:hover { border-color: rgba(242, 194, 122, .85); background: rgba(242, 194, 122, .08); }
+.pop.mem-pop .pbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .38); }
+.pop.mem-pop .pbtn.warn { color: #F0AA72; border-color: rgba(240, 170, 114, .55); }
+.pop.mem-pop .pbtn.down { background: rgba(242, 194, 122, .18); transform: translateY(1px); }
+.pop.mem-pop .mem-in {
+  height: 36px; background: #0C0A08; color: #FFE7BE; border: 1px solid rgba(242, 194, 122, .45); border-radius: 4px; box-shadow: inset 0 1px 4px rgba(0, 0, 0, .6);
+}
+.pop.mem-pop .mem-in:focus { outline: 1px solid rgba(242, 194, 122, .75); outline-offset: 1px; }
+.pop.mem-pop .mem-grid { gap: 5px; }
+.pop.mem-pop .mem-grid .pbtn { min-height: 34px; }
+.pop.mem-pop .slots { gap: 6px; }
+.pop.mem-pop .slot {
+  height: 64px; border: 1px solid rgba(242, 194, 122, .38); background: linear-gradient(180deg, #16130F, #0D0B09); color: #F2C27A;
+  box-shadow: none;
+}
+.pop.mem-pop .slot b { color: inherit; }
+.pop.mem-pop .slot span { color: rgba(242, 194, 122, .68); }
+.pop.mem-pop .slot.full { background: linear-gradient(180deg, #382B18, #1F180E); color: #FFE7BE; }
+.pop.mem-pop .slot.cur { background: linear-gradient(180deg, #FFF0C8, #E6BE7C); color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .45); }
+.pop.mem-pop .slot.cur span { color: #4B3415; }
+.pop.mem-pop .slot.pend { background: linear-gradient(180deg, #4A3316, #2A1D0D); color: #FFE7BE; }
+.pop.mem-pop .slot:active { transform: translateY(1px); box-shadow: none; }
+
+/* menus TTS : plein écran, la vue TTS occupe toute la hauteur */
+.pop.tts-pop .pop-body { display: flex; flex-direction: column; overflow: hidden; padding: 16px 18px 16px; }
+.pop.tts-pop .tts-titre { flex: none; margin: 0 56px 6px 0; font-size: 15px; }
+.pop.tts-pop .par { flex: 1 1 auto; min-height: 0; padding: 0; border-radius: 0; background: transparent; overflow-y: auto; }
+
+/* voix : liste sombre, même bouton que les autres menus */
+.pop.voix-pop .pop-body { padding: 16px 18px 16px; }
+.pop.voix-pop .pop-t:first-child { padding-right: 56px; }
+.pop.voix-pop .voix-aide { color: rgba(242, 194, 122, .72); font-size: 13px; }
+.pop.voix-pop .voix-grille .pbtn {
+  border: 1px solid rgba(242, 194, 122, .48); border-radius: 5px; background: rgba(0, 0, 0, .22); color: #F2C27A; box-shadow: none;
+  font-weight: 700;
+}
+.pop.voix-pop .voix-grille .pbtn:hover { border-color: rgba(242, 194, 122, .85); background: rgba(242, 194, 122, .08); }
+.pop.voix-pop .voix-grille .pbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .38); }
+
+/* vue TTS (popup, SAMPLER vue 8, portrait 4 pistes) : thème ambre du clavier */
+.par.fre {
+  --tb-magenta: #F2C27A; --tb-vert: #F2C27A; --tb-orange: #F2C27A; --tb-dim: #F2C27A; --tb-faint: #D9BD8F;
+  --tb-line: rgba(242, 194, 122, .42); --tb-dot: rgba(242, 194, 122, .55); --tb-ink: #FFE7BE;
+}
+.par.fre .kit-btn, .par.fre .kit-puce {
+  border-style: solid; border-width: 1px; border-color: rgba(242, 194, 122, .48); border-radius: 5px;
+  background: rgba(0, 0, 0, .22); color: #F2C27A;
+}
+.par.fre .kit-puce { border-style: solid; padding: 3px 10px; }
+.par.fre .kit-btn:hover, .par.fre .kit-puce:hover { border-color: rgba(242, 194, 122, .85); background: rgba(242, 194, 122, .08); }
+.par.fre .kit-btn.on, .par.fre .kit-puce.on {
+  background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611;
+  box-shadow: 0 0 12px rgba(242, 194, 122, .38);
+}
+.par.fre .fre-actions .kit-btn { flex: 1 1 auto; }
+.par.fre .fre-lab { color: #F2C27A; font-weight: 800; }
+.par.fre .fre-etat { flex: none; color: #FFE7BE; }
+.par.fre .fre-aide { color: rgba(242, 194, 122, .72); }
+.par.fre .fre-val { color: #FFE7BE; }
+.par.fre .par-txt { color: #FFE7BE; background: #0B0907; border-color: rgba(242, 194, 122, .45); }
+.par.fre .par-voix-nom { color: #FFE7BE; }
+.par.fre .par-az { flex: 1 1 auto; min-height: 0; gap: 8px; }
+.par.fre .par-az .par-rang { flex: 1 1 0; align-items: stretch; }
+.par.fre .par-az .kit-btn { min-width: 54px; }
+.par.fre .par-regl { align-content: space-evenly; }
+
+/* menu contextuel d'une séquence du CLAVIER : même fond sombre que les autres menus du clavier */
+.pop.clavier-pop {
+  background: radial-gradient(900px 380px at 50% -10%, rgba(255, 170, 60, .06), transparent 62%), linear-gradient(180deg, #090807 0%, #0c0a08 55%, #070605 100%);
+  color: #FFE7BE; box-shadow: inset 0 0 0 1px rgba(242, 194, 122, .16), inset 0 0 70px rgba(0, 0, 0, .92);
+}
+.pop.clavier-pop .pop-body { padding: 16px 18px; }
+.pop.clavier-pop .pop-t { color: #F2C27A; font: 800 15px var(--lbl); letter-spacing: .1em; }
+.pop.clavier-pop .pop-x { border: 1px solid rgba(242, 194, 122, .5); background: rgba(0, 0, 0, .28); color: #F2C27A; border-radius: 5px; }
+.pop.clavier-pop .pop-x:active { background: #F2C27A; color: #170F06; }
+.pop.clavier-pop .pbtn {
+  border: 1px solid rgba(242, 194, 122, .48); border-radius: 5px; background: rgba(0, 0, 0, .22); color: #F2C27A;
+  box-shadow: none; font-weight: 700; letter-spacing: .04em;
+}
+.pop.clavier-pop .pbtn:hover { border-color: rgba(242, 194, 122, .85); background: rgba(242, 194, 122, .08); }
+.pop.clavier-pop .pbtn.warn { color: #F0AA72; border-color: rgba(240, 170, 114, .55); }

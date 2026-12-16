@@ -176,8 +176,16 @@ const UI = (() => {
   function tipsInit() { }
 
   // ---------- menus (plein écran) ----------
-  let popEl = null;
-  function closePop() { if (popEl) { popEl.remove(); popEl = null; } }
+  let popEl = null, popClose = null;
+  // la croix d'un menu peut rendre la main au menu précédent (ex. : l'écran TTS se referme quand on
+  // ouvre la liste des voix, puis revient tout seul une fois la voix choisie ou la liste refermée).
+  function closePop() {
+    if (!popEl) return;
+    const el = popEl, cb = popClose;
+    popEl = null; popClose = null;
+    el.remove();
+    if (cb) { try { cb(); } catch (e) { /* rien */ } }
+  }
   // plus de fenêtre flottante : la bulle occupe tout l'écran, son contenu défile, une croix ferme.
   function pop(anchor, build, o = {}) {
     closePop();
@@ -193,6 +201,7 @@ const UI = (() => {
     const p4host = document.documentElement.classList.contains('p4') ? document.querySelector('.p4e') : null;
     if (p4host) { const wrap = h('div', { class: 'p4-pop' }); wrap.append(p); p4host.append(wrap); popEl = wrap; }
     else { U.app.append(p); popEl = p; }
+    popClose = typeof o.onClose === 'function' ? o.onClose : null;
     return p;
   }
   const pbtn = (label, fn, cls) => { const b = h('button', { class: 'pbtn ' + (cls || '') }, label); press(b, { tap: fn }); return b; };

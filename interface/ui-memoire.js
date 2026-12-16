@@ -248,7 +248,7 @@ const MEM = (() => {
       };
       requestAnimationFrame(tick);
       draw();
-    });
+    }, { cls: 'mem-pop' });
   }
   return { open, boot, lib: () => load(), merge, saveSound, loadSound, names, freeName };
 })();

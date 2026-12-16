@@ -105,11 +105,3 @@ html.crt80 .scr.pistes .ed-inner::after {
 html .memk { display: none !important; }
 
 /* TAMBOUR·5 — TTS dans CLAVIER : contraste et hauteur utiles. */
-.pop.xwide { width: min(1120px, 96vw) !important; max-width: 96vw !important; height: auto !important; max-height: 92vh !important; overflow: auto !important; }
-.pop .par { background: #14100c !important; color: #F4DBA8 !important; padding: 12px 14px !important; border-radius: 8px; height: auto !important; flex: none !important; }
-.pop .par, .pop .par * { color: #F4DBA8 !important; }
-.pop .par .par-txt { color: #FFF0D2 !important; background: #090705 !important; border-color: #5b4528 !important; }
-.pop .par .kit-btn, .pop .par .kit-puce { color: #F4DBA8 !important; border-color: #6b5432 !important; }
-.pop .par .kit-puce.on, .pop .par .kit-btn.on { background: #E8343B !important; color: #170b07 !important; }
-.pop .par .fre-aide { color: rgba(244,219,168,.7) !important; font: 11px var(--lbl); margin-top: 5px; }
-.pop .par .par-voix { max-height: 90px; overflow-y: auto; }
