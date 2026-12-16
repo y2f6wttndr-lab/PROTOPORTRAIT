@@ -283,15 +283,11 @@ const KEYS = (() => {
       });
     });
   }
-  // rangée CIBLE : les trois raccourcis + la touche ▸ (tous les réglages, et DE → À)
+  // rangée CIBLE : uniquement des boutons directs, sans menu déroulant ni popup
   function arpCible(i, C, set) {
     const CE = CIBLES(i), cur = String(C.dest || ''), dedans = CE.some((x) => x.v === cur);
     const cible = seg(CE, dedans ? cur : '·', (v) => set({ dest: v }));
-    const mAutre = !dedans && cur ? (CTRL.meta(cur) || {}).lbl : '';
-    const autre = h('button', { class: 'sbtn' + (dedans ? '' : ' on') }, mAutre ? '▸ ' + mAutre : '▸');
-    autre._tip = 'CHOISIR N’IMPORTE QUEL RÉGLAGE DE LA PISTE, ET L’ÉTENDUE DE → À';
-    press(autre, { tap: () => menuCible(autre, i, C) });
-    return [cible, autre];
+    return [cible];
   }
 
   // ---------- écran ----------
@@ -349,6 +345,12 @@ const KEYS = (() => {
       const modesRow = seg2(MODE_ORDER, SMART.mode, (v) => {
         SMART.setMode(v); CTRL.emit('state', 'modes'); toast('MODE ' + v.toUpperCase() + (v === 'note' ? ' · CLAVIER CLASSIQUE' : ''));
       });
+      // [MODE NOTE] un vrai contenu à gauche pour ne pas laisser la colonne vide
+      const smNote = h('div', { class: 'sm-sub' },
+        h('div', { class: 'tn-k sm' }, 'MODE NOTE'),
+        h('div', { class: 'tn-note' }, 'Le clavier joue la note brute de la piste choisie. Activez SUR GAMME pour ramener les touches sur la gamme.'),
+        h('div', { class: 'tn-note' }, 'Glissez le doigt d’une touche à l’autre pour un glissando ; touchez plus bas pour plus de vélocité.'),
+        h('div', { class: 'tn-note' }, 'Plusieurs doigts peuvent jouer ensemble.'));
       const accordInfo = h('div', { class: 'tn-note' }, '');
       const smAccord = h('div', { class: 'sm-sub' });
       smAccord.append(h('div', { class: 'tn-k sm' }, 'TYPE D’ACCORD'),
@@ -408,14 +410,15 @@ const KEYS = (() => {
         return h('div', { class: 'sm-slider' }, h('label', {}, label), inp, val);
       };
       const smParams = h('div', { class: 'sm-params' }, sl('INTENSITY', 'intensity'), sl('SWING', 'swing'), sl('HUMANIZE', 'humanize'));
-      modesBox = h('div', { class: 'kb-pane kb-pane-modes sm-scr' }, modesRow, smAccord, smAuto, smEvo, smTambour, smParams);
+      modesBox = h('div', { class: 'kb-pane kb-pane-modes sm-scr' }, modesRow, smNote, smAccord, smAuto, smEvo, smTambour, smParams);
       modesBox.sync = () => {
         [...modesRow.children].forEach((b, k) => b.classList.toggle('on', MODE_ORDER[k][1] === SMART.mode));
+        smNote.style.display = SMART.mode === 'note' ? '' : 'none';
         smAccord.style.display = SMART.mode === 'accord' ? '' : 'none';
         smAuto.style.display = SMART.mode === 'auto' ? '' : 'none';
         smEvo.style.display = SMART.mode === 'evolution' ? '' : 'none';
         smTambour.style.display = SMART.mode === 'tambour' ? '' : 'none';
-        smParams.style.display = SMART.mode === 'note' ? 'none' : '';
+        smParams.style.display = '';   // les réglages restent visibles : la colonne droite ne se vide jamais
         modesBox.classList.toggle('mode-on', !!SMART.actif);
         evoInfo.textContent = SMART.mode === 'evolution' ? SMART.couches.length + ' / ' + SMART.complexiteMax + ' COUCHES' : '';
         const drum = TB.S.kit.v[ST.sel].type === 'drum';
@@ -436,7 +439,7 @@ const KEYS = (() => {
     const curV = h('span', { class: 'kb-lcd' }, ''), help = h('div', { class: 'tn-note' }, '');
     const mv = (d) => { const L = Math.max(1, TB.S.pat.t[ST.sel].len); KB.step = ((KB.step + d) % L + L) % L; };
     const rest = () => { const T = TB.S.pat.t[ST.sel], L = Math.max(1, T.len), k = KB.step % L; T.s[k].on = 0; T.s[k].acc = 0; mv(1); save(); };
-    const bL = h('button', { class: 'sbtn' }, '◀'), bR = h('button', { class: 'sbtn' }, '▶'), bS = h('button', { class: 'sbtn' }, 'SILENCE');
+    const bL = h('button', { class: 'sbtn sq' }, '◀'), bR = h('button', { class: 'sbtn sq' }, '▶'), bS = h('button', { class: 'sbtn' }, 'SILENCE');
     const strip = h('div', { class: 'kb-strip' }), cells = [];
     for (let c = 0; c < 16; c++) {
       const b = h('div', { class: 'kb-cell' }, h('b', {}, String(c + 1)), h('span', {}, ''));

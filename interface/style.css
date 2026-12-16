@@ -1521,38 +1521,78 @@ body.leger .kw.on::after, body.leger .kb.on::after { box-shadow: none; }
 .kb-view::before { content: ''; display: inline-block; width: 5px; height: 5px; margin-right: 4px; vertical-align: 1px; border-radius: 50%; background: transparent; }
 .kb-view.arp-on::before { background: #ff6b5e; box-shadow: 0 0 6px #ff6b5e; }
 
-/* ===== [MENUS PLEIN ÉCRAN] le contenu occupe toute la hauteur du bandeau =====
-   Fini le grand vide sous les réglages : les rangées s'écartent régulièrement pour remplir la surface,
-   et un léger fond de dalle donne une vraie zone d'interface (sans réintroduire les trois cadres). */
-.kb-deck { display: flex; flex-direction: column; border-radius: 6px;
-  background: radial-gradient(ellipse at 18% 0, rgba(var(--amb-rgb), .065), transparent 58%), linear-gradient(180deg, rgba(var(--amb-rgb), .025), rgba(0,0,0,0) 82%); }
-.kb-deck .kb-pane.on { flex: 1 1 auto; min-height: 0; }
-.kb-deck .kb-pane.kb-pane-accords.on,
-.kb-deck .kb-pane.kb-pane-enreg.on,
-.kb-deck .kb-pane.kb-pane-arpege.on,
-.kb-deck .kb-pane.kb-pane-modes.on { display: flex; flex-direction: column; justify-content: space-between; gap: 5px; }
-.kb-deck .kb-pane.tonal.on { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 2px; }
-.kb-deck .kb-pane.rec-body.on,
-.kb-deck .kb-pane.arp-body.on { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; }
-.kb-deck .kb-pane-modes.on > .seg.wrap { flex: none; }
-.kb-deck .kb-pane-modes.on .sm-sub { flex: 1 1 auto; justify-content: space-evenly; }
-.kb-deck .kb-pane-modes.on .sm-params { flex: none; }
-/* les rangées de choix remplissent la largeur, et les intitulés deviennent de vrais badges de réglage */
-.kb-deck .kb-pane-modes.on > .seg.wrap { flex: 1 1 100%; width: 100%; }
-.kb-deck .kb-pane-modes.on > .seg.wrap button { flex: 1 1 0; }
-.kb-deck .kb-pane-modes .sm-sub > .seg.wrap { flex: 1 1 auto; width: 100%; align-self: stretch; }
-.kb-deck .kb-pane-modes .sm-sub > .seg.wrap button { flex: 1 1 0; }
-.kb-deck .kb-pane-modes .sm-sub .tn-k.sm { align-self: flex-start; padding: 2px 7px; border-radius: 3px; background: rgba(var(--amb-rgb), .1); color: var(--amb); }
-/* les libellés de réglage deviennent de vrais repères d'interface (filet + fond), pas du texte nu */
-.kb-deck .tn-k { box-sizing: border-box; width: 98px; padding-left: 5px; line-height: 1.15; border-left: 2px solid rgba(var(--amb-rgb), .55); border-radius: 2px;
-  color: var(--amb); background: rgba(var(--amb-rgb), .06); }
-.kb-deck .tn-k.sm { width: auto; margin-left: 10px; }
-.kb-deck .sm-slider label { padding-left: 5px; border-left: 2px solid rgba(var(--amb-rgb), .55); color: var(--amb); line-height: 1.2; }
-/* onglets de menus : de vrais boutons, pas de simples intitulés soulignés */
-.kb-views .kb-view { align-self: center; height: 26px; padding: 0 10px; border: 1px solid rgba(var(--amb-rgb), .26); border-radius: 4px; background: rgba(var(--amb-rgb), .06); }
-.kb-views .kb-view:not(.on)::after { display: none; }
-.kb-views .kb-view:not(.on):hover { border-color: rgba(var(--amb-rgb), .6); }
-.kb-views .kb-view.on { border-color: var(--amb); }
-/* [SURTOUT PAS DE SUPERPOSITION] une seule vue est active : les autres menus restent masqués
-   (les règles de remplissage ci-dessus ne doivent jamais rendre un panneau inactif visible). */
+/* ===== [MENUS CLAVIER — PRÉSENTATION TYPE IMG2] =====
+   Onglets en boutons (actif clair), boutons fins cernés d'un filet clair, texte ambre agrandi.
+   Le contenu occupe la hauteur : les modes de jeu passent en deux colonnes, le bloc des pas
+   s'étire, et le clavier laisse la place nécessaire aux réglages. */
+
+/* 1. barre de menus */
+.scr.clav .kb-mid { --amb: #F2C27A; --amb-rgb: 242, 194, 122; }   /* menus du clavier en ambre, comme sur l'image 2, quel que soit le thème */
+.scr.clav .kb-views { height: 38px; align-items: center; gap: 4px; border-bottom: 1px solid rgba(var(--amb-rgb), .28); }
+.scr.clav .kb-deck-title { align-self: center; padding: 0 10px 0 2px; font: 700 12px var(--lbl); letter-spacing: .13em; color: #F2C27A; text-shadow: 0 0 7px rgba(242, 194, 122, .35); }
+.scr.clav .kb-views .kb-view { align-self: center; height: 30px; margin-left: 2px; padding: 0 14px; border: 1px solid rgba(242, 194, 122, .45); border-radius: 5px; background: rgba(0, 0, 0, .25); box-shadow: none; color: #F2C27A; font: 700 11px var(--lbl); letter-spacing: .08em; }
+.scr.clav .kb-views .kb-view:hover { border-color: rgba(242, 194, 122, .85); background: rgba(var(--amb-rgb), .09); color: #FFE2B0; }
+.scr.clav .kb-views .kb-view.on { background: linear-gradient(180deg, #fffdf8, #efe7d5); border-color: #fff7e7; color: #1B1611; box-shadow: 0 0 14px rgba(var(--amb-rgb), .4), inset 0 1px 0 #fff; }
+.scr.clav .kb-views .kb-view:not(.on)::after { display: none; }
 .kb-deck .kb-pane:not(.on) { display: none !important; }
+
+/* 2. dalle et panneaux */
+.scr.clav .kb-deck { display: flex; flex-direction: column; padding: 10px 10px 8px; border-radius: 6px; background: radial-gradient(ellipse at 18% 0, rgba(var(--amb-rgb), .075), transparent 58%), linear-gradient(180deg, rgba(var(--amb-rgb), .03), rgba(0,0,0,0) 82%); }
+.scr.clav .kb-deck .kb-pane.on { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.scr.clav .kb-deck .kb-pane.tonal.on,
+.scr.clav .kb-deck .kb-pane.arp-body.on { justify-content: space-between; gap: 3px; }
+
+/* 3. réglages : libellés ambre, boutons cernés, actif clair */
+.scr.clav .kb-deck .tn-row { flex-wrap: wrap; align-items: center; gap: 5px 8px; row-gap: 4px; margin: 2px 0; }
+.scr.clav .kb-deck .tn-row.tn-wrap { align-items: flex-start; }
+.scr.clav .kb-deck .tn-row.tn-wrap .tn-k { padding-top: 6px; }
+.scr.clav .kb-deck .tn-k { width: 112px; padding: 0; border: 0; border-radius: 0; background: none; color: #F2C27A; font: 700 12px var(--lbl); letter-spacing: .08em; line-height: 1.15; }
+.scr.clav .kb-deck .tn-k.sm { width: auto; margin-left: 14px; }
+.scr.clav .kb-deck .tn-row > .seg { flex: 0 1 auto; min-width: 0; max-width: 100%; }
+.scr.clav .kb-deck .seg { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.scr.clav .kb-deck .seg.wrap { flex: 1 1 0; min-width: 0; }
+.scr.clav .kb-deck .sbtn {
+  box-sizing: border-box; min-width: 34px; min-height: 32px; padding: 4px 10px; border: 1px solid rgba(242, 194, 122, .5); border-radius: 5px;
+  background: rgba(0, 0, 0, .22); color: #F2C27A; font: 700 12px var(--lbl); letter-spacing: .02em; text-shadow: none; box-shadow: none; cursor: pointer; touch-action: none;
+}
+.scr.clav .kb-deck .sbtn:hover { border-color: rgba(242, 194, 122, .85); background: rgba(var(--amb-rgb), .08); }
+.scr.clav .kb-deck .sbtn.on { background: linear-gradient(180deg, #fffdf8, #f0e7d5); border-color: #fff7e7; color: #1B1611; box-shadow: 0 0 12px rgba(var(--amb-rgb), .4), inset 0 1px 0 #fff; text-shadow: none; }
+.scr.clav .kb-deck .sbtn.down { background: rgba(var(--amb-rgb), .28); color: #FFE8C2; }
+.scr.clav .kb-deck .sbtn.sq { width: 42px; min-width: 42px; height: 38px; min-height: 38px; padding: 0; font-size: 18px; line-height: 1; }
+.scr.clav .kb-deck .tn-tr { min-width: 92px; font-size: 15px; }
+.scr.clav .kb-deck .tn-strip { flex-wrap: wrap; }
+.scr.clav .kb-deck .tn-note { margin-top: 2px; font: 400 12.5px/1.35 var(--lbl); color: rgba(242, 194, 122, .78); }
+.scr.clav .kb-deck .kb-lcd { min-width: 118px; font-size: 17px; }
+.scr.clav .kb-deck .kb-strip { gap: 4px; margin: 4px 0; }
+.scr.clav .kb-deck .kb-cell { height: 46px; }
+.scr.clav .kb-deck .kb-cell b { font-size: 9px; }
+.scr.clav .kb-deck .kb-cell span { font-size: 10px; }
+
+/* 4. enregistrement : les 16 pas prennent la hauteur restante */
+.scr.clav .kb-deck .kb-pane.rec-body.on { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(46px, 1fr) auto auto; align-content: stretch; gap: 8px 0; }
+.scr.clav .kb-deck .rec-body .kb-strip { align-self: stretch; margin: 0; }
+.scr.clav .kb-deck .rec-body .kb-strip .kb-cell { height: auto; min-height: 46px; }
+
+/* 5. arpège : les rangées se répartissent sur la hauteur */
+.scr.clav .kb-deck .arp-body .tn-row { margin: 0; }
+.scr.clav .kb-deck .arp-body .tn-row > .tn-k { width: 112px; }
+.scr.clav .kb-deck .arp-body .tn-row > .seg.wrap { flex: 1 1 auto; }
+
+/* 6. modes de jeu : deux colonnes, sélecteur de mode plein écran */
+.scr.clav .kb-deck .kb-pane.kb-pane-modes.on {
+  display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, .85fr); grid-template-rows: auto minmax(0, 1fr);
+  align-items: stretch; justify-content: stretch; gap: 12px 28px;
+}
+.scr.clav .kb-deck .kb-pane-modes.on > .seg.wrap { grid-column: 1 / -1; grid-row: 1; display: flex; width: 100%; gap: 6px; }
+.scr.clav .kb-deck .kb-pane-modes.on > .seg.wrap .sbtn { flex: 1 1 0; min-height: 38px; font-size: 13px; }
+.scr.clav .kb-deck .kb-pane-modes.on > .sm-sub { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; justify-content: center; gap: 9px; min-height: 0; overflow: visible; }
+.scr.clav .kb-deck .kb-pane-modes.on > .sm-params { grid-column: 2; grid-row: 2; align-self: center; display: flex; flex-direction: column; gap: 16px; margin: 0; }
+.scr.clav .kb-deck .kb-pane-modes .sm-sub .tn-k.sm { align-self: flex-start; margin: 0; padding: 0; border: 0; border-radius: 0; background: none; color: #F2C27A; font: 700 12px var(--lbl); letter-spacing: .08em; }
+.scr.clav .kb-deck .kb-pane-modes .sm-sub > .seg.wrap { flex: 1 1 auto; width: 100%; align-self: stretch; }
+.scr.clav .kb-deck .kb-pane-modes .sm-sub > .seg.wrap .sbtn { flex: 1 1 0; }
+.scr.clav .kb-deck .kb-pane-modes .sm-slider { grid-template-columns: 84px 1fr 46px; gap: 8px; }
+.scr.clav .kb-deck .kb-pane-modes .sm-slider label { padding: 0; border: 0; background: none; color: #F2C27A; font: 700 12px var(--lbl); letter-spacing: .04em; line-height: 1.2; }
+.scr.clav .kb-deck .kb-pane-modes .sm-slider .sm-v { font-size: 12px; }
+
+/* 7. équilibre écran : le clavier laisse assez de hauteur aux menus */
+html:not(.p4) .scr.pistes.pg-clav > .bottom { flex: 0 0 300px; height: 300px; }
