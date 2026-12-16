@@ -1531,8 +1531,9 @@ body.leger .kw.on::after, body.leger .kb.on::after { box-shadow: none; }
 .kb-deck .kb-pane.kb-pane-enreg.on,
 .kb-deck .kb-pane.kb-pane-arpege.on,
 .kb-deck .kb-pane.kb-pane-modes.on { display: flex; flex-direction: column; justify-content: space-between; gap: 5px; }
-.kb-deck .tonal { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 2px; }
-.kb-deck .rec-body, .kb-deck .arp-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; }
+.kb-deck .kb-pane.tonal.on { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 2px; }
+.kb-deck .kb-pane.rec-body.on,
+.kb-deck .kb-pane.arp-body.on { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; }
 .kb-deck .kb-pane-modes.on > .seg.wrap { flex: none; }
 .kb-deck .kb-pane-modes.on .sm-sub { flex: 1 1 auto; justify-content: space-evenly; }
 .kb-deck .kb-pane-modes.on .sm-params { flex: none; }
@@ -1552,3 +1553,6 @@ body.leger .kw.on::after, body.leger .kb.on::after { box-shadow: none; }
 .kb-views .kb-view:not(.on)::after { display: none; }
 .kb-views .kb-view:not(.on):hover { border-color: rgba(var(--amb-rgb), .6); }
 .kb-views .kb-view.on { border-color: var(--amb); }
+/* [SURTOUT PAS DE SUPERPOSITION] une seule vue est active : les autres menus restent masqués
+   (les règles de remplissage ci-dessus ne doivent jamais rendre un panneau inactif visible). */
+.kb-deck .kb-pane:not(.on) { display: none !important; }
