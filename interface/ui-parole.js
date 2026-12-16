@@ -1,7 +1,8 @@
 /* TAMBOUR·5 — interface : TEXTE-PAROLE (vue 8 du SAMPLER). Module à part, accueilli par le sampler.
  * Une piste T5 à T8 dit le texte tapé (moteur module-tts.js, Text to speech). On écrit au clavier AZERTY de l'écran (il sert
  * seulement à écrire : il ne joue aucune note et n'enregistre rien ; le clavier de l'iPad marche aussi), on choisit une voix
- * (toutes celles du moteur TTS, groupées FRANÇAIS / EN US, ou une voix à soi), une langue FR ou EN US, puis :
+ * (toutes celles du moteur TTS, groupées FRANÇAIS / EN US / ESPAGNOL / JAPONAIS, ou une voix à soi),
+ * une langue FR, EN US, ES ou JA, puis :
  *   ▶ ÉCOUTER        la piste dit la phrase (voix du moteur, réglable, jouable et enregistrable)
  *   ● ENREGISTRER SUR LE PAD   la phrase rendue devient l'échantillon du pad choisi du sampler (jouée ensuite au clavier ou aux pads)
  *   ▶ NATURELLE      la phrase est dite par une voix du SYSTÈME (la même famille que la voix de la page d'accueil) : c'est une
@@ -17,10 +18,19 @@ const PAROLE = (() => {
   const REGL = [['decay', 'DÉBIT'], ['breath', 'SOUFFLE'], ['formant_q', 'RÉSONANCE'], ['buzz', 'VOIX'], ['cons', 'CONSONNES'], ['dist', 'DISTORSION']];
   const CLES = ['buzz', 'breath', 'formant_q', 'decay', 'cons', 'dist', 'lang', 'vshift', 'pros'];
   const RANGS = ['AZERTYUIOP', 'QSDFGHJKLM', 'WXCVBN', 'ÉÈÀÇ\'?!'];
-  // même personnage dans l'autre langue (le sélecteur FR / EN US suit la voix choisie)
-  const JUMEAU = { 'NATURELLE': 'US NATURELLE', 'US NATURELLE': 'NATURELLE', 'HOMME': 'US HOMME', 'US HOMME': 'HOMME',
-    'FEMME': 'US FEMME', 'US FEMME': 'FEMME', 'NARRATEUR': 'US NARRATEUR', 'US NARRATEUR': 'NARRATEUR',
-    'ENFANT': 'US ENFANT', 'US ENFANT': 'ENFANT', 'DOUCE': 'US FEMME', 'GRAVE': 'US HOMME' };
+  const NV = ['FR', 'EN US', 'ES', 'JA'];
+  const PREFIXES = ['', 'US ', 'ES ', 'JA '];
+  const PERSONNAGES = ['NATURELLE', 'HOMME', 'FEMME', 'NARRATEUR', 'ENFANT'];
+  const SYS_LANG = ['fr', 'en', 'es', 'ja'];
+  const UT_LANG = ['fr-FR', 'en-US', 'es-ES', 'ja-JP'];
+  const DEF_PHRASE = ['bonjour', 'hello', 'hola', 'konnichiwa'];
+  // même personnage dans une autre langue (le sélecteur de langue suit la voix choisie)
+  function jumeau(nom, l) {
+    const EX = { DOUCE: ['FEMME', 'US FEMME', 'ES FEMME', 'JA FEMME'], GRAVE: ['HOMME', 'US HOMME', 'ES HOMME', 'JA HOMME'] };
+    if (EX[nom]) return EX[nom][l] || EX[nom][0];
+    for (const base of PERSONNAGES) for (let k = 0; k < 4; k++) if (nom === PREFIXES[k] + base) return PREFIXES[l] + base;
+    return '';
+  }
 
   const B = () => {
     if (!ST.parole || typeof ST.parole !== 'object') ST.parole = {};
@@ -31,9 +41,13 @@ const PAROLE = (() => {
   const kv = () => TB.S.kit.v[B().piste];
   const estTts = () => kv().type === 'tts';
   const texte = () => String((estTts() && kv().p.text) || '');
-  // lire la langue comme un entier : un « 0 » éventuellement stocké en texte ne doit pas passer pour l'anglais
-  const lang = () => { if (!estTts()) return 0; const l = kv().p.lang; return l === 1 || l === '1' || l === true ? 1 : 0; };
-  const langNom = () => (lang() ? 'EN US' : 'FR');
+  // lire la langue comme un entier (0 FR, 1 EN US, 2 ES, 3 JA) : un « 0 » stocké en texte ne doit pas passer pour l'anglais
+  const lang = () => {
+    if (!estTts()) return 0;
+    const l = Number(kv().p.lang);
+    return l === 1 || l === 2 || l === 3 ? l : 0;
+  };
+  const langNom = () => NV[lang()] || 'FR';
   const presets = () => {
     try { const l = TB.preset.list('tts'); return l && l.length ? l : VOIX_BASE; } catch (e) { return VOIX_BASE; }
   };
@@ -66,12 +80,15 @@ const PAROLE = (() => {
     const t2 = texte() || t; if (t2) { TB.setParam(i, 'text', t2); TB.setParam(i, 'phrase', 0); }
     B().voix = nom; TB.commit(); TB.save();
   }
-  // FR / EN US : la même phrase, et si la voix a un jumeau dans l'autre langue, on garde le personnage
+  // FR / EN US / ES / JA : la même phrase, et si la voix a un jumeau dans l'autre langue, on garde le personnage
   function langue(v) {
-    if (!assurer()) return; const i = B().piste, l = v ? 1 : 0;
-    const cur = B().voix || kv().preset || '', jumeau = JUMEAU[cur];
-    if (jumeau && (presetLang()[jumeau] ? 1 : 0) === l && presets().includes(jumeau)) voix(jumeau);
-    // la langue est toujours réappliquée : un preset sans jumeau, ou une voix à soi, ne peut pas rester en anglais
+    if (!assurer()) return; const i = B().piste, l = Math.max(0, Math.min(3, +v | 0));
+    const cur = B().voix || kv().preset || '';
+    if (cur && l !== lang()) {
+      const j = jumeau(cur, l);
+      if (j && j !== cur && presets().includes(j)) voix(j);
+    }
+    // la langue est toujours réappliquée : un preset sans jumeau, ou une voix à soi, ne peut pas rester dans une autre langue
     TB.setParam(i, 'lang', l); TB.commit(); TB.save();
   }
   function garder() {
@@ -91,7 +108,7 @@ const PAROLE = (() => {
   function sysDispo() { try { return !!(window.speechSynthesis && window.SpeechSynthesisUtterance); } catch (e) { return false; } }
   function sysVoix() {
     if (!sysDispo()) return [];
-    const lg = lang() ? 'en' : 'fr';
+    const lg = SYS_LANG[lang()] || 'fr';
     try {
       const L = (window.speechSynthesis.getVoices() || []).filter((v) => String(v.lang || '').toLowerCase().indexOf(lg) === 0);
       // les voix locales d'abord, puis par nom ; 24 au plus (un système peut en proposer des dizaines)
@@ -101,43 +118,59 @@ const PAROLE = (() => {
   }
   function direNaturelle() {
     if (!sysDispo()) { UI.toast('VOIX NATURELLE INDISPONIBLE ICI'); return; }
-    const S = window.speechSynthesis, t = (texte().trim() || (lang() ? 'hello' : 'bonjour')).slice(0, 200);
+    const lg = lang(), S = window.speechSynthesis, t = (texte().trim() || DEF_PHRASE[lg] || 'bonjour').slice(0, 200);
     try {
       S.cancel();
       const u = new SpeechSynthesisUtterance(t);
-      u.lang = lang() ? 'en-US' : 'fr-FR'; u.rate = .95; u.pitch = 1; u.volume = 1;
+      u.lang = UT_LANG[lg] || 'fr-FR'; u.rate = .95; u.pitch = 1; u.volume = 1;
       const liste = sysVoix(), v = liste.find((x) => x.name === B().natVoix) || liste[0];
       if (v) { u.voice = v; B().natVoix = v.name; }
       S.speak(u);
       UI.toast('VOIX NATURELLE · ' + String((v && v.name) || 'SYSTÈME').toUpperCase());
     } catch (e) { UI.toast('VOIX NATURELLE IMPOSSIBLE'); }
   }
+  // liste réutilisable : menu des voix (voix-pop) ou panneau intégré à l'écran TTS (inline)
+  function listeVoix(o = {}) {
+    const { h } = UI;
+    const cur = B().voix || kv().preset || '', info = presetLang(), noms = presets();
+    const el = h('div', { class: 'voix-liste' });
+    const groupe = (titre, liste, sys) => {
+      if (!liste.length) return;
+      el.append(h('div', { class: 'voix-titre' }, titre));
+      const g = h('div', { class: 'voix-grille' });
+      for (const x of liste) {
+        const nom = sys ? String(x.name) : x;
+        g.append(UI.pbtn(nom, () => {
+          if (o.close && !sys) UI.closePop();
+          if (sys) { B().natVoix = x.name; direNaturelle(); }
+          else voix(nom);
+        }, sys ? (x.name === B().natVoix ? 'on' : '') : (nom === cur ? 'on' : '')));
+      }
+      el.append(g);
+    };
+    const titres = ['FRANÇAIS', 'EN US', 'ESPAGNOL', 'JAPONAIS'];
+    for (let l = 0; l < 4; l++) groupe('VOIX DU MOTEUR · ' + titres[l], noms.filter((n) => (info[n] || 0) === l), false);
+    groupe('VOIX À VOUS', Object.keys(mesVoix()), false);
+    if (sysDispo()) {
+      el.append(h('div', { class: 'voix-titre' }, 'VOIX NATURELLES · SYSTÈME · ' + langNom()));
+      if (!o.compact) el.append(h('div', { class: 'voix-aide' }, 'LA MÊME FAMILLE QUE LA VOIX DE L’ACCUEIL. TOUCHEZ UNE VOIX POUR ENTENDRE LA PHRASE : ELLE S’ÉCOUTE, ELLE NE SE JOUE PAS SUR LA PISTE.'));
+      const sv = sysVoix();
+      if (!sv.length) el.append(h('div', { class: 'voix-aide' }, 'AUCUNE VOIX ' + ['FRANÇAISE', 'ANGLAISE', 'ESPAGNOLE', 'JAPONAISE'][lang()] + ' INSTALLÉE POUR LE MOMENT.'));
+      const g = h('div', { class: 'voix-grille' });
+      for (const v of sv) g.append(UI.pbtn(String(v.name), () => { B().natVoix = v.name; direNaturelle(); }, v.name === B().natVoix ? 'on' : ''));
+      el.append(g);
+    }
+    if (!o.compact) el.append(h('div', { class: 'voix-aide' }, 'LES VOIX DU MOTEUR SE JOUENT AU CLAVIER, AU SÉQUENCEUR ET S’ENREGISTRENT SUR UN PAD.'));
+    return el;
+  }
+
   // toutes les voix du moteur + les voix à soi + les voix du système, dans une bulle plein écran
   function ouvrirVoix() {
     if (!assurer()) return;
-    const i = B().piste, cur = B().voix || kv().preset || '', info = presetLang(), noms = presets();
-    const hote = host;   // l'écran TTS d'origine : la liste des voix le rouvre quand elle se referme
+    const i = B().piste, hote = host;
     UI.pop(null, (p) => {
       p.append(UI.h('div', { class: 'pop-t' }, 'VOIX · T' + (i + 1) + ' · ' + langNom()));
-      const groupe = (titre, liste) => {
-        if (!liste.length) return;
-        p.append(UI.h('div', { class: 'pop-t' }, titre));
-        const g = UI.h('div', { class: 'voix-grille' });
-        for (const n of liste) g.append(UI.pbtn(n, () => { UI.closePop(); voix(n); }, n === cur ? 'on' : ''));
-        p.append(g);
-      };
-      groupe('VOIX DU MOTEUR · FRANÇAIS', noms.filter((n) => !info[n]));
-      groupe('VOIX DU MOTEUR · EN US', noms.filter((n) => info[n]));
-      groupe('VOIX À VOUS', Object.keys(mesVoix()));
-      if (sysDispo()) {
-        p.append(UI.h('div', { class: 'pop-t' }, 'VOIX NATURELLES · SYSTÈME · ' + langNom()));
-        p.append(UI.h('div', { class: 'voix-aide' }, 'LA MÊME FAMILLE QUE LA VOIX DE L’ACCUEIL. TOUCHEZ UNE VOIX POUR ENTENDRE LA PHRASE : ELLE S’ÉCOUTE, ELLE NE SE JOUE PAS SUR LA PISTE.'));
-        const sv = sysVoix(), g = UI.h('div', { class: 'voix-grille' });
-        if (!sv.length) p.append(UI.h('div', { class: 'voix-aide' }, 'AUCUNE VOIX ' + (lang() ? 'ANGLAISE' : 'FRANÇAISE') + ' INSTALLÉE POUR LE MOMENT.'));
-        for (const v of sv) g.append(UI.pbtn(String(v.name), () => { B().natVoix = v.name; direNaturelle(); }, v.name === B().natVoix ? 'on' : ''));
-        p.append(g);
-      }
-      p.append(UI.h('div', { class: 'voix-aide' }, 'LES VOIX DU MOTEUR SE JOUENT AU CLAVIER, AU SÉQUENCEUR ET S’ENREGISTRENT SUR UN PAD.'));
+      p.append(listeVoix({ close: true }));
     }, { cls: 'voix-pop', onClose: () => { if (hote && hote.reouvrir) hote.reouvrir(); } });
   }
 
@@ -145,7 +178,7 @@ const PAROLE = (() => {
   function dureePhrase() {
     if (!texte().trim()) return 4;
     const t = texte().toLowerCase(), d = kv().p.decay == null ? 0.4 : +kv().p.decay;
-    const nv = (t.match(/[aeiouyàâäéèêëîïôöùûü]+/g) || []).length, nc = (t.match(/[bcdfghjklmnpqrstvwxzç]/g) || []).length;
+    const nv = (t.match(/[aeiouyàâäéèêëîïôöùûüáíóú]+/g) || []).length, nc = (t.match(/[bcdfghjklmnpqrstvwxzçñ]/g) || []).length;
     return Math.max(0.6, Math.min(10, 0.35 + nv * (0.09 + d * 0.34) + nc * 0.055 + (lang() ? 0.12 : 0)));
   }
   async function ecouter() {
@@ -216,7 +249,7 @@ const PAROLE = (() => {
       if (n === 'piste') return 'TEXTE-PAROLE · PISTE T' + ((+a | 0) + 1);
       if (n === 'onglet') return 'TEXTE-PAROLE · ' + (a === 'regl' ? 'RÉGLAGES' : 'TEXTE');
       if (n === 'voix') return 'TEXTE-PAROLE · VOIX ' + decodeURIComponent(a || '');
-      if (n === 'langue') return 'TEXTE-PAROLE · LANGUE ' + ((+a | 0) ? 'EN US' : 'FR');
+      if (n === 'langue') return 'TEXTE-PAROLE · LANGUE ' + (NV[Math.max(0, Math.min(3, +a | 0))] || 'FR');
       return 'TEXTE-PAROLE · ' + ({ espace: 'ESPACE', retour: 'EFFACER UNE LETTRE', vider: 'TOUT EFFACER', choisir: 'CHOISIR UNE VOIX',
         naturelle: 'VOIX NATURELLE DU SYSTÈME', ecoute: 'ÉCOUTER', pad: 'ENREGISTRER SUR LE PAD', garder: 'GARDER LA VOIX', oublier: 'SUPPRIMER LA VOIX' }[n] || n);
     }
@@ -225,6 +258,7 @@ const PAROLE = (() => {
   // ---------- la vue : actions en haut, puis onglets TEXTE (saisie + AZERTY) et RÉGLAGES ----------
   function vue(o) {
     host = o || null;
+    const inline = !!(o && o.inlineVoix);
     const { h } = UI;
     const lab = (s) => h('span', { class: 'fre-lab' }, s);
     const actions = KIT.boutons([
@@ -237,7 +271,10 @@ const PAROLE = (() => {
     const pistes = KIT.puces([4, 5, 6, 7].map((i) => ({ n: 'T' + (i + 1), v: i, id: 'parole:piste:' + i })), () => B().piste, (v) => CTRL.fire('parole:piste:' + v));
     const voixNom = h('span', { class: 'par-voix-nom' });
     const choix = KIT.boutons([{ n: 'VOIX ▸', aria: 'CHOISIR PARMI TOUTES LES VOIX', id: 'parole:choisir', tap: () => CTRL.fire('parole:choisir') }]);
-    const langP = KIT.puces([{ n: 'FR', v: 0, id: 'parole:langue:0' }, { n: 'EN US', v: 1, id: 'parole:langue:1' }], lang, (v) => CTRL.fire('parole:langue:' + v));
+    const langP = KIT.puces([
+      { n: 'FR', v: 0, id: 'parole:langue:0' }, { n: 'EN US', v: 1, id: 'parole:langue:1' },
+      { n: 'ES', v: 2, id: 'parole:langue:2' }, { n: 'JA', v: 3, id: 'parole:langue:3' }
+    ], lang, (v) => CTRL.fire('parole:langue:' + v));
     const onglets = KIT.puces([['texte', 'TEXTE'], ['regl', 'RÉGLAGES']].map(([v, n]) => ({ n, v, id: 'parole:onglet:' + v })), () => (B().onglet === 'regl' ? 'regl' : 'texte'), (v) => CTRL.fire('parole:onglet:' + v), { cls: 'fre-onglets' });
     const inp = h('input', { class: 'par-txt', type: 'text', maxlength: 120, placeholder: 'TAPEZ LA PHRASE', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false', inputmode: 'text', enterkeyhint: 'done' });
     inp.addEventListener('keydown', (e) => e.stopPropagation());
@@ -250,18 +287,20 @@ const PAROLE = (() => {
     az.append(KIT.boutons([{ n: 'ESPACE', id: 'parole:espace', tap: () => CTRL.fire('parole:espace') }, { n: '⌫', aria: 'EFFACER UNE LETTRE', id: 'parole:retour', tap: () => CTRL.fire('parole:retour') },
       { n: 'TOUT EFFACER', id: 'parole:vider', tap: () => CTRL.fire('parole:vider') }], { cls: 'par-rang' }).el);
     const lignes = REGL.map(([k, n]) => KIT.ligne(() => (estTts() ? 'p:' + B().piste + ':' + k : null), n));
-    const pTexte = h('div', { class: 'fre-p' }, inp,
-      h('div', { class: 'fre-aide' }, o && o.az ? 'CLAVIER DE L’ÉCRAN · LE CLAVIER DU SYSTÈME MARCHE AUSSI' : 'CLAVIER DU SYSTÈME · TOUCHEZ LE CHAMP POUR TAPER'),
-      o && o.az ? az : null),
+    const aideTxt = h('div', { class: 'fre-aide' }),
+      pTexte = h('div', { class: 'fre-p' }, inp, aideTxt, o && o.az ? az : null),
       pRegl = h('div', { class: 'fre-p par-regl' }, ...lignes.map((l) => l.el));
+    const pVoix = inline ? h('div', { class: 'par-voix-inline' }) : null;
+    const corps = inline ? h('div', { class: 'par-cols' }, pVoix, h('div', { class: 'par-work' }, pTexte, pRegl)) : null;
     const el = h('div', { class: 'ech-v ech-v8 par fre' }, actions.el, etat,
       h('div', { class: 'fre-l' }, lab('PISTE'), pistes.el),
-      h('div', { class: 'fre-l' }, lab('VOIX'), voixNom, langP.el, choix.el, voixAct.el), onglets.el, pTexte, pRegl);
+      h('div', { class: 'fre-l' }, lab('VOIX'), voixNom, langP.el, inline ? null : choix.el, voixAct.el), onglets.el,
+      corps, inline ? null : pTexte, inline ? null : pRegl);
     const nomVoix = () => {
       const nom = B().voix || kv().preset || 'PAROLE';
       return nom + ' · ' + langNom();
     };
-    let sig = '';
+    let sig = '', inlineSig = '', sysSig = '', tSys = 0;
     return {
       el,
       sync() {
@@ -269,9 +308,17 @@ const PAROLE = (() => {
         if (sig !== String(regl)) { sig = String(regl); KIT.cls(pTexte, 'cache', regl); KIT.cls(pRegl, 'cache', !regl); }
         KIT.txt(etat, (estTts() ? 'T' + (i + 1) + ' PARLE' : 'T' + (i + 1) + ' : ' + TB.NAMES[i] + ' (PASSERA EN TEXT TO SPEECH)') + (p ? ' · LA PHRASE IRA SUR LE PAD ' + p.nom + (host && host.fixe ? '' : ' (CHOISI À DROITE OU EN BANQUE)') : ''));
         KIT.txt(voixNom, nomVoix());
+        KIT.txt(aideTxt, (o && o.az ? 'CLAVIER DE L’ÉCRAN · LE CLAVIER DU SYSTÈME MARCHE AUSSI' : 'CLAVIER DU SYSTÈME · TOUCHEZ LE CHAMP POUR TAPER')
+          + (lang() === 3 ? ' · JAPONAIS : RŌMAJI (KANJI/KANA → VOIX NATURELLE)' : lang() === 2 ? ' · ESPAGNOL : Á É Í Ó Ú Ñ' : ''));
         // le champ suit toujours le texte de la piste, y compris quand on tape avec le clavier AZERTY de l'écran
         if (inp.value !== texte()) inp.value = texte();
         pistes.sync(); choix.sync(); langP.sync(); actions.sync(); voixAct.sync(); onglets.sync(); for (const l of lignes) l.sync();
+        if (inline) {
+          const now = Date.now();
+          if (now - tSys > 1000) { tSys = now; sysSig = sysDispo() ? sysVoix().map((v) => String(v.name)).join('|') : ''; }
+          const s = [B().piste, lang(), B().voix || kv().preset || '', B().natVoix || '', Object.keys(mesVoix()).join(','), sysSig].join('|');
+          if (s !== inlineSig) { inlineSig = s; pVoix.textContent = ''; pVoix.append(listeVoix({ compact: true })); }
+        }
       },
       exit() { if (document.activeElement === inp) inp.blur(); }
     };
@@ -286,7 +333,7 @@ const PAROLE = (() => {
       let m = null;   // propre à cette ouverture : les anciennes boucles voient leur propre élément et s'arrêtent
       UI.pop(anchor, (p) => {
         p.append(UI.h('div', { class: 'pop-t tts-titre' }, 'TEXTE-PAROLE · TTS'));
-        m = vue({ pad: () => ({ B: 0, k: 0, nom: 'A1' }), fixe: true, az: true, reouvrir: ouvrir });
+        m = vue({ pad: () => ({ B: 0, k: 0, nom: 'A1' }), fixe: true, az: true, inlineVoix: true, reouvrir: ouvrir });
         m.el.classList.add('on'); p.append(m.el); if (m.sync) m.sync();
         const boucle = () => { if (!m.el.isConnected) return; m.sync(); requestAnimationFrame(boucle); };
         requestAnimationFrame(boucle);

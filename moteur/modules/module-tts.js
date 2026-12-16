@@ -5,8 +5,10 @@
  * sonantes (m, n, l, r, w, y). Lecture par langue :
  *   FRANÇAIS (lang 0) : ou, eu, au/eau, on/an/en, in/ain, un, ch, qu, ph, gn, ill, nasales, consonnes finales muettes, infinitifs en -er.
  *   ANGLAIS US (lang 1) : ee/ea, oo, ou/ow, ai/ay, oy/oi, th, sh, ch, ng, qu, magic-e (name, time, home), -tion.
- * PHRASE choisit une phrase toute faite (la même dans les deux langues) ; TEXTE LIBRE dit le texte tapé dans la fiche de la piste
- * (TB.setParam(piste, 'text', '...')). LANGUE choisit FR ou EN US. CARACTÈRE déplace les formants (homme/femme/enfant/grave, de -1 à 1)
+ *   ESPAGNOL (lang 2) : ch, ll/y, ñ, j / g(e,i), c(e,i) / z, qu/gu, b/v, h muet, y, x = ks.
+ *   JAPONAIS (lang 3) : rōmaji seulement (morae CV, shi/chi/tsu/fu, n, yōon, consonne doublée), comme les presets VOIX.
+ * PHRASE choisit une phrase toute faite (la même dans les quatre langues) ; TEXTE LIBRE dit le texte tapé dans la fiche de la piste
+ * (TB.setParam(piste, 'text', '...')). LANGUE choisit FR, EN US, ES ou JA. CARACTÈRE déplace les formants (homme/femme/enfant/grave, de -1 à 1)
  * sans toucher la hauteur jouée. PROSODIE donne la courbe de phrase : déclinaison, accent de voyelle, montée finale sur « ? ».
  * Licence : GPL-3.0 (voir CREDITS.md).
  */
@@ -16,33 +18,44 @@ TB_MODULE({
   defaults: () => ({ phrase: 1, text: '', lang: 0, buzz: 0.8, breath: 0.15, formant_q: 0.6, decay: 0.4, cons: 0.6,
     dist: 0.15, vshift: 0, pros: 0.55, atk: 0.005, dec: 0.3, sus: 1, rel: 0.12, vel: 0.3 }),
   labels: [['phrase', 'buzz', 'breath', 'formant_q'], ['decay', 'cons', 'dist', 'gain']],
-  ui: (H) => ({
-    // les phrases changent de langue avec LANGUE : le même numéro dit « bonjour » ou « hello »
-    phrase: { type: 'enum', lbl: 'PHRASE', opts: ['TEXTE LIBRE', 'A E I O U', 'BONJOUR', 'MOTEUR', 'SYNTHÉ', 'ROBOT', 'ALERTE',
-      'TAMBOUR', 'BIENVENUE', 'JE SUIS LA VOIX'],
-      dynf: (kv) => ((kv.p && kv.p.lang) ? ['TEXTE LIBRE', 'A E I O U', 'HELLO', 'MOTOR', 'SYNTHESIZER', 'ROBOT', 'ALERT',
-        'TAMBOUR', 'WELCOME', 'I AM THE VOICE'] : ['TEXTE LIBRE', 'A E I O U', 'BONJOUR', 'MOTEUR', 'SYNTHÉ', 'ROBOT',
-        'ALERTE', 'TAMBOUR', 'BIENVENUE', 'JE SUIS LA VOIX']) },
-    lang: H.en(['FR', 'EN US'], 'LANGUE'),
-    buzz: H.lin(0, 1, 'VOIX', H.pct), breath: H.lin(0, 1, 'SOUFFLE', H.pct),
-    formant_q: H.lin(0, 1, 'RÉSONANCE', H.pct),
-    decay: H.lin(0, 1, 'DÉBIT', (x) => Math.round(0.08 * 1000 + x * 320) + ' ms'),
-    cons: H.lin(0, 1, 'CONSONNES', H.pct), dist: H.lin(0, 1, 'DISTORSION', H.pct),
-    vshift: H.lin(-1, 1, 'CARACTÈRE', H.bip),
-    pros: H.lin(0, 1, 'PROSODIE', H.pct)
-  }),
+  ui: (H) => {
+    // les phrases changent de langue avec LANGUE : le même numéro dit « bonjour », « hello », « hola » ou « konnichiwa »
+    const L = [
+      ['TEXTE LIBRE', 'A E I O U', 'BONJOUR', 'MOTEUR', 'SYNTHÉ', 'ROBOT', 'ALERTE', 'TAMBOUR', 'BIENVENUE', 'JE SUIS LA VOIX'],
+      ['TEXTE LIBRE', 'A E I O U', 'HELLO', 'MOTOR', 'SYNTHESIZER', 'ROBOT', 'ALERT', 'TAMBOUR', 'WELCOME', 'I AM THE VOICE'],
+      ['TEXTE LIBRE', 'A E I O U', 'HOLA', 'MOTOR', 'SINTETIZADOR', 'ROBOT', 'ALERTA', 'TAMBOR', 'BIENVENIDO', 'SOY LA VOZ'],
+      ['TEXTE LIBRE', 'A I U E O', 'こんにちは', 'モーター', 'シンセサイザー', 'ロボット', 'アラート', '太鼓', 'ようこそ', 'わたしはこえ']
+    ];
+    const lg = (kv) => {
+      const q = kv && kv.p && kv.p.lang;
+      return q === 1 || q === '1' ? 1 : q === 2 || q === '2' ? 2 : q === 3 || q === '3' ? 3 : 0;
+    };
+    return {
+      phrase: { type: 'enum', lbl: 'PHRASE', opts: L[0], dynf: (kv) => L[lg(kv)] },
+      lang: H.en(['FR', 'EN US', 'ES', 'JA'], 'LANGUE'),
+      buzz: H.lin(0, 1, 'VOIX', H.pct), breath: H.lin(0, 1, 'SOUFFLE', H.pct),
+      formant_q: H.lin(0, 1, 'RÉSONANCE', H.pct),
+      decay: H.lin(0, 1, 'DÉBIT', (x) => Math.round(0.08 * 1000 + x * 320) + ' ms'),
+      cons: H.lin(0, 1, 'CONSONNES', H.pct), dist: H.lin(0, 1, 'DISTORSION', H.pct),
+      vshift: H.lin(-1, 1, 'CARACTÈRE', H.bip),
+      pros: H.lin(0, 1, 'PROSODIE', H.pct)
+    };
+  },
   pages: (P) => [{ n: 'PRINCIPAL', k: ['phrase', 'buzz', 'breath', 'formant_q', 'decay', 'cons', 'dist', 'gain'] },
     { n: 'LANGUE · VOIX', k: ['lang', 'vshift', 'pros', 'decay', 'cons', 'formant_q', 'buzz', 'breath'] },
     { n: 'AMPLI · JEU', k: ['atk', 'dec', 'sus', 'rel', 'vel', 'vmode', 'glide', 'tune'] },
     { n: 'MODULATION', k: P.MOD }, { n: 'MIX', k: P.MIX }],
   macros: [{ n: 'DÉBIT', d: [['decay', 0, 1]] }, { n: 'SOUFFLE', d: [['breath', 0, 1], ['buzz', 1, 0.2]] },
     { n: 'RÉSO', d: [['formant_q', 0.1, 0.95]] }, { n: 'DISTO', d: [['dist', 0, 0.9]] }],
-  styles: { naturelle: { n: 'Naturelle' }, us: { n: 'EN US' }, robot: { n: 'Robot' }, chuchote: { n: 'Chuchoté' }, radio: { n: 'Radio' } },
+  styles: { naturelle: { n: 'Naturelle' }, us: { n: 'EN US' }, es: { n: 'Espagnol' }, ja: { n: 'Japonais' },
+    robot: { n: 'Robot' }, chuchote: { n: 'Chuchoté' }, radio: { n: 'Radio' } },
   random(kv, style, w, R) {
     const p = kv.p, u = (a, b) => a + R() * (b - a), j = (x, d) => Math.max(0, Math.min(1, x + (R() * 2 - 1) * d * (w || 1)));
     const S = {
       naturelle: { lang: 0, buzz: 0.72, breath: 0.16, formant_q: 0.55, decay: 0.42, cons: 0.65, dist: 0.02, vshift: 0, pros: 0.6 },
       us: { lang: 1, buzz: 0.7, breath: 0.17, formant_q: 0.55, decay: 0.42, cons: 0.68, dist: 0.02, vshift: 0.05, pros: 0.6 },
+      es: { lang: 2, buzz: 0.7, breath: 0.16, formant_q: 0.55, decay: 0.43, cons: 0.67, dist: 0.02, vshift: 0.02, pros: 0.62 },
+      ja: { lang: 3, buzz: 0.68, breath: 0.17, formant_q: 0.56, decay: 0.47, cons: 0.62, dist: 0.01, vshift: 0.04, pros: 0.55 },
       robot: { lang: 0, buzz: 0.9, breath: 0.05, formant_q: 0.85, decay: 0.3, cons: 0.6, dist: 0.5, vshift: -0.1, pros: 0.2 },
       chuchote: { lang: 0, buzz: 0.1, breath: 0.85, formant_q: 0.5, decay: 0.55, cons: 0.8, dist: 0, vshift: 0.1, pros: 0.5 },
       radio: { lang: 0, buzz: 0.75, breath: 0.2, formant_q: 0.7, decay: 0.4, cons: 0.6, dist: 0.75, vshift: -0.05, pros: 0.45 } }[style] || null;
@@ -50,7 +63,7 @@ TB_MODULE({
     else {
       // TOUT ALÉATOIRE : voix qui traverse les formants, souffle extrême, consonnes très présentes,
       // débit précipité ou suspendu — la phrase reste intelligible mais la voix devient étrange.
-      Object.assign(p, { lang: R() < 0.5 ? 0 : 1, buzz: u(0, 1), breath: u(0, 1), formant_q: u(0.2, 1), decay: u(0, 1),
+      Object.assign(p, { lang: R() * 4 | 0, buzz: u(0, 1), breath: u(0, 1), formant_q: u(0.2, 1), decay: u(0, 1),
         cons: u(0.2, 1), vshift: u(-0.8, 0.8), pros: u(0.2, 1),
         dist: R() < 0.55 ? u(0.1, 1) : 0 });
       Object.assign(p, { cut: 300 * Math.pow(53, R()), res: u(0, 0.75), ftype: R() < 0.65 ? 0 : [1, 2, 5, 6][R() * 4 | 0],
@@ -75,6 +88,17 @@ TB_MODULE({
     'US FEMME': { phrase: 0, lang: 1, buzz: 0.58, breath: 0.2, formant_q: 0.62, decay: 0.44, cons: 0.7, dist: 0, vshift: 0.36, pros: 0.62 },
     'US NARRATEUR': { phrase: 0, lang: 1, buzz: 0.74, breath: 0.13, formant_q: 0.6, decay: 0.34, cons: 0.72, dist: 0.02, vshift: -0.12, pros: 0.72 },
     'US ENFANT': { phrase: 0, lang: 1, buzz: 0.56, breath: 0.22, formant_q: 0.66, decay: 0.5, cons: 0.72, dist: 0, vshift: 0.62, pros: 0.66 },
+    // --- voix espagnoles et japonaises ---
+    'ES NATURELLE': { phrase: 0, lang: 2, buzz: 0.7, breath: 0.16, formant_q: 0.55, decay: 0.43, cons: 0.67, dist: 0.02, vshift: 0.02, pros: 0.62 },
+    'ES HOMME': { phrase: 0, lang: 2, buzz: 0.82, breath: 0.1, formant_q: 0.5, decay: 0.39, cons: 0.6, dist: 0.02, vshift: -0.32, pros: 0.56 },
+    'ES FEMME': { phrase: 0, lang: 2, buzz: 0.6, breath: 0.2, formant_q: 0.62, decay: 0.45, cons: 0.69, dist: 0, vshift: 0.34, pros: 0.62 },
+    'ES NARRATEUR': { phrase: 0, lang: 2, buzz: 0.75, breath: 0.12, formant_q: 0.6, decay: 0.35, cons: 0.71, dist: 0.02, vshift: -0.12, pros: 0.72 },
+    'ES ENFANT': { phrase: 0, lang: 2, buzz: 0.57, breath: 0.22, formant_q: 0.66, decay: 0.5, cons: 0.72, dist: 0, vshift: 0.62, pros: 0.66 },
+    'JA NATURELLE': { phrase: 0, lang: 3, buzz: 0.68, breath: 0.17, formant_q: 0.56, decay: 0.47, cons: 0.62, dist: 0.01, vshift: 0.04, pros: 0.55 },
+    'JA HOMME': { phrase: 0, lang: 3, buzz: 0.8, breath: 0.1, formant_q: 0.5, decay: 0.4, cons: 0.58, dist: 0.02, vshift: -0.28, pros: 0.52 },
+    'JA FEMME': { phrase: 0, lang: 3, buzz: 0.58, breath: 0.21, formant_q: 0.62, decay: 0.48, cons: 0.64, dist: 0, vshift: 0.34, pros: 0.58 },
+    'JA NARRATEUR': { phrase: 0, lang: 3, buzz: 0.72, breath: 0.13, formant_q: 0.6, decay: 0.38, cons: 0.66, dist: 0.02, vshift: -0.1, pros: 0.66 },
+    'JA ENFANT': { phrase: 0, lang: 3, buzz: 0.55, breath: 0.22, formant_q: 0.66, decay: 0.53, cons: 0.66, dist: 0, vshift: 0.6, pros: 0.6 },
     // --- voix d'effet (les noms JIANT d'origine) ---
     'PAROLE': { phrase: 2, buzz: 0.8, breath: 0.15, formant_q: 0.6, decay: 0.4, cons: 0.6, dist: 0.1 },
     'ROBOT': { phrase: 5, buzz: 0.95, breath: 0, formant_q: 0.9, decay: 0.25, cons: 0.5, dist: 0.7, vshift: -0.1, pros: 0.15 },
@@ -91,11 +115,15 @@ TB_MODULE({
   // le style que « SON DANS LE STYLE » reprend quand on a choisi ce preset
   presetStyles: { 'NATURELLE': 'naturelle', 'HOMME': 'naturelle', 'FEMME': 'naturelle', 'ENFANT': 'naturelle', 'GRAVE': 'naturelle',
     'DOUCE': 'naturelle', 'NARRATEUR': 'naturelle', 'US NATURELLE': 'us', 'US HOMME': 'us', 'US FEMME': 'us', 'US NARRATEUR': 'us',
-    'US ENFANT': 'us', 'PAROLE': 'naturelle', 'ROBOT': 'robot', 'FANTÔME': 'chuchote', 'ALERTE': 'robot', 'RADIO': 'radio',
+    'US ENFANT': 'us', 'ES NATURELLE': 'es', 'ES HOMME': 'es', 'ES FEMME': 'es', 'ES NARRATEUR': 'es', 'ES ENFANT': 'es',
+    'JA NATURELLE': 'ja', 'JA HOMME': 'ja', 'JA FEMME': 'ja', 'JA NARRATEUR': 'ja', 'JA ENFANT': 'ja',
+    'PAROLE': 'naturelle', 'ROBOT': 'robot', 'FANTÔME': 'chuchote', 'ALERTE': 'robot', 'RADIO': 'radio',
     'CHANTEUR': 'naturelle', 'MACHINE': 'robot', 'SOUFFLE': 'chuchote', 'PRÉDICATEUR': 'robot', 'SECRET': 'chuchote',
     'ONDE COURTE': 'radio', 'SPECTRE': 'chuchote' },
-  // langue de chaque preset : sert à grouper les voix dans l'écran PAROLE (1 = EN US)
-  presetLang: { 'US NATURELLE': 1, 'US HOMME': 1, 'US FEMME': 1, 'US NARRATEUR': 1, 'US ENFANT': 1 },
+  // langue de chaque preset : sert à grouper les voix dans l'écran PAROLE (0 FR, 1 EN US, 2 ES, 3 JA)
+  presetLang: { 'US NATURELLE': 1, 'US HOMME': 1, 'US FEMME': 1, 'US NARRATEUR': 1, 'US ENFANT': 1,
+    'ES NATURELLE': 2, 'ES HOMME': 2, 'ES FEMME': 2, 'ES NARRATEUR': 2, 'ES ENFANT': 2,
+    'JA NATURELLE': 3, 'JA HOMME': 3, 'JA FEMME': 3, 'JA NARRATEUR': 3, 'JA ENFANT': 3 },
 
   // ---- le son, dans le worklet (texte autonome : n'utilise que E) ----
   dsp: function (E) {
@@ -103,11 +131,14 @@ TB_MODULE({
     // la même phrase dans chaque langue : le numéro de PHRASE garde son sens quand on change LANGUE
     const PHRASES = [
       ['', 'a e i o u', 'bonjour', 'moteur', 'synthé', 'robot', 'alerte', 'tambour', 'bienvenue', 'je suis la voix'],
-      ['', 'a e i o u', 'hello', 'motor', 'synthesizer', 'robot', 'alert', 'tambour', 'welcome', 'i am the voice']
+      ['', 'a e i o u', 'hello', 'motor', 'synthesizer', 'robot', 'alert', 'tambour', 'welcome', 'i am the voice'],
+      ['', 'a e i o u', 'hola', 'motor', 'sintetizador', 'robot', 'alerta', 'tambor', 'bienvenido', 'soy la voz'],
+      ['', 'a i u e o', 'konnichiwa', 'mootaa', 'shintesaizaa', 'robotto', 'araato', 'taiko', 'yookoso', 'watashi wa koe']
     ];
-    // voyelles : F1 et F2 (français, anglais US, nasales françaises)
+    // voyelles : F1 et F2 (français, anglais US, espagnol, japonais, nasales françaises)
     const V0 = {
       a: [700, 1220], e: [400, 2000], E: [380, 1500], i: [280, 2250], o: [450, 800], u: [300, 870],
+      U: [330, 1300],   // u japonais non arrondi (comme dans la voix)
       eh: [580, 1800], ax: [500, 1450], oe: [500, 1400], Y: [300, 1800],
       an: [650, 1100], on: [500, 900], in: [400, 1600], un: [500, 1400],
       ih: [400, 1900], ae: [660, 1700], aa: [750, 1100], ah: [620, 1200], ao: [600, 900], uh: [450, 1050], er: [480, 1350]
@@ -125,6 +156,9 @@ TB_MODULE({
       T: [1, 0, 0, .06, 0, .45, 5000, 2], D: [1, 0, 0, .055, .4, .35, 4000, 2], Z: [1, 0, 0, .07, .5, .55, 2800, 1.8],
       C: [2, 0, 0, .07, 0, .95, 3000, 2], J: [2, 0, 0, .07, .35, .8, 3000, 2], N: [3, 250, 2000, .055, .7, 0, 0, 1],
       w: [3, 300, 700, .05, .8, 0, 0, 1], y: [3, 280, 2250, .05, .8, 0, 0, 1],
+      // espagnol (jota, rr) et japonais (tsu)
+      X: [1, 0, 0, .07, 0, .55, 1500, 1.2], rr: [3, 450, 1200, .085, .85, .15, 1500, 1],
+      ts: [2, 0, 0, .06, 0, .9, 6000, 2],
       // le r français (uvulaire, frotté) et le r anglais (sonante) ; zh de « je »
       R: [1, 0, 0, .06, .35, .45, 1300, 1.2]
     };
@@ -246,6 +280,69 @@ TB_MODULE({
       }
       return o;
     }
+    /* ---------------- espagnol : lettres → phonèmes (seseo, proche du module VOIX) ---------------- */
+    function g2pES(w) {
+      const o = [], V = 'aeiouáéíóú';
+      w = String(w || '').toLowerCase().replace(/[’'`]/g, '');
+      for (let i = 0; i < w.length; i++) {
+        const c = w[i], n = w[i + 1] || '', n2 = w[i + 2] || '';
+        if (V.includes(c)) { o.push({ 'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u' }[c] || c); continue; }
+        if (c === 'ü') { o.push('u'); continue; }
+        if (c === 'ñ') { o.push('n', 'y'); continue; }
+        if (c === 'c' && n === 'h') { o.push('ch'); i++; continue; }
+        if (c === 'l' && n === 'l') { o.push('y'); i++; continue; }
+        if (c === 'r' && n === 'r') { o.push('rr'); i++; continue; }
+        if (c === 'r') { o.push((i === 0 || 'lns'.includes(w[i - 1] || '')) ? 'rr' : 'r'); continue; }
+        if (c === 'q' && n === 'u' && 'ei'.includes(n2)) { o.push('k'); i++; continue; }
+        if (c === 'q') { o.push('k'); continue; }
+        if (c === 'g' && n === 'ü') { o.push('g', 'u'); i++; continue; }
+        if (c === 'g' && n === 'u' && 'ei'.includes(n2)) { o.push('g'); i++; continue; }
+        if (c === 'g' && 'ei'.includes(n)) { o.push('X'); continue; }
+        if (c === 'g') { o.push('g'); continue; }
+        if (c === 'c' && 'ei'.includes(n)) { o.push('s'); continue; }
+        if (c === 'c') { o.push('k'); continue; }
+        if (c === 'z') { o.push('s'); continue; }
+        if (c === 'j') { o.push('X'); continue; }
+        if (c === 'h') continue;
+        if (c === 'v') { o.push('b'); continue; }
+        if (c === 'y') { o.push(i === w.length - 1 || !V.includes(n) ? 'i' : 'y'); continue; }
+        if (c === 'x') { o.push('k', 's'); continue; }
+        if (c === 'w') { o.push('w'); continue; }
+        if (c === 'k') { o.push('k'); continue; }
+        if ('bdfmnlpst'.includes(c)) o.push(c);
+      }
+      // diphtongues : i/u faibles collés à une voyelle forte deviennent y/w
+      for (let i = 0; i < o.length; i++) {
+        const p = o[i]; if (p !== 'i' && p !== 'u') continue;
+        const pr = o[i - 1], nx = o[i + 1];
+        if ((nx === 'a' || nx === 'e' || nx === 'o') || (pr === 'a' || pr === 'e' || pr === 'o')) o[i] = p === 'i' ? 'y' : 'w';
+      }
+      return o;
+    }
+    /* ---------------- japonais : rōmaji → phonèmes (même principe que le module VOIX) ---------------- */
+    function g2pJA(w) {
+      const o = [], V = 'aeiou';
+      let i = 0;
+      w = String(w || '').toLowerCase().replace(/[’'`]/g, '');
+      while (i < w.length) {
+        const c = w[i], n = w[i + 1] || '';
+        if (V.includes(c)) { o.push(c === 'u' ? 'U' : c); i++; continue; }
+        if (c === n && c !== 'n') { if (C[c] || ALIAS[c]) o.push(c); i++; continue; }   // consonne doublée (っ) : on la répète
+        const tri = w.substr(i, 3), bi = w.substr(i, 2);
+        if (tri === 'shi') { o.push('sh', 'i'); i += 3; continue; }
+        if (tri === 'chi') { o.push('ch', 'i'); i += 3; continue; }
+        if (tri === 'tsu') { o.push('ts', 'U'); i += 3; continue; }
+        if (bi === 'fu') { o.push('f', 'U'); i += 2; continue; }
+        if (bi === 'sh' || bi === 'ch') { o.push(bi); i += 2; continue; }
+        if (c === 'n' && !V.includes(n) && n !== 'y') { o.push('n'); i++; continue; }
+        if (n === 'y') { o.push(c === 'r' ? 'r' : c, 'y'); i += 2; continue; }
+        if (c === 'r') { o.push('r'); i++; continue; }
+        if (c === 'j') { o.push('j'); i++; continue; }
+        if (V0[c] || C[c] || ALIAS[c]) o.push(c);
+        i++;
+      }
+      return o;
+    }
     /* ---------------- phonèmes → segments ---------------- */
     function segs(ph) {
       const out = [];
@@ -270,7 +367,7 @@ TB_MODULE({
       for (const m of mots) {
         for (const w of m.split(/[-_']/)) {
           if (!w) continue;
-          const seg = segs(lang ? g2pEN(w) : g2pFR(w));
+          const seg = segs(lang === 2 ? g2pES(w) : lang === 3 ? g2pJA(w) : lang ? g2pEN(w) : g2pFR(w));
           if (seg.length) { out.push(...seg); out.push([4, 0, 0, .075, 0, 0, 0, 1]); }
         }
       }

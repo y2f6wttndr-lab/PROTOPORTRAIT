@@ -1746,6 +1746,31 @@ html:not(.p4) .scr.pistes.pg-clav > .bottom { flex: 0 0 300px; height: 300px; }
 .par.fre .par-az .kit-btn { min-width: 54px; }
 .par.fre .par-regl { align-content: space-evenly; }
 
+/* [TTS] voix et saisie sur la même page ; grille de voix compacte et clavier AZERTY réduit */
+.par-cols { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(250px, 37%) minmax(0, 1fr); gap: 10px; }
+.par-work { min-height: 0; display: flex; flex-direction: column; gap: 6px; }
+.par-voix-inline { min-height: 0; overflow-y: auto; padding-right: 8px; border-right: 1px solid rgba(242, 194, 122, .28); }
+.voix-titre { color: #F2C27A; font: 800 13px var(--sans); letter-spacing: .09em; margin: 10px 0 5px; }
+.voix-liste > .voix-titre:first-child { margin-top: 0; }
+.voix-liste .voix-grille { grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 5px; padding: 2px 0 8px; }
+.voix-liste .voix-grille .pbtn {
+  min-height: 34px; padding: 4px 8px; font-size: 13px; border: 1px solid rgba(242, 194, 122, .48); border-radius: 5px;
+  background: rgba(0, 0, 0, .22); color: #F2C27A; box-shadow: none; font-weight: 700;
+}
+.voix-liste .voix-grille .pbtn:hover { border-color: rgba(242, 194, 122, .85); background: rgba(242, 194, 122, .08); }
+.voix-liste .voix-grille .pbtn.on { background: linear-gradient(180deg, #FFFDF8, #F0E7D5); border-color: #FFF7E7; color: #1B1611; box-shadow: 0 0 12px rgba(242, 194, 122, .38); }
+.par-voix-inline .voix-titre { font-size: 11px; margin: 6px 0 3px; }
+.par-voix-inline .voix-grille { grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 4px; padding: 0 0 6px; }
+.par-voix-inline .voix-grille .pbtn { min-height: 28px; padding: 2px 5px; font-size: 11.5px; }
+.par-voix-inline .voix-aide { font-size: 11.5px; padding: 0 0 5px; }
+.par.fre .par-az { flex: 0 1 auto; gap: 4px; }
+.par.fre .par-az .par-rang { flex: 0 0 auto; align-items: center; }
+.par.fre .par-az .kit-btn { min-width: 38px; min-height: 32px; height: 32px; padding: 1px 4px; font-size: 14px; }
+@media (max-width: 760px) {
+  .par-cols { grid-template-columns: minmax(0, 1fr); overflow-y: auto; }
+  .par-voix-inline { max-height: 42%; border-right: 0; border-bottom: 1px solid rgba(242, 194, 122, .28); padding: 0 0 6px; }
+}
+
 /* menu contextuel d'une séquence du CLAVIER : même fond sombre que les autres menus du clavier */
 .pop.clavier-pop {
   background: radial-gradient(900px 380px at 50% -10%, rgba(255, 170, 60, .06), transparent 62%), linear-gradient(180deg, #090807 0%, #0c0a08 55%, #070605 100%);

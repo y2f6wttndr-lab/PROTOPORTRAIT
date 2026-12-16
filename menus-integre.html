@@ -130,20 +130,27 @@
   .etat { flex: none; min-height: 22px; color: var(--ink); font: 700 14.5px var(--sans); letter-spacing: .02em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .voixv { color: var(--ink); font: 700 14px var(--sans); letter-spacing: .02em; white-space: nowrap; }
   .tts-pane { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 8px; overflow-y: auto; padding-right: 2px; }
+  .tts-cols { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(240px, 37%) minmax(0, 1fr); gap: 10px; }
+  .tts-voices { min-height: 0; overflow-y: auto; padding-right: 8px; border-right: 1px solid rgba(var(--amber-rgb), .28); }
+  .tts-work { min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+  .voix-titre { color: var(--amber); font: 800 12px var(--sans); letter-spacing: .09em; margin: 8px 0 4px; }
+  .tts-voices .voix-titre:first-child { margin-top: 0; }
+  .voix-grille { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 4px; padding: 0 0 6px; }
+  .voix-grille .vbtn { min-height: 28px; padding: 2px 5px; font-size: 11.5px; }
   .txin {
     flex: none; width: 100%; height: 46px; padding: 0 12px; border: 1px solid rgba(var(--amber-rgb), .45); border-radius: 8px;
     background: #0B0907; color: var(--ink); font: 700 20px var(--sans); letter-spacing: .02em; text-transform: uppercase;
   }
   .txin:focus { outline: 1px solid rgba(var(--amber-rgb), .7); outline-offset: 1px; }
   .help { flex: none; color: rgba(var(--amber-rgb), .72); font: 600 12.5px var(--sans); letter-spacing: .03em; }
-  .az { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 7px; }
-  .azrow { flex: 1 1 0; display: flex; justify-content: center; align-items: stretch; gap: 6px; min-height: 40px; }
+  .az { flex: 0 0 auto; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+  .azrow { flex: 0 0 auto; display: flex; justify-content: center; align-items: stretch; gap: 4px; min-height: 32px; }
   .azkey {
-    flex: 0 1 62px; min-width: 42px; min-height: 40px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 5px; background: rgba(0, 0, 0, .22);
-    color: var(--amber); font: 700 17px var(--sans); cursor: pointer; touch-action: manipulation;
+    flex: 0 1 40px; min-width: 32px; min-height: 32px; padding: 2px 4px; border: 1px solid var(--line); border-radius: 5px; background: rgba(0, 0, 0, .22);
+    color: var(--amber); font: 700 14px var(--sans); cursor: pointer; touch-action: manipulation;
   }
   .azkey:hover { border-color: rgba(var(--amber-rgb), .85); background: rgba(var(--amber-rgb), .08); }
-  .azkey.wide { flex: 0 1 220px; font-size: 14px; }
+  .azkey.wide { flex: 0 1 150px; font-size: 12px; }
   .regl-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 28px; align-content: space-evenly; flex: 1; }
   .reg { display: grid; grid-template-columns: 86px minmax(0, 1fr) 62px; align-items: center; gap: 8px; min-height: 38px; border-bottom: 1px dotted rgba(var(--amber-rgb), .28); }
   .reg label { color: var(--amber); font: 800 12px var(--sans); letter-spacing: .06em; }
@@ -163,6 +170,8 @@
     .grp, .grp.tracks { width: 100%; flex-wrap: wrap; }
     .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .regl-grid { grid-template-columns: 1fr; }
+    .tts-cols { grid-template-columns: minmax(0, 1fr); }
+    .tts-voices { max-height: 44%; border-right: 0; border-bottom: 1px solid rgba(var(--amber-rgb), .28); padding: 0 0 6px; }
   }
   @media (max-width: 650px) {
     .device { padding: 7px; border-radius: 22px; }
@@ -171,9 +180,9 @@
     .mtab { min-height: 36px; padding: 3px 5px; font-size: 12px; text-align: center; }
     .menu-title { font-size: 16px; }
     .tbtn, .mbtn { font-size: 13px; min-height: 38px; }
-    .azrow { gap: 4px; min-height: 36px; }
-    .azkey { min-width: 30px; min-height: 36px; font-size: 15px; }
-    .azkey.wide { flex-basis: 110px; font-size: 12px; }
+    .azrow { gap: 3px; min-height: 30px; }
+    .azkey { min-width: 28px; min-height: 30px; font-size: 13px; }
+    .azkey.wide { flex-basis: 110px; font-size: 11px; }
     .slots { grid-template-columns: repeat(4, minmax(0, 1fr)); }
   }
   @media (prefers-reduced-motion: reduce) {
@@ -187,7 +196,7 @@
     <div>
       <span class="eyebrow">TAMBOUR·5 · CLAVIER · MÉMOIRE + TTS</span>
       <h1>Mémoire et TTS dans le même écran.</h1>
-      <p>Les deux menus du clavier rejoignent la présentation sombre : plus de fond papier millimétré, plein écran, libellés ambre, boutons cernés et actif crème. Le TTS est corrigé : la vue se met à jour, le clavier AZERTY est disponible et la voix suit le choix FR / EN US.</p>
+      <p>Les deux menus du clavier rejoignent la présentation sombre : plus de fond papier millimétré, plein écran, libellés ambre, boutons cernés et actif crème. Le TTS réunit ses voix françaises, anglaises, espagnoles et japonaises sur la même page que la saisie, avec un clavier AZERTY réduit ; la langue lue suit la voix choisie.</p>
     </div>
     <div class="legend" aria-label="Points clés">
       <span><i></i>Plein écran</span>
@@ -250,30 +259,36 @@
           <div class="grp" data-ttsgroup="lang" role="tablist" aria-label="Langue TTS">
             <button type="button" class="mbtn on" data-lang="0">FR</button>
             <button type="button" class="mbtn" data-lang="1">EN US</button>
+            <button type="button" class="mbtn" data-lang="2">ES</button>
+            <button type="button" class="mbtn" data-lang="3">JA</button>
           </div>
-          <button type="button" class="mbtn" data-ttsact="voix">VOIX ▸</button>
           <button type="button" class="mbtn" data-ttsact="garder">GARDER</button>
           <button type="button" class="mbtn" data-ttsact="suppr">SUPPR.</button>
         </div>
-        <div class="mtabs" role="tablist" aria-label="Sections TTS">
-          <button type="button" class="mtab on" data-ttstab="texte" role="tab" aria-selected="true">TEXTE</button>
-          <button type="button" class="mtab" data-ttstab="regl" role="tab" aria-selected="false">RÉGLAGES</button>
-        </div>
-        <div class="tts-pane" id="ttsTexte" role="tabpanel">
-          <input class="txin" id="ttsInput" type="text" value="JE PARLES LE FRANCAIS" maxlength="120" aria-label="Phrase à dire" autocomplete="off" autocapitalize="off" spellcheck="false">
-          <div class="help">CLAVIER DE L’ÉCRAN · LE CLAVIER DU SYSTÈME MARCHE AUSSI</div>
-          <div class="az" id="ttsKeys" role="group" aria-label="Clavier AZERTY de l'écran"></div>
-        </div>
-        <div class="tts-pane" id="ttsRegl" role="tabpanel" hidden>
-          <div class="regl-grid">
-            <div class="reg"><label for="r-debit">DÉBIT</label><input id="r-debit" type="range" min="0" max="100" value="42"><output>214 ms</output></div>
-            <div class="reg"><label for="r-souffle">SOUFFLE</label><input id="r-souffle" type="range" min="0" max="100" value="17"><output>17 %</output></div>
-            <div class="reg"><label for="r-reso">RÉSONANCE</label><input id="r-reso" type="range" min="0" max="100" value="55"><output>55 %</output></div>
-            <div class="reg"><label for="r-voix">VOIX</label><input id="r-voix" type="range" min="0" max="100" value="70"><output>70 %</output></div>
-            <div class="reg"><label for="r-cons">CONSONNES</label><input id="r-cons" type="range" min="0" max="100" value="68"><output>68 %</output></div>
-            <div class="reg"><label for="r-dist">DISTORSION</label><input id="r-dist" type="range" min="0" max="100" value="2"><output>2 %</output></div>
+        <div class="tts-cols">
+          <div class="tts-voices" id="ttsVoices" aria-label="Voix du moteur"></div>
+          <div class="tts-work">
+            <div class="mtabs" role="tablist" aria-label="Sections TTS">
+              <button type="button" class="mtab on" data-ttstab="texte" role="tab" aria-selected="true">TEXTE</button>
+              <button type="button" class="mtab" data-ttstab="regl" role="tab" aria-selected="false">RÉGLAGES</button>
+            </div>
+            <div class="tts-pane" id="ttsTexte" role="tabpanel">
+              <input class="txin" id="ttsInput" type="text" value="JE PARLES LE FRANCAIS" maxlength="120" aria-label="Phrase à dire" autocomplete="off" autocapitalize="off" spellcheck="false">
+              <div class="help">CLAVIER DE L’ÉCRAN · LE CLAVIER DU SYSTÈME MARCHE AUSSI</div>
+              <div class="az" id="ttsKeys" role="group" aria-label="Clavier AZERTY de l'écran"></div>
+            </div>
+            <div class="tts-pane" id="ttsRegl" role="tabpanel" hidden>
+              <div class="regl-grid">
+                <div class="reg"><label for="r-debit">DÉBIT</label><input id="r-debit" type="range" min="0" max="100" value="42"><output>214 ms</output></div>
+                <div class="reg"><label for="r-souffle">SOUFFLE</label><input id="r-souffle" type="range" min="0" max="100" value="17"><output>17 %</output></div>
+                <div class="reg"><label for="r-reso">RÉSONANCE</label><input id="r-reso" type="range" min="0" max="100" value="55"><output>55 %</output></div>
+                <div class="reg"><label for="r-voix">VOIX</label><input id="r-voix" type="range" min="0" max="100" value="70"><output>70 %</output></div>
+                <div class="reg"><label for="r-cons">CONSONNES</label><input id="r-cons" type="range" min="0" max="100" value="68"><output>68 %</output></div>
+                <div class="reg"><label for="r-dist">DISTORSION</label><input id="r-dist" type="range" min="0" max="100" value="2"><output>2 %</output></div>
+              </div>
+              <div class="fine">Les mêmes réglages que l’écran RÉGLAGES du TTS : le débit, le souffle, la résonance, la voix, les consonnes et la distorsion.</div>
+            </div>
           </div>
-          <div class="fine">Les mêmes réglages que l’écran RÉGLAGES du TTS : le débit, le souffle, la résonance, la voix, les consonnes et la distorsion.</div>
         </div>
       </article>
     </div>
@@ -283,9 +298,9 @@
     <li>Fond papier millimétré supprimé de MÉMOIRE et de TTS</li>
     <li>Les deux menus occupent le même écran sombre que les menus du clavier</li>
     <li>Même palette : libellés ambre, boutons cernés, actif crème</li>
-    <li>TTS : piste, langue et nom de voix se mettent à jour en direct</li>
-    <li>FR ⇄ EN US : la voix passe de NATURELLE à US NATURELLE</li>
-    <li>Clavier AZERTY intégré dans le menu TTS</li>
+    <li>Voix FR, EN US, ES et JA réunies sur la même page que le TTS</li>
+    <li>Clavier AZERTY réduit</li>
+    <li>La voix choisie fixe la langue lue : FR, EN US, ES ou JA</li>
   </ul>
 </main>
 
@@ -377,14 +392,62 @@
   const ttsInput = $('#ttsInput');
   const ttsEtat = $('#ttsEtat');
   const ttsVoix = $('#ttsVoix');
+  const ttsVoices = $('#ttsVoices');
   const ttsText = $('#ttsTexte');
   const ttsRegl = $('#ttsRegl');
   const az = $('#ttsKeys');
-  const state = { track: 7, lang: 0, text: 'JE PARLES LE FRANCAIS' };
-  const VOIX = ['NATURELLE · FR', 'US NATURELLE · EN US'];
+  const state = { track: 7, lang: 0, voice: 'NATURELLE', text: 'JE PARLES LE FRANCAIS' };
+  const LANGUES = ['FR', 'EN US', 'ES', 'JA'];
+  const VOIX_DEF = ['NATURELLE', 'US NATURELLE', 'ES NATURELLE', 'JA NATURELLE'];
+  const SYSLG = ['fr', 'en', 'es', 'ja'];
+  const VOIX_GROUPES = [
+    ['VOIX DU MOTEUR · FRANÇAIS', 0, ['NATURELLE', 'HOMME', 'FEMME', 'ENFANT', 'GRAVE', 'DOUCE', 'NARRATEUR', 'PAROLE', 'ROBOT', 'FANTÔME', 'ALERTE', 'RADIO', 'CHANTEUR', 'MACHINE', 'SOUFFLE', 'PRÉDICATEUR', 'SECRET', 'ONDE COURTE', 'SPECTRE']],
+    ['VOIX DU MOTEUR · EN US', 1, ['US NATURELLE', 'US HOMME', 'US FEMME', 'US NARRATEUR', 'US ENFANT']],
+    ['VOIX DU MOTEUR · ESPAGNOL', 2, ['ES NATURELLE', 'ES HOMME', 'ES FEMME', 'ES NARRATEUR', 'ES ENFANT']],
+    ['VOIX DU MOTEUR · JAPONAIS', 3, ['JA NATURELLE', 'JA HOMME', 'JA FEMME', 'JA NARRATEUR', 'JA ENFANT']]
+  ];
+
+  function renderVoix() {
+    if (!ttsVoices) return;
+    ttsVoices.textContent = '';
+    for (const [titre, lang, noms] of VOIX_GROUPES) {
+      const t = document.createElement('div'); t.className = 'voix-titre'; t.textContent = titre; ttsVoices.append(t);
+      const grid = document.createElement('div'); grid.className = 'voix-grille';
+      for (const nom of noms) {
+        const b = document.createElement('button'); b.type = 'button';
+        b.className = 'mbtn vbtn' + (nom === state.voice ? ' on' : ''); b.textContent = nom; b.dataset.lang = String(lang);
+        grid.append(b);
+      }
+      ttsVoices.append(grid);
+    }
+    const t = document.createElement('div'); t.className = 'voix-titre';
+    t.textContent = 'VOIX NATURELLES · SYSTÈME · ' + LANGUES[state.lang]; ttsVoices.append(t);
+    const sys = window.speechSynthesis ? (window.speechSynthesis.getVoices() || []).filter((v) => String(v.lang || '').toLowerCase().indexOf(SYSLG[state.lang]) === 0) : [];
+    if (!sys.length) {
+      const n = document.createElement('div'); n.className = 'fine';
+      n.textContent = 'AUCUNE VOIX SYSTÈME ' + LANGUES[state.lang] + ' DANS CET APERÇU.';
+      ttsVoices.append(n);
+    } else {
+      const grid = document.createElement('div'); grid.className = 'voix-grille';
+      for (const v of sys.slice(0, 16)) {
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'mbtn vbtn'; b.textContent = String(v.name);
+        b.addEventListener('click', () => {
+          if (!window.speechSynthesis || typeof SpeechSynthesisUtterance === 'undefined') return;
+          const u = new SpeechSynthesisUtterance(state.text || VOIX_DEF[state.lang]);
+          u.voice = v; u.lang = v.lang || ['fr-FR', 'en-US', 'es-ES', 'ja-JP'][state.lang]; u.rate = .95;
+          try { window.speechSynthesis.cancel(); window.speechSynthesis.speak(u); } catch (e) {}
+          flashTts('VOIX NATURELLE · ' + String(v.name).toUpperCase());
+        });
+        grid.append(b);
+      }
+      ttsVoices.append(grid);
+    }
+  }
+
+  window.speechSynthesis && window.speechSynthesis.addEventListener && window.speechSynthesis.addEventListener('voiceschanged', () => renderVoix());
 
   function renderTts() {
-    ttsVoix.textContent = VOIX[state.lang];
+    ttsVoix.textContent = state.voice + ' · ' + LANGUES[state.lang];
     $$('[data-ttsgroup="track"] .mbtn').forEach((b) => b.classList.toggle('on', +b.dataset.track === state.track));
     $$('[data-ttsgroup="lang"] .mbtn').forEach((b) => b.classList.toggle('on', +b.dataset.lang === state.lang));
     ttsInput.value = state.text;
@@ -402,10 +465,15 @@
     const piste = e.target.closest('[data-ttsgroup="track"] .mbtn');
     if (piste) { state.track = +piste.dataset.track; renderTts(); flashTts('T' + state.track + ' PARLE · LA PHRASE IRA SUR LE PAD A1'); return; }
     const langue = e.target.closest('[data-ttsgroup="lang"] .mbtn');
-    if (langue) { state.lang = +langue.dataset.lang; renderTts(); flashTts('LANGUE ' + (state.lang ? 'EN US' : 'FR') + ' · VOIX ' + VOIX[state.lang]); return; }
+    if (langue) { state.lang = +langue.dataset.lang; state.voice = VOIX_DEF[state.lang]; renderVoix(); renderTts(); flashTts('LANGUE ' + LANGUES[state.lang] + ' · VOIX ' + state.voice); return; }
+    const voix = e.target.closest('.vbtn');
+    if (voix && voix.dataset.lang) {
+      state.voice = voix.textContent; state.lang = +voix.dataset.lang; renderVoix(); renderTts();
+      flashTts('VOIX ' + state.voice + ' · ' + LANGUES[state.lang]); return;
+    }
     const act = e.target.closest('[data-ttsact]');
     if (act) {
-      const labels = { ecoute: 'ÉCOUTE · LA PHRASE EST LUE', pad: 'LA PHRASE DEVIENDRA L’ÉCHANTILLON DU PAD A1', naturelle: 'VOIX NATURELLE · ' + (state.lang ? 'EN US' : 'FR'), voix: 'VOIX DU MOTEUR : FRANÇAIS / EN US', garder: 'VOIX GARDÉE', suppr: 'VOIX À VOUS SUPPRIMÉE' };
+      const labels = { ecoute: 'ÉCOUTE · LA PHRASE EST LUE', pad: 'LA PHRASE DEVIENDRA L’ÉCHANTILLON DU PAD A1', naturelle: 'VOIX NATURELLE · ' + LANGUES[state.lang], garder: 'VOIX GARDÉE', suppr: 'VOIX À VOUS SUPPRIMÉE' };
       flashTts(labels[act.dataset.ttsact] || 'ACTION');
     }
   });
@@ -437,6 +505,7 @@
     az.append(last);
   }
   buildAz();
+  renderVoix();
   renderTts();
   // lien direct : menus-integre.html#tts ou #memoire
   if (location.hash === '#tts') showMode('tts');
