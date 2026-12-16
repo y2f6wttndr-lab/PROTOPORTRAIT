@@ -15,5 +15,6 @@ __pycache__/
 *.pyc
 
 # divers
+.tmp/
 .DS_Store
 Thumbs.db
