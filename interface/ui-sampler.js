@@ -393,6 +393,8 @@ const SAMPLER = (() => {
         const v = e.vue === 2 && !p ? 1 : e.vue;
         if (v !== lastV) { if (lastV === 7 && m7) m7.exit(); if (lastV === 8 && m8) m8.exit(); }   // vue quittée : écoute arrêtée, micro rendu
         if (v !== lastV || e.vue === 2) { lastV = v; for (const k in vEls) KIT.cls(vEls[k], 'on', +k === v); KIT.cls(el, 'vue2', e.vue === 2); }
+        // [FREDONNE] vue 7 en pleine largeur : le panneau de réglages du pad à droite est masqué
+        KIT.cls(el, 'vue-fre', e.vue === 7);
         for (const c of all) c.sync();
         // modes mélodiques sur une piste de pads : la piste suit le pad choisi
         if (ST.jeu && ST.jeu.mapAuto && jeu.melodique()) { const kv = kvT(), b = banks()[e.sel >> 4]; if (b && kv.type === 'sample' && ((kv.p.smp | 0) !== (e.sel & 15) || kv.p.bank !== b.id)) { TB.setParam(e.track, 'bank', b.id); TB.setParam(e.track, 'smp', e.sel & 15); } }

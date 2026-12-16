@@ -1,11 +1,12 @@
 /* TAMBOUR·5 — interface : FREDONNE → MIDI (vue 7 du SAMPLER). Module à part, accueilli par le sampler.
- * En haut, toujours visibles : ● ENREGISTRER, ▶ ÉCOUTER, ↶ ↷ (prises et corrections), → MOTIF, .MID ; puis l'état et
+ * En haut, toujours visibles : ● ENREGISTRER, ▶ ÉCOUTER, ↶ ↷ (prises et corrections), → MOTIF, EXPORTER .MID,
+ * EXPORTER .JSON, OUVRIR .JSON ; puis l'état et
  * le niveau du micro. Dessous, trois onglets :
- *   BRIEF   ce qu'on va chanter : rôle (MÉLODIE, BASSE, BATTERIE), piste et son de base (SON ▸), racine, gamme, octave, longueur
+ *   BRIEF   ce qu'on va chanter : rôle (MÉLODIE, BASSE, BATTERIE), piste et son de base (SON ↻), racine, gamme, octave, longueur
  *   NOTES   les notes proposées (douteuses en orange), à corriger brique par brique : toucher une note, puis une touche du
  *           clavier, ±1, ±12, TONIQUE (repli sur la note de la tonalité) ou SUPPRIMER ; en batterie, GC / CC / CH.
  *           La note choisie a une VÉLOCITÉ (0,1 à 1) ; TOUT la transposition de l'ensemble ; BOUCLE rejoue la prise ;
- *           FICHIER ▸ exporte en .mid ou enregistre/ouvre un .json (notes et brief, sans l'audio).
+ *           les boutons directs exportent en .mid / .json ou ouvrent un .json (notes et brief, sans l'audio).
  *   MICRO   entrée (AUTO = le micro externe s'il y en a un : USB, Bluetooth par un adaptateur), gain, vumètre et TESTER ;
  *           en batterie, CALIBRER enchaîne le test micro, une prise par son (grosse caisse BD, caisse claire SN,
  *           charleston HH) puis une prise de validation qui dit si les trois sons sont reconnus ; l'étalonnage à
@@ -879,7 +880,9 @@ const FREDONNE = (() => {
       { n: '↶', aria: 'ANNULER (FREDONNE)', id: 'fre:annuler', tap: () => CTRL.fire('fre:annuler') },
       { n: '↷', aria: 'RÉTABLIR (FREDONNE)', id: 'fre:retablir', tap: () => CTRL.fire('fre:retablir') },
       { n: '→ MOTIF', aria: 'VERS LE MOTIF DE LA PISTE', id: 'fre:motif', tap: () => CTRL.fire('fre:motif') },
-      { n: 'FICHIER ▸', aria: 'FICHIER .MID OU .JSON', id: 'fre:fichier', tap: (b) => menuFichier(b) }], { cls: 'fre-actions' });
+      { n: 'EXPORTER .MID', aria: 'EXPORTER EN .MID', id: 'fre:mid', tap: () => CTRL.fire('fre:mid') },
+      { n: 'EXPORTER .JSON', aria: 'ENREGISTRER EN .JSON', id: 'fre:json:save', tap: () => CTRL.fire('fre:json:save') },
+      { n: 'OUVRIR .JSON', aria: 'OUVRIR UN FICHIER .JSON', id: 'fre:json:open', tap: () => CTRL.fire('fre:json:open') }], { cls: 'fre-actions' });
     const etat = h('div', { class: 'fre-etat' }), alerte = h('div', { class: 'fre-alerte' });
     const vuIn = h('div', { class: 'fre-vu-in' }), vu = h('div', { class: 'fre-vu' }, vuIn);
     const onglets = KIT.puces(ONGLETS.map(([v, n]) => ({ n, v, id: 'fre:onglet:' + v })), () => B().onglet, (v) => CTRL.fire('fre:onglet:' + v), { cls: 'fre-onglets' });
@@ -887,7 +890,7 @@ const FREDONNE = (() => {
     const roles = KIT.puces(ROLES.map(([v, n]) => ({ n, v, id: 'fre:role:' + v })), () => B().role, (v) => CTRL.fire('fre:role:' + v));
     const pistes = KIT.puces([4, 5, 6, 7].map((i) => ({ n: 'T' + (i + 1), v: i, id: 'fre:piste:' + i })), () => B().piste, (v) => CTRL.fire('fre:piste:' + v));
     const sonT = h('span', { class: 'fre-val' });
-    const son = KIT.boutons([{ n: 'SON ▸', id: 'fre:son', tap: () => CTRL.fire('fre:son') }]);
+    const son = KIT.boutons([{ n: 'SON ↻', aria: 'SON SUIVANT DE LA PISTE', id: 'fre:son', tap: () => CTRL.fire('fre:son') }]);
     const racT = h('span', { class: 'fre-val' });
     const racine = KIT.boutons([{ n: '◀', id: 'fre:racine:-1', tap: () => CTRL.fire('fre:racine:-1') }, { n: '▶', id: 'fre:racine:+1', tap: () => CTRL.fire('fre:racine:+1') },
       { n: 'AUTO', id: 'fre:racine:auto', tap: () => CTRL.fire('fre:racine:auto'), on: () => B().racine < 0 }]);
@@ -897,18 +900,18 @@ const FREDONNE = (() => {
     const mesures = KIT.puces(MESURES.map((m) => ({ n: String(m), v: m, id: 'fre:mesures:' + m })), () => B().mesures, (v) => CTRL.fire('fre:mesures:' + v));
     const bMel = [ligne(lab('PISTE'), pistes.el, sonT, son.el), ligne(lab('RACINE'), racT, racine.el, lab('OCTAVE'), octT, oct.el), ligne(lab('GAMME'), gammes.el)];
     const bBat = [ligne(lab('PISTES'), h('span', { class: 'fre-val fre-large' }, 'GROSSE CAISSE T1 · CAISSE CLAIRE T3 · CHARLESTON T4'))];
-    const pBrief = h('div', { class: 'fre-p' }, ligne(lab('RÔLE'), roles.el), ...bMel, ...bBat, ligne(lab('MESURES'), mesures.el));
+    const pBrief = h('div', { class: 'fre-p fre-brief' }, ligne(lab('RÔLE'), roles.el), ...bMel, ...bBat, ligne(lab('MESURES'), mesures.el));
     // NOTES
     const cv = h('canvas', { class: 'fre-cv' });
     const corr = KIT.boutons([
       { n: '◀', id: 'fre:sel:-1', tap: () => CTRL.fire('fre:sel:-1') }, { n: '▶', id: 'fre:sel:+1', tap: () => CTRL.fire('fre:sel:+1') },
-      { n: 'DOUTE ▸', aria: 'NOTE DOUTEUSE SUIVANTE', id: 'fre:sel:doute', tap: () => CTRL.fire('fre:sel:doute') },
+      { n: 'DOUTE →', aria: 'NOTE DOUTEUSE SUIVANTE', id: 'fre:sel:doute', tap: () => CTRL.fire('fre:sel:doute') },
       { n: '−1', id: 'fre:note:-1', tap: () => CTRL.fire('fre:note:-1') }, { n: '+1', id: 'fre:note:+1', tap: () => CTRL.fire('fre:note:+1') },
       { n: '−12', id: 'fre:note:-12', tap: () => CTRL.fire('fre:note:-12') }, { n: '+12', id: 'fre:note:+12', tap: () => CTRL.fire('fre:note:+12') },
       { n: 'TONIQUE', id: 'fre:note:tonique', tap: () => CTRL.fire('fre:note:tonique') }, { n: 'SUPPR.', aria: 'SUPPRIMER LA NOTE', id: 'fre:note:suppr', tap: () => CTRL.fire('fre:note:suppr') }], { cls: 'fre-corr' });
     const frappes = KIT.boutons([
       { n: '◀', id: 'fre:sel:-1', tap: () => CTRL.fire('fre:sel:-1') }, { n: '▶', id: 'fre:sel:+1', tap: () => CTRL.fire('fre:sel:+1') },
-      { n: 'DOUTE ▸', aria: 'COUP DOUTEUX SUIVANT', id: 'fre:sel:doute', tap: () => CTRL.fire('fre:sel:doute') },
+      { n: 'DOUTE →', aria: 'COUP DOUTEUX SUIVANT', id: 'fre:sel:doute', tap: () => CTRL.fire('fre:sel:doute') },
       ...FRAPPES.map((f, k) => ({ n: f.n, aria: f.l, id: 'fre:frappe:' + k, tap: () => CTRL.fire('fre:frappe:' + k), on: () => { const n = R.notes[R.sel]; return !!n && n.cls === k; } })),
       { n: 'SUPPR.', aria: 'SUPPRIMER LE COUP', id: 'fre:note:suppr', tap: () => CTRL.fire('fre:note:suppr') }], { cls: 'fre-corr' });
     const kb = KIT.clavier({ piste: () => B().piste, titre: () => 'T' + (B().piste + 1) + ' · LA TOUCHE JOUÉE CORRIGE LA NOTE CHOISIE', note: (p) => note(p) });
@@ -917,11 +920,18 @@ const FREDONNE = (() => {
     const velB = KIT.boutons([{ n: '−', aria: 'BAISSER LA VÉLOCITÉ DE LA NOTE CHOISIE', id: 'fre:vel:-1', tap: () => CTRL.fire('fre:vel:-1') },
       { n: '+', aria: 'MONTER LA VÉLOCITÉ DE LA NOTE CHOISIE', id: 'fre:vel:+1', tap: () => CTRL.fire('fre:vel:+1') }]);
     const boucleB = KIT.boutons([{ n: 'BOUCLE', aria: 'REJOUER LA PRISE EN BOUCLE', id: 'fre:boucle', tap: () => CTRL.fire('fre:boucle'), on: () => !!B().boucle }]);
-    const transpB = KIT.boutons([{ n: 'TRANSPO ▸', aria: 'TRANSPOSER TOUTES LES NOTES', id: 'fre:transp', tap: (b) => menuTranspo(b) }]);
+    // transposition directe : plus de menu déroulant, quatre pas et le retour à l'origine
+    const transpo = KIT.boutons([
+      { n: '−12', aria: 'TRANSPOSER DE −12 DEMI-TONS', id: 'fre:transp:-12', tap: () => CTRL.fire('fre:transp:-12') },
+      { n: '−1', aria: 'TRANSPOSER DE −1 DEMI-TON', id: 'fre:transp:-1', tap: () => CTRL.fire('fre:transp:-1') },
+      { n: '+1', aria: 'TRANSPOSER DE +1 DEMI-TON', id: 'fre:transp:+1', tap: () => CTRL.fire('fre:transp:+1') },
+      { n: '+12', aria: 'TRANSPOSER DE +12 DEMI-TONS', id: 'fre:transp:+12', tap: () => CTRL.fire('fre:transp:+12') },
+      { n: '0', aria: 'REVENIR AUX HAUTEURS D’ORIGINE', id: 'fre:transp:0', tap: () => CTRL.fire('fre:transp:0') }]);
     // [JEU] NORMAL / LEGATO / STACCATO : la façon dont les notes se tiennent (pré-écoute, motif et fichier .mid)
     const jeux = KIT.puces(JEUX.map(([v, n]) => ({ n, v, id: 'fre:jeu:' + v, aria: 'JEU ' + n })), () => B().jeu, (v) => CTRL.fire('fre:jeu:' + v));
     const regl = h('div', { class: 'fre-l' }, h('span', { class: 'fre-lab sm' }, 'JEU'), jeux.el,
-      h('span', { class: 'fre-lab sm' }, 'VÉLOCITÉ'), velT, velB.el, boucleB.el, transpB.el);
+      h('span', { class: 'fre-lab sm' }, 'VÉLOCITÉ'), velT, velB.el, boucleB.el,
+      h('span', { class: 'fre-lab sm' }, 'TRANSPO'), transpo.el);
     // point clair sur les trois jeux : la prise n'est jamais modifiée, seuls la pré-écoute, le motif et le .mid changent
     const aideJeu = h('div', { class: 'fre-aide' }, 'JEU · NORMAL : garde la durée mesurée. LEGATO : chaque note tient jusqu’au début de la suivante. STACCATO : note piquée, environ un tiers de la durée (45 ms minimum). LE JEU NE MODIFIE PAS LA PRISE, IL S’APPLIQUE À LA PRÉ-ÉCOUTE, AU MOTIF ET AU .MID.');
     // fichier .json : l'entrée de fichier reste cachée ; le bouton .JSON du haut ouvre le choix
@@ -934,7 +944,7 @@ const FREDONNE = (() => {
     const pNotes = h('div', { class: 'fre-p fre-notes' }, cv, regl, aideJeu, corr.el, frappes.el, kb.el, fj);
     // MICRO
     const entT = h('span', { class: 'fre-val fre-large' });
-    const entree = KIT.boutons([{ n: 'ENTRÉE ▸', id: 'fre:entree', tap: () => CTRL.fire('fre:entree') }, { n: 'TESTER', id: 'fre:tester', tap: () => CTRL.fire('fre:tester'), on: () => M.test }]);
+    const entree = KIT.boutons([{ n: 'ENTRÉE ↻', aria: 'ENTRÉE SUIVANTE', id: 'fre:entree', tap: () => CTRL.fire('fre:entree') }, { n: 'TESTER', id: 'fre:tester', tap: () => CTRL.fire('fre:tester'), on: () => M.test }]);
     const gains = KIT.puces(GAINS.map((g) => ({ n: '×' + g, v: g, id: 'fre:gain:' + g })), () => B().gain, (v) => CTRL.fire('fre:gain:' + v));
     const etalT = h('span', { class: 'fre-val fre-large' });
     // [CALIBRAGE] une seule touche : test micro, une prise par son, puis une prise de validation
@@ -943,7 +953,7 @@ const FREDONNE = (() => {
       { n: 'OUBLIER', aria: 'OUBLIER LES SONS APPRIS', id: 'fre:etalon:oubli', tap: () => CTRL.fire('fre:etalon:oubli') }]);
     const lEtal = [ligne(lab('VOS SONS'), etalT), ligne(calB.el), ligne(etal.el),
       h('div', { class: 'fre-aide' }, 'CALIBRER ENCHAÎNE LE TEST MICRO, UNE PRISE PAR SON — GROSSE CAISSE (BD), CAISSE CLAIRE (SN), CHARLESTON (HH) — PUIS UNE PRISE DE VALIDATION QUI DIT SI LES TROIS SONS SONT RECONNUS. À LA MAIN : UNE PRISE AVEC UN SEUL SON, PUIS « PRISE = GC ».')];
-    const pMicro = h('div', { class: 'fre-p' }, ligne(lab('ENTRÉE'), entT), ligne(entree.el), ligne(lab('GAIN'), gains.el),
+    const pMicro = h('div', { class: 'fre-p fre-micro' }, ligne(lab('ENTRÉE'), entT), ligne(entree.el), ligne(lab('GAIN'), gains.el),
       h('div', { class: 'fre-aide' }, 'AUTO PREND LE MICRO EXTERNE (USB, BLUETOOTH PAR UN ADAPTATEUR) S’IL Y EN A UN, SINON LE MICRO DE L’IPAD. SI LE LAVALIER EST DÉBRANCHÉ, LE MICRO DE L’IPAD PREND LE RELAIS (LE CHOIX REVIENT À AUTO) ; REBRANCHÉ, IL REPREND À LA PRISE SUIVANTE. PENDANT LA PRISE AU MICRO EXTERNE, IOS ENVOIE LE SON VERS LA SORTIE CASQUE DE CET APPAREIL. LE VUMÈTRE DOIT RESTER DANS LE VERT : ROUGE = SATURATION.'),
       ...lEtal);
     const panneaux = { brief: pBrief, notes: pNotes, micro: pMicro };
@@ -955,7 +965,7 @@ const FREDONNE = (() => {
       R.sel = best; jouerUne(R.notes[best]);
     }, id: 'fre:sel:+1' });
     let C = null, sig = '';
-    const all = [actions, onglets, roles, pistes, son, racine, gammes, oct, mesures, corr, frappes, kb, entree, gains, calB, etal, velB, boucleB, transpB, jeux];
+    const all = [actions, onglets, roles, pistes, son, racine, gammes, oct, mesures, corr, frappes, kb, entree, gains, calB, etal, velB, boucleB, transpo, jeux];
     entrees();
     return {
       el,
